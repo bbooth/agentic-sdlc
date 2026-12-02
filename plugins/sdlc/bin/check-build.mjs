@@ -110,7 +110,10 @@ const git = (...args) => {
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr.trim()}`);
   return r.stdout.trim();
 };
-const has = (cmd, args = ['--version']) => spawnSync(cmd, args, { stdio: 'ignore' }).status === 0;
+const has = (cmd, args) => spawnSync(cmd, args, { stdio: 'ignore' }).status === 0;
+// Only a missing binary counts: some tools reject --version (helm 4 wants
+// `helm version`) yet run the area's commands fine.
+export const installed = (cmd, run = spawnSync) => run(cmd, ['--version'], { stdio: 'ignore' }).error?.code !== 'ENOENT';
 
 function gather(base) {
   const mergeBase = git('merge-base', base, 'HEAD');
@@ -126,7 +129,7 @@ function gather(base) {
 
 function runArea(area, root) {
   if (area.unavailable) return { pass: false, detail: `Not run: ${area.unavailable}` };
-  if (area.tool && !has(area.tool)) return { pass: false, detail: `Not run: ${area.tool} is not installed` };
+  if (area.tool && !installed(area.tool)) return { pass: false, detail: `Not run: ${area.tool} is not installed` };
   for (const command of area.commands) {
     const r = spawnSync(command, { cwd: join(root, area.cwd), shell: true, encoding: 'utf8', env: { ...process.env, ...area.env }, timeout: 15 * 60_000, maxBuffer: 64 << 20 });
     if (r.status !== 0) return { pass: false, detail: `${command} failed: ${`${r.stdout}${r.stderr}`.trim().split('\n').slice(-6).join(' | ').slice(0, 600)}` };

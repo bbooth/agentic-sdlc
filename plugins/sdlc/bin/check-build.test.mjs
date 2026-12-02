@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { areas, diffChecks, findingsCheck } from './check-build.mjs';
+import { areas, diffChecks, findingsCheck, installed } from './check-build.mjs';
 import { checksFor, refusal } from './on-edit.mjs';
 
 const c = (file, lines = 10, added = false) => ({ file, lines, added });
@@ -89,4 +89,11 @@ test('the edit hook picks checks by file type', () => {
   assert.deepEqual(checksFor('proto/a.proto', '/r').map((x) => x.name), ['buf lint']);
   assert.deepEqual(checksFor('a/db/migrations/000008_x.up.sql', '/r'), [{ name: 'down migration', missing: 'a/db/migrations/000008_x.down.sql' }]);
   assert.deepEqual(checksFor('README.md', '/r'), []);
+});
+
+test('a tool counts as installed unless its binary is missing', () => {
+  assert.equal(installed('helm', () => ({ status: 1 })), true); // helm 4: "unknown flag: --version"
+  assert.equal(installed('cargo', () => ({ status: 0 })), true);
+  assert.equal(installed('nope', () => ({ status: null, error: Object.assign(new Error('spawn nope ENOENT'), { code: 'ENOENT' }) })), false);
+  assert.equal(installed('definitely-not-a-real-tool-xyz'), false);
 });
