@@ -104,20 +104,17 @@ owner merges the result. Everything goes in one PR.
 10. **Put the repo on the owner's board**, if they run one: `bbooth/sdlc-board`
     shows every onboarded repo, and reads it through a read-only GitHub
     App. Skip this step for any other owner, or if the owner doesn't
-    want the repo on the board, and say so in the PR. Use the owner's
-    `gh` sign-in. Check each half first: a repo already in both is left
-    as it is.
-    1. **The App's installation.** Find it: of
-       `gh api /user/installations --jq '.installations[] | {id, app_slug, permissions}'`,
-       the one with only `checks`, `contents`, `metadata` and
-       `pull_requests`, all `read`, whose repositories
-       (`gh api --paginate /user/installations/<id>/repositories --jq '.repositories[].full_name'`)
-       include `bbooth/sdlc-board`. If the new repo isn't listed, add it:
-       `gh api -X PUT /user/installations/<id>/repositories/$(gh api repos/<owner>/<repo> --jq .id)`.
-       If there's no such installation, or GitHub refuses the call, don't
-       retry: put `https://github.com/settings/installations/<id>` (or
-       "the board's GitHub App isn't set up: `argocd/README.md` step 4
-       in sdlc-board") and the repo to add under **For the owner**.
+    want the repo on the board, and say so in the PR.
+    1. **The App's installation.** Only the owner can add a repo to it:
+       GitHub refuses `/user/installations` and its repository calls to
+       a `gh` sign-in, so don't call them. Put under **For the owner**:
+       "add `<owner>/<repo>` to the board's GitHub App: at
+       https://github.com/settings/installations, Configure the
+       `sdlc-board-…` App and add it under Only select repositories".
+       If sdlc-board's `argocd/README.md` step 4 has never been done,
+       say the App isn't set up and point to that step instead. Once
+       both halves are in, the board's server logs no "isn't installed"
+       line for the repo.
     2. **The board's list.** If `deploy/values.yaml` on sdlc-board's
        `main` has no `repos` entry with this `name`, open a PR to
        sdlc-board, branched from its `main` as `infra/board-<repo>`,
@@ -135,8 +132,8 @@ owner merges the result. Everything goes in one PR.
       for the app's cluster) and set the runner, if there's a rollout
       watch;
     - create the `no-ticket` label, and `breaking-ok` if CI reads it;
-    - merge the sdlc-board PR from step 10, or add the repo to the
-      board's App by hand if that step couldn't.
+    - add the repo to the board's App and merge the sdlc-board PR,
+      both from step 10.
     Don't merge it: the owner does.
 
 ## Rules
