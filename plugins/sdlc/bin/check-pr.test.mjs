@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bodyChecks, recordChecks, sameChange, shipped, ticketsIn } from './check-pr.mjs';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { bodyChecks, fingerprint, recordChecks, sameChange, shipped, ticketsIn } from './check-pr.mjs';
 
 const failed = (checks) => checks.filter((c) => !c.pass).map((c) => c.name);
 const rec = (stage, over = {}) => ({ file: `.sdlc/records/TRU-6/${stage}-1.json`, fileRound: 1, stage, ticket: 'TRU-6', round: 1, result: 'pass', inputs: { commit: '3b0baf3' }, ...over });
@@ -57,6 +61,39 @@ test('the change must be the one that was reviewed', () => {
   assert.match(sameChange({ commit: '3b0baf3', reviewed: 'abc', head: 'def' }).detail, /back through Build/);
   assert.match(sameChange({ commit: '3b0baf3', reviewed: null, head: 'def' }).detail, /isn't in this branch/);
 });
+
+test('merging the base keeps the change the same, editing it doesn\'t', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-pr-'));
+  const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { encoding: 'utf8' }).trim();
+  const status = (lines) => writeFileSync(join(dir, 'STATUS.md'), lines.join('\n') + '\n');
+  const commit = (msg) => { git('add', '-A'); git('commit', '-qm', msg); return git('rev-parse', 'HEAD'); };
+  git('init', '-qb', 'main');
+  status(['# Status', '', '- one', '', '## Next', '', '- two']);
+  commit('base');
+  git('checkout', '-qb', 'ticket');
+  status(['# Status', '', '- one', '', '- mine', '', '## Next', '']);
+  const reviewed = commit('ticket');
+  git('checkout', '-q', 'main');
+  status(['# Status', '', '- one', '', '- theirs', '', '## Next', '', '- two']);
+  commit('another ticket');
+  git('checkout', '-q', 'ticket');
+  spawnMerge(git);
+  status(['# Status', '', '- one', '', '- theirs', '', '- mine', '', '## Next', '']);
+  const merged = commit('merge main');
+  const cwd = process.cwd();
+  try {
+    process.chdir(dir);
+    assert.equal(fingerprint('main', merged), fingerprint('main', reviewed));
+    status(['# Status', '', '- one', '', '- theirs', '', '- mine, edited', '', '## Next', '']);
+    assert.notEqual(fingerprint('main', commit('edit after review')), fingerprint('main', reviewed));
+  } finally {
+    process.chdir(cwd);
+  }
+});
+
+function spawnMerge(git) {
+  try { git('merge', '-q', 'main'); } catch { /* a conflict: the test writes the resolution */ }
+}
 
 test('the PR names its ticket, has a Summary and a Test plan, and lists every open finding', () => {
   assert.deepEqual(failed(bodyChecks({ ticket: 'TRU-6', title: 'Drop fields', body, minor: 2 })), []);
