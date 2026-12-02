@@ -97,9 +97,12 @@ const git = (args, input) => {
 };
 
 // git's own fingerprint of a diff: line numbers and whitespace don't count.
-function fingerprint(base, commit) {
+// No context lines (-U0): merging the base can change the lines around a
+// change, as when two tickets each add to the status file, and that isn't
+// a different change.
+export function fingerprint(base, commit) {
   if (spawnSync('git', ['cat-file', '-e', `${commit}^{commit}`]).status !== 0) return null;
-  const diff = git(['diff', git(['merge-base', base, commit]), commit, '--', '.', ':(exclude).sdlc/records']);
+  const diff = git(['diff', '-U0', git(['merge-base', base, commit]), commit, '--', '.', ':(exclude).sdlc/records']);
   return git(['patch-id', '--stable'], diff + '\n').split(' ')[0] || 'empty';
 }
 
