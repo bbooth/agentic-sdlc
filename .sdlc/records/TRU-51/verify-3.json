@@ -1,0 +1,235 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-51",
+  "round": 3,
+  "result": "fail",
+  "recorded_at": "2026-12-03T06:19:17.543Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "efd408f",
+    "build_record": ".sdlc/records/TRU-51/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-51/build-3.json says pass at b91af9e"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since b91af9e"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at efd408f"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged efd408f"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-3, AC-4, AC-6, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-4 is not_met (Open findings work: open, Open, wontfix, deferred, an empty status and a missing status all gave exit 1, and FIXED and Dismissed closed the finding. Labels work: Breaking-OK and No-Ticket gave exit 1. The image rule does not hold. It only asks whether each shipped file is an input of *some* service with metrics:true, and only for files that match config.ships. Repro: rollout.json on the base has identity (metrics:true, inputs services/identity/ and pkg/) and web (metrics:false, inputs web/ and pkg/). A PR changing pkg/util/u.go rebuilds the web image, which has no canary analysis, but the result is exit 0, 'Low risk', with canary_covered saying '1 shipped files, each in an image with canary analysis'. Likewise, with ships set to [\"^services/\"], a PR changing web/app.js (an input of the unwatched web image) gives exit 0 'Low risk'.); AC-6 is not_met (Caught, each with exit 1: a merge record committed, renamed into place, or edited on main; a missing inputs.commit; retargeting inputs.commit; flipping a finding to fixed; a delete then re-add; an edit then revert; a record edit in a normal merge commit (including a side branch carrying the forged records); octopus merges with either parent order; a judged commit that isn't pr.head.sha; a new code commit; the PR changing .sdlc/config.json, rollout.json or .github/. Legitimate merges of origin/main after review (including a stale one) and a rebase onto new main gave exit 0, as they should. Two holes remain. (1) A merge whose first parent is main hides a record edit. I checked out origin/main detached, ran `git merge --no-commit <branch>`, edited TRU-9/verify-1.json, committed, and reset the branch to that commit. Result: exit 0, 'Low risk', records_append_only passed, because the first-parent diff shows the record as A. (2) same_change uses check-pr's fingerprint (git patch-id --stable over -U0 diffs), which ignores whitespace and where a hunk sits. New code commits after review all gave exit 0 'Low risk': return \"rm -rf /tmp/x\" changed to \"rm -rf / tmp/x\"; an added checkAuth() line moved from before step1() to after step2(); a Python line dedented out of its if block. So a decision made at a different change than the reviewed one still merges. Noted, not failed (out of scope): a forged new round (verify-2/adversarial_review-2 at a new head, hiding an open blocking finding) gave exit 0. A squash-rewritten branch that edits a record also gave exit 0 locally, where the old reviewed commit still exists; whether CI could fetch that commit is unverified.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "26 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "18 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in passed: node --test --test-name-pattern 'off unless the base branch config opts in' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it passed: node --test --test-name-pattern \"only the base branch's config, for the base the PR targets, judges it\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR passed: node --test --test-name-pattern 'the repo variable switches it off without a PR' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a switch given on the command line never overrides an off in the environment passed: node --test --test-name-pattern 'a switch given on the command line never overrides an off in the environment' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a high-risk path needs the owner, naming the path passed: node --test --test-name-pattern 'a high-risk path needs the owner, naming the path' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:over the size limit needs the owner; tests count at half passed: node --test --test-name-pattern 'over the size limit needs the owner; tests count at half' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a file moved into a high-risk path is seen at both of its paths passed: node --test --test-name-pattern 'a file moved into a high-risk path is seen at both of its paths' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:submodules and symlinks need the owner passed: node --test --test-name-pattern 'submodules and symlinks need the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:any open finding needs the owner, minor ones too passed: node --test --test-name-pattern 'any open finding needs the owner, minor ones too' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:breaking-ok and no-ticket labels need the owner passed: node --test --test-name-pattern 'breaking-ok and no-ticket labels need the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a shipped change no canary analysis watches needs the owner passed: node --test --test-name-pattern 'a shipped change no canary analysis watches needs the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record edited while resolving a merge needs the owner passed: node --test --test-name-pattern 'a gate record edited while resolving a merge needs the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record changed after it was written needs the owner passed: node --test --test-name-pattern 'a gate record changed after it was written needs the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern \"a decision about any commit but the PR's head merges nothing\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern \"a PR can't carry a merge record or change the auto-merge settings\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk passed: node --test --test-name-pattern 'the decision is \"owner needed\" for a failed rule even when the assessor said low risk' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit passed: node --test --test-name-pattern 'the script passes a small reviewed change and names the full head commit' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR that can't be judged still gets a record that needs the owner passed: node --test --test-name-pattern \"a PR that can't be judged still gets a record that needs the owner\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 open: plugins/sdlc/bin/check-merge.mjs:132-136: canary_covered only asks whether each file matching config.ships is an input of some metrics:true service. A change that also rebuilds an image without canary analysis passes. pkg/util/u.go, an input of watched identity and unwatched web, gave exit 0 'Low risk'. web/app.js, an input of the unwatched web image but not in ships, also gave exit 0. AC-4 requires owner needed for any changed image with no canary analysis: run rebuilt() over all rollout services and fail on any that lacks metrics:true.; plugins/sdlc/bin/check-merge.mjs:176-181: recordEditsSince misses a record edit made in a merge commit whose first parent is main. The commit was made by `git checkout --detach origin/main; git merge --no-commit <branch>`, editing verify-1.json, committing, and resetting the branch to it. It gave exit 0 'Low risk': the first-parent diff shows the record as A, and the edit is in no other commit. Compare each record at HEAD with the blob from the commit that added it, or diff merges against every parent.; plugins/sdlc/bin/check-merge.mjs:232 uses check-pr.mjs fingerprint() (patch-id --stable on -U0 diffs, check-pr.mjs:115-119), which ignores whitespace and hunk position. Code commits after review all gave exit 0 'Low risk': a string changed from \"rm -rf /tmp/x\" to \"rm -rf / tmp/x\", an added checkAuth() moved from before step1() to after step2(), and a Python line dedented out of its if. AC-6 requires nothing to merge when the change differs from the one decided on. Fingerprint the exact diff (no whitespace folding, with context or a tree-based comparison that excludes records) for this decision."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:132-136: canary_covered only asks whether each file matching config.ships is an input of some metrics:true service. A change that also rebuilds an image without canary analysis passes. pkg/util/u.go, an input of watched identity and unwatched web, gave exit 0 'Low risk'. web/app.js, an input of the unwatched web image but not in ships, also gave exit 0. AC-4 requires owner needed for any changed image with no canary analysis: run rebuilt() over all rollout services and fail on any that lacks metrics:true."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:176-181: recordEditsSince misses a record edit made in a merge commit whose first parent is main. The commit was made by `git checkout --detach origin/main; git merge --no-commit <branch>`, editing verify-1.json, committing, and resetting the branch to it. It gave exit 0 'Low risk': the first-parent diff shows the record as A, and the edit is in no other commit. Compare each record at HEAD with the blob from the commit that added it, or diff merges against every parent."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:232 uses check-pr.mjs fingerprint() (patch-id --stable on -U0 diffs, check-pr.mjs:115-119), which ignores whitespace and hunk position. Code commits after review all gave exit 0 'Low risk': a string changed from \"rm -rf /tmp/x\" to \"rm -rf / tmp/x\", an added checkAuth() moved from before step1() to after step2(), and a Python line dedented out of its if. AC-6 requires nothing to merge when the change differs from the one decided on. Fingerprint the exact diff (no whitespace folding, with context or a tree-based comparison that excludes records) for this decision."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:194-199: the can't-judge path doesn't always write a record. A missing --pr, an unreadable or invalid pr.json, or a pr.json of null exit 2 with no record; an invalid-JSON SDLC_CONFIG throws at import in lib.mjs, exiting 1 with no record. None exits 0, but AC-8 wants every decision on record."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:237: --round abc writes round: null, which fails gate-record.schema.json (integer >= 1)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:113-119: size counts lines, so a 1 MB one-line file counts as 1 line and gave exit 0. Anything under .sdlc/records/ (a 5000-line notes.txt) is neither counted nor high-risk, and also gave exit 0."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:213: with no base.ref in pr.json there's no base_is_pr_base check, and the base silently defaults to origin/main. GitHub's payload always carries base.ref, so this matters only for hand-built input."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/lib.mjs diffChanges: no test covers the binary flag. Mutating it to `binary: false` leaves all 26 check-merge tests passing. The size test passes binary:true to mergeChecks directly. The flag works end to end."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Out of scope per the owner, noted only: a forged new round (build/verify/adversarial_review-2 at a new head, with an open blocking finding in round 1) gave exit 0 'Low risk'. A squash-rewritten branch that edits a record also gave exit 0 where the old reviewed commit is still present. Both are left to TRU-52's comparison with Linear comments."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in: pass 1 fail 0; fails with `const on = true`",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it: pass 1 fail 0; fails with the base_config problem removed",
+    "AC-1 e2e check-merge.mjs on a scratch repo whose origin/main config has no autoMerge, or has the PR turn it on: exit 1, 'Owner needed: opted_in' with the reason 'auto-merge is off for this repo'; the PR's own enabled:true is ignored, and base_config fails when SDLC_CONFIG is the head's copy",
+    "AC-2 test plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR: pass 1 fail 0; fails with the switch forced on",
+    "AC-2 test plugins/sdlc/bin/check-merge.test.mjs:a switch given on the command line never overrides an off in the environment: pass 1 fail 0",
+    "AC-2 e2e check-merge.mjs with SDLC_AUTO_MERGE in the env and/or --switch, scratch repo: every value except on (any case, trimmed) or unset gave exit 1 and switched_on failed; on and unset gave exit 0",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:a high-risk path needs the owner, naming the path: pass 1 fail 0; fails with the high-risk check or the auth pattern removed",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:over the size limit needs the owner; tests count at half: pass 1 fail 0; fails with the size or binary rule removed",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:a file moved into a high-risk path is seen at both of its paths: pass 1 fail 0; fails with -M in place of --no-renames",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:submodules and symlinks need the owner: pass 1 fail 0; fails with kind() always 'file'",
+    "AC-3 e2e check-merge.mjs on scratch PRs touching risky paths, 300/301 lines and a binary file: exit 1 naming each path or the size; 300 lines exit 0; 301 lines exit 1",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:any open finding needs the owner, minor ones too: pass 1 fail 0; fails with isOpen widened or the rule removed",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:breaking-ok and no-ticket labels need the owner: pass 1 fail 0; fails without toLowerCase",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:a shipped change no canary analysis watches needs the owner: pass 1 fail 0, but it doesn't cover a file shared by a watched and an unwatched image",
+    "AC-4 e2e check-merge.mjs, scratch repo /tmp/claude-0/verify3/ov: PR changes pkg/util/u.go, an input of both identity (metrics:true) and web (metrics:false): exit 0, 'Low risk: merge once every required check is green'; the unwatched web image is rebuilt",
+    "AC-4 e2e check-merge.mjs, scratch repo /tmp/claude-0/verify3/sh: ships [\"^services/\"], PR changes web/app.js (web image, metrics:false): exit 0, 'Low risk'",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a gate record edited while resolving a merge needs the owner: pass 1 fail 0; fails without --diff-merges=first-parent; covers only a merge whose first parent is the branch",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a gate record changed after it was written needs the owner: pass 1 fail 0",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: pass 1 fail 0; fails with head === prHead forced true",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: pass 1 fail 0",
+    "AC-6 e2e check-merge.mjs, scratch repo /tmp/claude-0/verify3/g3: merge commit with parents (origin/main, branch) that edits .sdlc/records/TRU-9/verify-1.json: exit 0, 'Low risk'; records_append_only passed",
+    "AC-6 e2e check-merge.mjs, scratch repos w1/w2/w3: a whitespace-only, moved-line or dedent commit after the adversarial review's commit: exit 0, 'Low risk' in all three; same_change passed",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:a PR that can't be judged still gets a record that needs the owner: pass 1 fail 0; fails when the catch returns 0 without a record",
+    "AC-8 e2e check-merge.mjs records from scratch runs, validated against plugins/sdlc/schema/gate-record.schema.json: stage merge, full head SHA, every rule's check, assessor decision and reasons; valid against the schema except with --round abc"
+  ]
+}
