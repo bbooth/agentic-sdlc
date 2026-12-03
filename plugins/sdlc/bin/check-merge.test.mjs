@@ -1,0 +1,133 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { DEFAULT_HIGH_RISK, mergeChecks, mergeRecord, readAssessment } from './check-merge.mjs';
+import { STAGE_TITLES } from './lib.mjs';
+
+const failed = (checks) => checks.filter((c) => !c.pass).map((c) => c.name);
+const services = {
+  identity: { smoke: '/v1/tenants', metrics: true, inputs: ['services/identity/', 'pkg/'] },
+  web: { smoke: '/', metrics: false, inputs: ['web/'] },
+};
+const rec = (stage, over = {}) => ({ stage, ticket: 'TRU-6', round: 1, fileRound: 1, result: 'pass', inputs: { commit: 'abc1234' }, findings: [], ...over });
+// A small, reviewed change to a watched service: every rule passes.
+const ok = (over = {}) => ({
+  autoMerge: { enabled: true },
+  switchValue: '',
+  ticket: 'TRU-6',
+  changes: [
+    { file: 'services/identity/internal/a.go', lines: 40 },
+    { file: 'services/identity/internal/a_test.go', lines: 60 },
+    { file: '.sdlc/records/TRU-6/build-1.json', lines: 50 },
+  ],
+  labels: [],
+  records: { build: rec('build'), verify: rec('verify'), adversarial_review: rec('adversarial_review') },
+  rollout: { services },
+  assessment: { decision: 'low risk', reasons: ['A one-function change with tests'] },
+  ...over,
+});
+
+test('a small reviewed change to a watched service passes every rule', () => {
+  assert.deepEqual(failed(mergeChecks(ok())), []);
+});
+
+test('off unless the base branch config opts in', () => {
+  for (const autoMerge of [undefined, {}, { enabled: false }]) {
+    const checks = mergeChecks(ok({ autoMerge }));
+    assert.deepEqual(failed(checks), ['opted_in']);
+    assert.match(checks.find((c) => c.name === 'opted_in').detail, /auto-merge is off for this repo/);
+  }
+});
+
+test('the repo variable switches it off without a PR', () => {
+  for (const switchValue of ['off', 'OFF', 'false', '0']) {
+    const checks = mergeChecks(ok({ switchValue }));
+    assert.deepEqual(failed(checks), ['switched_on']);
+    assert.match(checks.find((c) => c.name === 'switched_on').detail, /auto-merge is switched off/);
+  }
+  assert.deepEqual(failed(mergeChecks(ok({ switchValue: 'on' }))), []);
+});
+
+test('a high-risk path needs the owner, naming the path', () => {
+  const risky = ['services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
+  for (const file of risky) {
+    const checks = mergeChecks(ok({ changes: [{ file, lines: 2 }], rollout: { services: { all: { metrics: true, inputs: [file] } } } }));
+    assert.deepEqual(failed(checks), ['high_risk_paths'], file);
+    assert.match(checks.find((c) => c.name === 'high_risk_paths').detail, new RegExp(file.replace(/[.]/g, '\\.')));
+  }
+});
+
+test('a repo adds high-risk paths to the defaults, never removes them', () => {
+  const autoMerge = { enabled: true, highRisk: ['^services/identity/internal/a\\.go$'] };
+  assert.deepEqual(failed(mergeChecks(ok({ autoMerge }))), ['high_risk_paths']);
+  assert.ok(DEFAULT_HIGH_RISK.length > 0);
+});
+
+test('over the size limit needs the owner; tests count at half', () => {
+  const big = [{ file: 'services/identity/internal/a.go', lines: 301 }];
+  const checks = mergeChecks(ok({ changes: big }));
+  assert.deepEqual(failed(checks), ['size']);
+  assert.match(checks.find((c) => c.name === 'size').detail, /301 lines.*300/);
+  assert.deepEqual(failed(mergeChecks(ok({ changes: big, autoMerge: { enabled: true, maxLines: 400 } }))), []);
+  const tested = [{ file: 'services/identity/internal/a.go', lines: 200 }, { file: 'services/identity/internal/a_test.go', lines: 200 }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: tested }))), []);
+});
+
+test('any open finding needs the owner, minor ones too', () => {
+  const findings = [{ severity: 'minor', status: 'open', summary: 'stale fixture' }, { severity: 'minor', status: 'fixed', summary: 'x' }];
+  const checks = mergeChecks(ok({ records: { ...ok().records, verify: rec('verify', { findings }) } }));
+  assert.deepEqual(failed(checks), ['no_open_findings']);
+  assert.match(checks.find((c) => c.name === 'no_open_findings').detail, /stale fixture/);
+});
+
+test('breaking-ok and no-ticket labels need the owner', () => {
+  assert.deepEqual(failed(mergeChecks(ok({ labels: ['breaking-ok'] }))), ['labels']);
+  assert.deepEqual(failed(mergeChecks(ok({ labels: ['no-ticket', 'enhancement'] }))), ['labels']);
+});
+
+test('a shipped change no canary analysis watches needs the owner', () => {
+  const web = [{ file: 'web/src/App.vue', lines: 5 }, { file: 'web/src/App.test.ts', lines: 5 }];
+  const checks = mergeChecks(ok({ changes: web }));
+  assert.deepEqual(failed(checks), ['canary_covered']);
+  assert.match(checks.find((c) => c.name === 'canary_covered').detail, /web\/src\/App\.vue/);
+  assert.deepEqual(failed(mergeChecks(ok({ rollout: null }))), ['canary_covered']);
+  // Docs ship nothing, so there's nothing to watch.
+  const docs = [{ file: 'docs/STATUS.md', lines: 3 }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: docs, rollout: null, ships: ['^services/'] }))), []);
+});
+
+test('a PR can\'t carry a merge record or change the auto-merge settings', () => {
+  const forged = [...ok().changes, { file: '.sdlc/records/TRU-6/merge-1.json', lines: 30 }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: forged }))), ['no_merge_record']);
+  // Settings are fixed, whatever the repo's highRisk says.
+  for (const file of ['.sdlc/config.json', '.sdlc/rollout.json', '.github/workflows/auto-merge.yaml']) {
+    const checks = mergeChecks(ok({ changes: [...ok().changes, { file, lines: 1 }], autoMerge: { enabled: true } }));
+    assert.ok(failed(checks).includes('settings_unchanged'), file);
+  }
+});
+
+test('the earlier gates must have passed on this change', () => {
+  assert.deepEqual(failed(mergeChecks(ok({ records: { ...ok().records, verify: null } }))), ['verify_passed']);
+  assert.deepEqual(failed(mergeChecks(ok({ sameChange: { name: 'same_change', pass: false, detail: 'differs' } }))), ['same_change']);
+  assert.deepEqual(failed(mergeChecks(ok({ ticket: null }))).slice(0, 1), ['ticket_pr']);
+});
+
+test('the decision is "owner needed" for a failed rule even when the assessor said low risk', () => {
+  const r = mergeRecord({ checks: mergeChecks(ok({ labels: ['breaking-ok'] })), ticket: 'TRU-6', inputs: { pr: '#1', commit: 'abc1234' } });
+  assert.equal(r.stage, 'merge');
+  assert.equal(r.result, 'fail');
+  assert.match(r.decision, /^Owner needed: labels/);
+  const low = mergeRecord({ checks: mergeChecks(ok()), ticket: 'TRU-6', inputs: { pr: '#1', commit: 'abc1234' } });
+  assert.equal(low.result, 'pass');
+  assert.match(low.decision, /^Low risk/);
+  assert.ok(STAGE_TITLES.merge);
+});
+
+test('only an assessment that says "low risk" lets it through', () => {
+  assert.deepEqual(failed(mergeChecks(ok({ assessment: null }))), ['assessed_low_risk']);
+  const checks = mergeChecks(ok({ assessment: { decision: 'owner needed', reasons: ['touches billing'] } }));
+  assert.deepEqual(failed(checks), ['assessed_low_risk']);
+  assert.match(checks.find((c) => c.name === 'assessed_low_risk').detail, /touches billing/);
+  assert.equal(readAssessment('{"decision":"low risk","reasons":["small"]}').decision, 'low risk');
+  assert.equal(readAssessment('not json'), null);
+  assert.equal(readAssessment('{"decision":"LOW RISK!"}'), null);
+});

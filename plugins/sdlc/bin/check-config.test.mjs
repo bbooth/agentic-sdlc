@@ -42,3 +42,13 @@ test('a rollout needs an https host and each service its inputs', () => {
   assert.match(found, /https/);
   assert.match(found, /web\.inputs/);
 });
+
+test('autoMerge is optional, and checked when it is there', () => {
+  assert.deepEqual(errors({ ...structuredClone(booking), autoMerge: { enabled: true, highRisk: ['^services/billing/'], maxLines: 200 } }), []);
+  const found = (autoMerge) => errors({ ...structuredClone(booking), autoMerge }).join('\n');
+  assert.match(found('yes'), /autoMerge must be an object/);
+  assert.match(found({ enabled: 'true' }), /autoMerge\.enabled must be true or false/);
+  assert.match(found({ enabled: true, highRisk: ['('] }), /autoMerge\.highRisk: "\(" is not a regular expression/);
+  assert.match(found({ enabled: true, maxLines: 0 }), /autoMerge\.maxLines must be a whole number above 0/);
+  assert.match(found({ enabled: true, minRisk: 1 }), /autoMerge\.minRisk isn't a setting/);
+});

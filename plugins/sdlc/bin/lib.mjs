@@ -32,6 +32,34 @@ export function requireConfig() {
 export const patterns = (list = []) => list.map((p) => new RegExp(p));
 export const matchesAny = (res, f) => res.some((re) => re.test(f));
 
+// Lines added plus removed, not counting generated files, lockfiles or whole
+// deleted files, with tests at half. Past a size's limit a task is more than
+// one PR's review. Lockfiles still get reviewed. A deleted file is quick to
+// review (does anything still use it?), so removing dead code shouldn't need
+// a string of PRs.
+export const SIZE_LIMITS = { S: 300, M: 800 };
+const LOCKFILES = /(^|\/)(Cargo\.lock|package-lock\.json|npm-shrinkwrap\.json|yarn\.lock|pnpm-lock\.yaml|bun\.lockb?|go\.sum|go\.work\.sum|poetry\.lock|uv\.lock|Pipfile\.lock|Gemfile\.lock|composer\.lock)$/;
+export const UNCOUNTED = [LOCKFILES, ...patterns([...(config.generated?.paths ?? []), ...(config.unreviewed ?? [])])];
+const TESTS = patterns(config.tests);
+export const isTest = (f) => matchesAny(TESTS, f);
+
+// `git diff --numstat` as [{ file, lines, added, deleted }]; `added` and
+// `deleted` are sets of the files the diff creates and removes.
+export function numstat(text, { added = new Set(), deleted = new Set() } = {}) {
+  return text.split('\n').filter(Boolean).map((l) => {
+    const [a, d, file] = l.split('\t');
+    return { file, lines: (Number(a) || 0) + (Number(d) || 0), added: added.has(file), deleted: deleted.has(file) };
+  });
+}
+
+// Tests count at half, so testing well doesn't crowd out the code.
+export function countLines(changes) {
+  const counted = changes.filter((c) => !c.deleted && !UNCOUNTED.some((re) => re.test(c.file)));
+  const testLines = counted.filter((c) => isTest(c.file)).reduce((n, c) => n + c.lines, 0);
+  const lines = counted.reduce((n, c) => n + c.lines, 0) - testLines + Math.ceil(testLines / 2);
+  return { lines, testLines, deletedFiles: changes.filter((c) => c.deleted).length };
+}
+
 export const PLACEHOLDER = /\b(TBD|TODO|FIXME)\b|<[A-Za-z][^<>\n]*>/;
 
 // Linear stores a "-" bullet as "*", so text read back from a ticket has either.
@@ -59,7 +87,7 @@ export function numbered(items, prefix) {
 
 export const STAGE_TITLES = {
   intake: 'Intake', spec: 'Spec', plan: 'Plan', build: 'Build', verify: 'Verify',
-  adversarial_review: 'Adversarial review', pr_review: 'PR review', rollout: 'Rollout', outcome: 'Outcome',
+  adversarial_review: 'Adversarial review', pr_review: 'PR review', merge: 'Merge decision', rollout: 'Rollout', outcome: 'Outcome',
 };
 
 export function record({ stage, ticket = null, round = 1, now = new Date(), inputs, agent, checks, findings = [], evidence = [], pass, fail }) {
