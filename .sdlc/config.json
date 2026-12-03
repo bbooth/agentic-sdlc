@@ -1,0 +1,20 @@
+{
+  "$comment": "What the gates know about agentic-sdlc itself. What ships is the plugin and the reusable workflows other repos call.",
+  "tracker": { "kind": "linear", "team": "TruLinc", "key": "TRU", "project": "SDLC board" },
+  "branchPrefixes": ["feat/", "fix/", "docs/", "infra/", "ci/"],
+  "generated": { "paths": [], "regenerate": "" },
+  "unreviewed": ["package-lock\\.json$", "^\\.sdlc/records/"],
+  "ships": ["^plugins/", "^\\.claude-plugin/", "^\\.github/workflows/(pr-review|rollout-watch|auto-merge)\\.yaml$"],
+  "code": ["\\.mjs$"],
+  "tests": ["\\.test\\.mjs$"],
+  "areas": [
+    { "name": "plugin", "cwd": ".", "when": ["^plugins/", "^package\\.json$"], "commands": ["npm test", "npm run check:examples"] },
+    { "name": "workflows", "cwd": ".", "when": ["^\\.github/workflows/"], "tool": "go", "commands": ["go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"] }
+  ],
+  "onEdit": [],
+  "evidence": { "e2e": [], "browser": [] },
+  "reviewScopes": [
+    { "name": "security", "agent": "review-security", "paths": ["."] },
+    { "name": "operability", "agent": "review-operability", "paths": ["^\\.github/", "^plugins/sdlc/templates/workflows/", "^plugins/sdlc/bin/check-rollout\\.mjs$"] }
+  ]
+}

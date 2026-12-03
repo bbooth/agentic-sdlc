@@ -1,0 +1,21 @@
+# The pipeline gating its own PRs. Pinned, not ./, so a PR cannot change
+# the gate that judges it; move both pins together.
+name: PR review gate
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, labeled, unlabeled]
+concurrency:
+  group: pr-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+# The gate reads who added a no-ticket label from the PR's events.
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+jobs:
+  pr-review:
+    uses: bbooth/agentic-sdlc/.github/workflows/pr-review.yaml@b5ddc027e7e7c1b1e540d0a2c573eb0ada38013d
+    with:
+      sdlc-ref: b5ddc027e7e7c1b1e540d0a2c573eb0ada38013d
+      # The repo variable CI_RUNNER picks self-hosted runners where it's set.
+      runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
