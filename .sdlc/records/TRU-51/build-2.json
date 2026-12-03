@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-51",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-03T05:55:57.906Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "be87380"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-51-merge-decision"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "11 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "412 lines changed, counting 275 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at be87380"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/lib.mjs:47 (numstat) and plugins/sdlc/bin/check-merge.mjs:153 (changesBetween): two parsers for git diff --numstat; lib's still splits raw paths (renames, quoted non-ASCII). (Moved the -z --no-renames reader into lib.mjs as diffChanges; both gates use it.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
