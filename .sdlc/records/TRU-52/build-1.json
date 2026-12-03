@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-52",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-03T21:07:37.552Z",
+  "inputs": {
+    "branch": "feat/tru-52-auto-merge-workflow",
+    "commit": "1138cf3"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-52-auto-merge-workflow"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "5 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "761 lines changed, counting 389 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1138cf3"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs gateComments: a forged '### Gate: ... round N' line inside the job's own merge-record comment (from a finding summary, file name, check name or assessor reason with a newline) could later satisfy records_posted. (Now only a comment whose first line is a non-merge gate heading counts, and mergeRecord flattens every check detail and finding summary to one line; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs ticketOf: a Linear outage left the owner unasked with a green job. (finish now exits 1 after posting the PR record; prepare still hands over to finish; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs priorDecisions trusted a marker from any bot. (Now only github-actions[bot], the GITHUB_TOKEN author; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs: no structured outcome line. (finish logs one 'sdlc-merge-decision {json}' line per decision: repo, pr, head, ticket, round, result, failed rules, merge commit; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs loadRules ran after checking out the untrusted head. (The rules now load before the checkout. TRU-58's workflow runs the script from the pinned agentic-sdlc checkout, never the project's.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-52",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-03T21:17:41.129Z",
+  "inputs": {
+    "branch": "feat/tru-52-auto-merge-workflow",
+    "commit": "1be54a5",
+    "verify_record": ".sdlc/records/TRU-52/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-52/verify-1.json says pass at 98c187a"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 98c187a"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1be54a5"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 1be54a5"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "4 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 4 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:286: finish accepts any file at --assessment as the assessor's answer. The only binding is prepared.json, which checks the PR and head but doesn't record that prepare asked for an assessment (assess=true). Also, --out defaults to '.' (line 325), which is the checkout that prepare left at the PR head. If the workflow (TRU-58) points --out or --assessment inside the checkout, or passes --assessment when assess=false, then a PR that commits a file like {\"decision\":\"low risk\"} at that path gets a 'low risk' with no assessor run. Rules that turn green between prepare and finish, or an assessor step that fails without writing, open the same gap. Record assess in prepared.json and refuse an answer when it's false. Default --out to a directory outside the checkout, and remove any stale answer before the assessor runs.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:162: commit statuses come from one unpaginated read of /commits/{head}/status, so only the first page (30 by default) of contexts is seen, and the combined `state` is ignored. A token that can post statuses can push a failing context off that page by adding fresh success contexts, or can post success on the same context. checks_green then passes on a head that has a failing status. Read every page, or require the combined state to be success as well.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:116: when a check fails, the decision is recorded as final=false, and finish asks the owner with the Waiting on owner label and comment. If anything that can re-run workflows (an agent with actions:write) re-runs the failing job until it passes, the next run re-decides on the same head and merges without the owner, even though the owner was just asked to merge. The label and the ask stay on the ticket. This goes against AC-7 ('a failing check asks the owner'): either keep the decision final once the owner was asked, or take the ask back and say on the ticket that it merged after a re-run.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:213: the assessor's ticket.md puts the PR title and body, and the ticket and parent descriptions, next to the spec. Anyone with write access can edit these after every gate has reviewed the change, and no gate or comment cross-check covers them. That is an unreviewed channel for steering the only check that can still say 'owner needed'. Mark them as untrusted in the materials, or leave the PR body out.",
+      "status": "open",
+      "scope": "security"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}

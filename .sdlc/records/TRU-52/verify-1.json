@@ -1,0 +1,181 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-52",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-03T21:14:34.011Z",
+  "inputs": {
+    "branch": "feat/tru-52-auto-merge-workflow",
+    "commit": "98c187a",
+    "build_record": ".sdlc/records/TRU-52/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-52/build-1.json says pass at 1138cf3"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 1138cf3"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 98c187a"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 98c187a"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "17 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "13 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the assessor's answer only counts when it can be read and says low risk passed: node --test --test-name-pattern \"^the assessor's answer only counts when it can be read and says low risk$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" answer, or one about another commit, merges nothing passed: node --test --test-name-pattern '^an \"owner needed\" answer, or one about another commit, merges nothing$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only an assessment that says \"low risk\" lets it through passed: node --test --test-name-pattern '^only an assessment that says \"low risk\" lets it through$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record with no matching comment on the ticket needs the owner passed: node --test --test-name-pattern '^a gate record with no matching comment on the ticket needs the owner$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern '^a record with no gate comment on the ticket needs the owner, and the assessor is never asked$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern \"^a PR can't carry a merge record or change the auto-merge settings$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern \"^a decision about any commit but the PR's head merges nothing$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern '^a pending check holds the decision: nothing is judged, posted or merged$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes passed: node --test --test-name-pattern '^a failing check asks the owner on the ticket, and can be decided again once it passes$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge passed: node --test --test-name-pattern '^a pending or failing check at the head holds the merge$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked passed: node --test --test-name-pattern '^a push after the decision: GitHub refuses the merge and the owner is asked$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern '^a low-risk ticket PR with every check green squash merges its head and posts the record$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:when the ticket can't be read the PR still gets its record and the job fails passed: node --test --test-name-pattern \"^when the ticket can't be read the PR still gets its record and the job fails$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs gateComments/records_posted: a comment matches whoever posted it. gateComments reads only body text, and ticketFromLinear doesn't fetch a comment's author, edit state or parent. I forged verify-2.json (pass) on the branch and also posted a matching '### Gate: Verify (pass) · round 2 / - Inputs: commit <reviewed>' comment on the ticket. Every rule then passed and the PR merged. records_posted stops only a forger who can't post on the ticket. The build agent's session can post on the ticket, since gate comments are posted from agent sessions. Replies and edited comments would count too. To close this, check something the builder can't produce, such as who posted the comment or its createdAt against the record's commit, or have the gate scripts sign their comments."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs finish: the PR comment is posted (gh() throws on failure) before the Linear posts, and outside any try. With a 502 on POST /issues/1/comments after a successful merge, I saw merges=1, no record on the PR, no record on the ticket, no sdlc-merge-decision line, and exit 2. A merge then has no decision on record anywhere (AC-8). Post to the ticket even when the PR comment fails, or log the record before posting."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs redact: the TOKEN regex starts with \\b, so a token right after a word character or '_' is posted as-is. 'inlineghs_<36>', '_ghs_<36>' and 'ZZZZZghp_<36>' came through unredacted, and so did base64 or spaced-out tokens. In the end-to-end run, a ghs_ token in the reasons reached the PR and the ticket comments. No test covers redaction: removing the redaction from readAssessment leaves every test passing."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs context(): GET /commits/{head}/status is called once with no per_page or paging. GitHub returns 30 statuses by default, so a failing commit status past the first page would never be seen by checks_green. Check runs are paged. Seen by reading the code only; the fake doesn't page."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Base copy, for TRU-58. auto-merge.mjs imports check-merge.mjs and lib.mjs from its own directory before it runs 'git checkout --detach <head>'. It reads config.json and rollout.json from origin/<base> with git show. So the design allows running only the base's code. But prepare leaves the working tree at the PR head. If the workflow runs finish (or the assessor's prompt) from a path inside the project's checkout, finish runs the PR head's auto-merge.mjs, check-merge.mjs and lib.mjs, as it would for agentic-sdlc's own PRs. TRU-58 must run the scripts and the assessor agent from a separate checkout of the base, outside the tree it checks out."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/check-merge.test.mjs:the assessor's answer only counts when it can be read and says low risk: 1 test, pass; fails once the is_error/subtype guard in readAssessment is removed",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" answer, or one about another commit, merges nothing: 1 test, pass; fails once finish stops dropping an answer whose prepared head differs",
+    "AC-5 test plugins/sdlc/bin/check-merge.test.mjs:only an assessment that says \"low risk\" lets it through: 1 test, pass (a TRU-51 regression check)",
+    "AC-5 e2e auto-merge.mjs prepare+finish against a scratch repo with a fake GitHub/Linear: 9 malformed or hostile answer files: 0 merges in all 9; each PR comment's record has only assessed_low_risk failing; Waiting on owner label added",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a gate record with no matching comment on the ticket needs the owner: 1 test, pass; fails once the result comparison is removed from the records_posted match",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: 1 test, pass; fails once records_posted is forced to pass",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: 1 test, pass (a TRU-51 regression check)",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: 1 test, pass (a TRU-51 regression check)",
+    "AC-6 e2e auto-merge.mjs end to end: a PR changing .sdlc/config.json or rollout.json, a code commit after review, an edited record, a branch merge record, a forged verify-2, 9 comment-matching variants: 0 merges in each case except an upper-case title and a forged record whose matching comment was also posted (see findings)",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: 1 test, pass; fails once the pending skip in context() is disabled",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes: 1 test, pass; fails once checks_green ignores failing checks",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge: 1 test, pass",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked: 1 test, pass; fails once 'merged' is forced to true",
+    "AC-7 e2e auto-merge.mjs end to end: statuses, duplicate check names, zero checks, own run only, each conclusion, and merge/App failures: 0 merges in every case; Waiting on owner label and ask posted; a pending status gives act=false and no post",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: 1 test, pass; fails once sha is dropped from the merge request",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:when the ticket can't be read the PR still gets its record and the job fails: 1 test, pass",
+    "AC-8 e2e auto-merge.mjs end to end with GitHub API failures injected on each endpoint: A failure reading the PR, its comments, check-runs or status exits 2 with nothing merged or posted. A failure merging or getting the App token posts the record and the ask. A failure posting the PR comment after the merge leaves the PR merged with no record (finding)"
+  ]
+}

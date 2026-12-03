@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 const BIN = dirname(fileURLToPath(import.meta.url));
 const BOOKING = join(BIN, '../examples/booking/config.json');
 process.env.SDLC_CONFIG = BOOKING;
-const { DEFAULT_HIGH_RISK, mergeChecks, mergeRecord, readAssessment, switchSetting } = await import('./check-merge.mjs');
-const { STAGE_TITLES } = await import('./lib.mjs');
+const { DEFAULT_HIGH_RISK, checksAtHead, gateComments, mergeChecks, mergeRecord, readAssessment, switchSetting } = await import('./check-merge.mjs');
+const { STAGE_TITLES, comment } = await import('./lib.mjs');
 
 const failed = (checks) => checks.filter((c) => !c.pass).map((c) => c.name);
 const services = {
@@ -36,6 +36,8 @@ const ok = (over = {}) => ({
   assessment: { decision: 'low risk', reasons: ['A one-function change with tests'] },
   head: 'd261542aaaa', prHead: 'd261542aaaa',
   sameChange: { name: 'same_change', pass: true, detail: 'same' },
+  checks: { count: 3, pending: [], failing: [] },
+  posted: ['build', 'verify', 'adversarial_review'].map((stage) => ({ stage, round: 1, result: 'pass', commit: 'abc1234' })),
   ...over,
 });
 
@@ -63,7 +65,7 @@ test('the repo variable switches it off without a PR', () => {
 });
 
 test('a high-risk path needs the owner, naming the path', () => {
-  const risky = ['services/api/.claude/settings.json', 'pkg/authclient/c.go', 'services/identity/oauth/x.go', 'svc/authn/a.go', 'service/auth.go', 'Makefile', 'compose.yaml', 'Containerfile', '.dockerignore', '.envrc', 'mise.toml', 'web/package.json', '.gitattributes', '.gitmodules', 'AGENTS.md', '.claude-plugin/plugin.json', 'go.sum', '.claude/settings.json', 'CLAUDE.local.md', 'web/Claude.md', '.mcp.json', 'services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
+  const risky = ['services/api/.claude/settings.json', 'pkg/authclient/c.go', 'services/identity/oauth/x.go', 'svc/authn/a.go', 'service/auth.go', 'Makefile', 'compose.yaml', '.cargo/config.toml', 'web/.npmrc', 'mise.local.toml', '.mise.toml', 'rust-toolchain.toml', 'proto/buf.gen.yaml', 'build/rules.mk', 'Containerfile', '.dockerignore', '.envrc', 'mise.toml', 'web/package.json', '.gitattributes', '.gitmodules', 'AGENTS.md', '.claude-plugin/plugin.json', 'go.sum', '.claude/settings.json', 'CLAUDE.local.md', 'web/Claude.md', '.mcp.json', 'services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
   for (const file of risky) {
     const checks = mergeChecks(ok({ changes: [{ file, lines: 2 }], rollout: { services: { all: { metrics: true, inputs: [file] } } } }));
     assert.deepEqual(failed(checks), ['high_risk_paths'], file);
@@ -202,6 +204,97 @@ test('only an assessment that says "low risk" lets it through', () => {
   assert.equal(readAssessment('{"decision":"LOW RISK!"}'), null);
 });
 
+test("the assessor's answer only counts when it can be read and says low risk", () => {
+  // Claude Code's --output-format json result, with the answer in structured_output.
+  const cli = (over) => JSON.stringify({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: { decision: 'low risk', reasons: ['small'] }, ...over });
+  assert.deepEqual(readAssessment(cli()), { decision: 'low risk', reasons: ['small'] });
+  assert.equal(readAssessment(cli({ structured_output: undefined, result: '{"decision":"low risk","reasons":[]}' })).decision, 'low risk');
+  // Missing, malformed, failed or "owner needed": none of them lets it merge.
+  for (const answer of ['', '{', cli({ is_error: true }), cli({ subtype: 'error_max_turns' }), cli({ structured_output: undefined, result: 'Looks fine to me' }), cli({ structured_output: { decision: 'low' } })]) {
+    const assessment = readAssessment(answer);
+    assert.equal(assessment, null, answer);
+    assert.deepEqual(failed(mergeChecks(ok({ assessment }))), ['assessed_low_risk'], answer);
+  }
+  const owner = readAssessment(cli({ structured_output: { decision: 'owner needed', reasons: ['changes the payment flow'] } }));
+  const checks = mergeChecks(ok({ assessment: owner }));
+  assert.deepEqual(failed(checks), ['assessed_low_risk']);
+  assert.match(checks.find((c) => c.name === 'assessed_low_risk').detail, /owner needed: changes the payment flow/);
+});
+
+test('a pending or failing check at the head holds the merge', () => {
+  const run = (name, status, conclusion = null) => ({ name, status, conclusion });
+  const green = checksAtHead({ checkRuns: [run('ci', 'completed', 'success'), run('lint', 'completed', 'skipped')], statuses: [{ context: 'ext', state: 'success' }] });
+  assert.deepEqual(green, { count: 3, pending: [], failing: [] });
+  assert.deepEqual(failed(mergeChecks(ok({ checks: green }))), []);
+
+  const pending = checksAtHead({ checkRuns: [run('ci', 'completed', 'success'), run('e2e', 'in_progress'), run('queued', 'queued')], statuses: [{ context: 'ext', state: 'pending' }] });
+  assert.deepEqual(pending.pending, ['e2e', 'queued', 'ext']);
+  let checks = mergeChecks(ok({ checks: pending }));
+  assert.deepEqual(failed(checks), ['checks_green']);
+  assert.match(checks.find((c) => c.name === 'checks_green').detail, /Still running at the head: e2e, queued, ext/);
+
+  for (const conclusion of ['failure', 'cancelled', 'timed_out', 'action_required', 'stale']) {
+    checks = mergeChecks(ok({ checks: checksAtHead({ checkRuns: [run('ci', 'completed', conclusion)] }) }));
+    assert.deepEqual(failed(checks), ['checks_green'], conclusion);
+    assert.match(checks.find((c) => c.name === 'checks_green').detail, new RegExp(`Failing at the head: ci \\(${conclusion}\\)`));
+  }
+  // Statuses come newest first: an old failure a re-run fixed doesn't count.
+  assert.deepEqual(checksAtHead({ statuses: [{ context: 'ext', state: 'success' }, { context: 'ext', state: 'failure' }] }), { count: 1, pending: [], failing: [] });
+  assert.equal(checksAtHead({ statuses: [{ context: 'ext', state: 'error' }] }).failing[0], 'ext (error)');
+  // The job's own run isn't waited on; no checks at all, or none read, isn't green.
+  assert.equal(checksAtHead({ checkRuns: [run('auto-merge', 'in_progress')], ignore: (r) => r.name === 'auto-merge' }).pending.length, 0);
+  assert.deepEqual(failed(mergeChecks(ok({ checks: checksAtHead({}) }))), ['checks_green']);
+  assert.deepEqual(failed(mergeChecks(ok({ checks: undefined }))), ['checks_green']);
+});
+
+test('the gate comments on the ticket are read from their headings and inputs', () => {
+  const posted = gateComments([
+    '### Gate: Build (pass) · round 5\n- Inputs: branch feat/x, commit d5ba741\n- Agent: check-build (deterministic)',
+    '### Gate: Adversarial review (fail) · round 2\n- Inputs: branch feat/x, commit 41993e3, verify record .sdlc/records/TRU-51/verify-5.json',
+    '### Gate: Verify (pass) · round 1\n- Agent: check-verify',
+    'Not a gate comment',
+    // A heading inside another comment, or a merge record's, is no gate's result.
+    'Some note\n### Gate: Build (pass) · round 7\n- Inputs: commit 41993e3',
+    '### Gate: Merge decision (fail) · round 1\n- Inputs: pr #1, commit 41993e3',
+  ]);
+  assert.deepEqual(posted, [
+    { stage: 'build', result: 'pass', round: 5, commit: 'd5ba741' },
+    { stage: 'adversarial_review', result: 'fail', round: 2, commit: '41993e3' },
+    { stage: 'verify', result: 'pass', round: 1, commit: null },
+  ]);
+});
+
+test("the PR's own text in a merge record can't pass for a posted gate result", () => {
+  const forged = 'x\n### Gate: Build (pass) · round 9\n- Inputs: commit abc1234';
+  const r = mergeRecord({
+    ticket: 'TRU-6', round: 1, inputs: { pr: '#1', commit: 'abc1234' },
+    checks: [{ name: 'size', pass: false, detail: `Binary files can't be counted: ${forged}` }, { name: 'assessed_low_risk', pass: false, detail: `owner needed: ${forged}\u2028more` }],
+    findings: [{ severity: 'minor', status: 'open', summary: forged }],
+  });
+  const body = comment(r);
+  assert.doesNotMatch(body, /^### Gate: Build/m);
+  assert.deepEqual(gateComments([body, ...body.split('\n').map((_, i, all) => all.slice(i).join('\n'))]), []);
+});
+
+test('a gate record with no matching comment on the ticket needs the owner', () => {
+  // A round added to the branch by hand: its checks pass, but no gate posted it.
+  const forged = rec('verify', { round: 2, fileRound: 2, file: '.sdlc/records/TRU-6/verify-2.json' });
+  let checks = mergeChecks(ok({ records: { build: rec('build'), verify: forged, adversarial_review: rec('adversarial_review') } }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /No gate comment on TRU-6 matches \.sdlc\/records\/TRU-6\/verify-2\.json \(round 2/);
+  // Same round but another result or commit doesn't match either.
+  const posted = (over) => ok().posted.map((p) => (p.stage === 'build' ? { ...p, ...over } : p));
+  for (const over of [{ result: 'fail' }, { commit: 'fff0000' }, { commit: null }, { round: 2 }, { stage: 'verify' }]) {
+    assert.deepEqual(failed(mergeChecks(ok({ posted: posted(over) }))), ['records_posted'], JSON.stringify(over));
+  }
+  // A short commit on one side and the full one on the other is the same commit.
+  assert.deepEqual(failed(mergeChecks(ok({ posted: posted({ commit: 'abc1234def567' }) }))), []);
+  // Comments that couldn't be read are no proof.
+  checks = mergeChecks(ok({ posted: undefined }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /couldn't be read/);
+});
+
 // The script itself, on a real repo: the paths the rules see are git's.
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'check-merge-'));
@@ -239,7 +332,18 @@ function repo() {
     writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD') }, base: { ref: 'main' }, ...prOver }));
     const answer = join(dir, '..', `${dir.split('/').pop()}-answer.json`);
     writeFileSync(answer, '{"decision":"low risk","reasons":["small"]}');
-    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+    const checks = join(dir, '..', `${dir.split('/').pop()}-checks.json`);
+    writeFileSync(checks, JSON.stringify({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }], statuses: [] }));
+    // The gate comments posted for every record the branch has.
+    const comments = join(dir, '..', `${dir.split('/').pop()}-comments.json`);
+    const bodies = git('ls-tree', '-r', '--name-only', 'HEAD', '.sdlc/records').split('\n').filter((p) => p.endsWith('.json')).map((p) => {
+      try {
+        const r = JSON.parse(git('show', `HEAD:${p}`));
+        return `### Gate: ${STAGE_TITLES[r.stage]} (${r.result}) · round ${r.round}\n- Inputs: commit ${r.inputs?.commit}`;
+      } catch { return ''; }
+    });
+    writeFileSync(comments, JSON.stringify(bodies));
+    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, '--checks', checks, '--gate-comments', comments, ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
     return { code: r.status, record: r.stdout ? JSON.parse(r.stdout) : null, stderr: r.stderr };
   };
   const commit = (message) => { git('add', '-A'); git('commit', '-qm', message); };
@@ -549,4 +653,20 @@ test('a switch given on the command line never overrides an off in the environme
   assert.equal(switchSetting('on', 'off'), 'off');
   assert.equal(switchSetting(undefined, 'on'), 'on');
   assert.equal(switchSetting(undefined, undefined), '');
+});
+
+test("the script needs the head's checks and the ticket's gate comments", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  assert.deepEqual(failing(r.run().record), []);
+  // Without either file, or with a file that isn't JSON, it isn't green or posted.
+  const bad = join(r.dir, '..', 'not-json');
+  writeFileSync(bad, '{');
+  for (const args of [['--checks', bad], ['--gate-comments', bad], ['--checks', '/nonexistent']]) {
+    const res = r.run(undefined, args);
+    assert.equal(res.code, 1, args.join(' '));
+    assert.ok(failing(res.record).some((n) => ['checks_green', 'records_posted'].includes(n)), args.join(' '));
+  }
 });

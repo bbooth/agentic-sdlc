@@ -4,10 +4,12 @@
 // risk assessor's answer only counts when every rule passed, and can only
 // say "owner needed". Exits 0 for "low risk", 1 for "owner needed".
 //
-//   node bin/check-merge.mjs --pr pr.json [--assessment answer.json] [--switch off]
-//        [--base origin/main] [--round N] [--comment]
+//   node bin/check-merge.mjs --pr pr.json --checks checks.json --gate-comments comments.json
+//        [--assessment answer.json] [--switch off] [--base origin/main] [--round N] [--comment]
 //
-// `pr.json` is the PR from GitHub's REST API. Run it standing on the PR's
+// `pr.json` is the PR from GitHub's REST API, `checks.json` the head's
+// { check_runs, statuses } and `comments.json` the ticket's comment bodies.
+// auto-merge.mjs gathers them in CI. Run it standing on the PR's
 // head with the base fetched, and SDLC_CONFIG pointing at CI's copy of the
 // base branch's config, which it checks against the base; rollout.json is
 // read from the base too. The kill switch is the repo variable
@@ -45,7 +47,8 @@ export const DEFAULT_HIGH_RISK = [
   '(^|/)(docker-)?compose[^/]*\\.ya?ml$',
   '(^|/)Containerfile[^/]*$',
   '(^|/)\\.(dockerignore|envrc|gitattributes|gitmodules)$',
-  '(^|/)mise\\.toml$',
+  '(^|/)\\.?mise(\\.local)?\\.toml$',
+  '(^|/)(\\.cargo/config(\\.toml)?|\\.npmrc|\\.yarnrc(\\.yml)?|rust-toolchain(\\.toml)?|buf(\\.gen)?\\.yaml|[^/]+\\.mk)$',
   '(^|/)(package\\.json|go\\.mod|Cargo\\.toml|pyproject\\.toml|requirements[^/]*\\.txt|Gemfile)$',
   '(^|/)(Cargo\\.lock|package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?|go\\.sum|go\\.work(\\.sum)?|poetry\\.lock|uv\\.lock|Pipfile\\.lock|Gemfile\\.lock|composer\\.lock)$',
 ];
@@ -64,14 +67,73 @@ const STAGES = ['build', 'verify', 'adversarial_review'];
 const isOpen = (f) => !['fixed', 'dismissed'].includes(String(f.status ?? '').toLowerCase());
 const list = (xs, n = 5) => xs.slice(0, n).join(', ') + (xs.length > n ? ` and ${xs.length - n} more` : '');
 
-// The assessor's reply, or null when it isn't one we can act on.
+// The reasons are posted on the PR and the ticket: no token that leaked
+// into the assessor's view goes with them, and none runs on.
+const TOKEN = /\b(gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|lin_(api|oauth)_[A-Za-z0-9]{20,}|sk-ant-[A-Za-z0-9_-]{20,}|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
+const redact = (r) => {
+  const text = String(r).replace(TOKEN, '[redacted]');
+  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
+};
+
+// The assessor's reply, or null when it isn't one we can act on. It is
+// either the answer itself or Claude Code's --output-format json result,
+// whose structured_output holds the answer.
 export function readAssessment(text) {
   try {
-    const a = JSON.parse(text);
+    let a = JSON.parse(text);
+    if (a?.type === 'result') {
+      if (a.is_error || a.subtype !== 'success') return null;
+      a = a.structured_output ?? JSON.parse(a.result);
+    }
     if (!['low risk', 'owner needed'].includes(a?.decision)) return null;
-    return { decision: a.decision, reasons: Array.isArray(a.reasons) ? a.reasons.map(String) : [] };
+    return { decision: a.decision, reasons: Array.isArray(a.reasons) ? a.reasons.slice(0, 5).map(redact) : [] };
   } catch { return null; }
 }
+
+// Every check on the head commit: GitHub's check runs (the latest of each)
+// and commit statuses (the latest of each context). `ignore` leaves out the
+// auto-merge job's own.
+export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false }) {
+  const pending = [];
+  const failing = [];
+  let count = 0;
+  for (const r of checkRuns) {
+    if (ignore(r)) continue;
+    count++;
+    if (r.status !== 'completed') pending.push(r.name);
+    else if (!['success', 'neutral', 'skipped'].includes(r.conclusion)) failing.push(`${r.name} (${r.conclusion})`);
+  }
+  const seen = new Set();
+  for (const s of statuses) {
+    if (seen.has(s.context)) continue;
+    seen.add(s.context);
+    count++;
+    if (s.state === 'pending') pending.push(s.context);
+    else if (s.state !== 'success') failing.push(`${s.context} (${s.state})`);
+  }
+  return { count, pending, failing };
+}
+
+const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v]) => [v.toLowerCase(), k]));
+// The gate results posted on the ticket, from each comment's heading and
+// Inputs line as comment() writes them: a gate comment may leave out the
+// record block, never those.
+export function gateComments(bodies) {
+  const out = [];
+  for (const body of bodies) {
+    // Only a comment that opens with the heading: one quoted inside another
+    // comment, such as a merge record's details, is no gate's result.
+    const [first, second = ''] = String(body).split('\n');
+    const m = first.match(/^### Gate: (.+?) \((pass|fail)\) · round (\d+)\s*$/);
+    const stage = m && TITLE_STAGE[m[1].toLowerCase()];
+    if (!stage || stage === 'merge') continue;
+    const commit = second.match(/^- Inputs: .*?\bcommit ([0-9a-f]{7,40})\b/);
+    out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null });
+  }
+  return out;
+}
+
+const sameCommit = (a, b) => /^[0-9a-f]{7,40}$/.test(String(a)) && /^[0-9a-f]{7,40}$/.test(String(b)) && (a.startsWith(b) || b.startsWith(a));
 
 // `changes` is [{ file, lines, deleted? }] against the base; `records` maps
 // build, verify and adversarial_review to check-pr's latest(); `rollout` is
@@ -80,7 +142,9 @@ export function readAssessment(text) {
 // `recordEdits` lists gate record files the branch changed after adding,
 // or that were on the base and changed; `problems` are failed checks the
 // script itself found (a config or base that isn't the PR's).
-export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships }) {
+// `checks` is checksAtHead() for the head, and `posted` the ticket's
+// gateComments(); either left out fails.
+export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted }) {
   const checks = [];
   const add = (name, pass, detail) => checks.push({ name, pass, detail });
   const files = changes.map((c) => c.file);
@@ -96,6 +160,13 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   if (ticket) {
     checks.push(...recordChecks({ ticket, records, statuses: [] }).filter((c) => c.name.endsWith('_passed')));
     checks.push(same ?? { name: 'same_change', pass: false, detail: 'The Adversarial review record names no reviewed commit, so this change can\'t be shown to be the one reviewed' });
+  }
+  if (ticket) {
+    // A record is only as good as the gate that posted it: one added to the
+    // branch by hand, as a new round, has no comment on the ticket.
+    const unposted = STAGES.filter((st) => records[st]).filter((st) => !(posted ?? []).some((c) => c.stage === st && c.round === records[st].round && c.result === records[st].result && sameCommit(c.commit, records[st].inputs?.commit)));
+    add('records_posted', Boolean(posted) && unposted.length === 0,
+      !posted ? `${ticket}'s gate comments couldn't be read` : unposted.length ? `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}` : `Each record matches its gate comment on ${ticket}`);
   }
   // A record is only ever added: an edited one can say anything.
   add('records_append_only', recordEdits.length === 0, recordEdits.length ? `Gate records changed after they were written: ${list(recordEdits)}` : 'Every gate record was added and never changed');
@@ -144,6 +215,13 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   add('canary_covered', gaps.length === 0,
     gaps.length ? gaps.join('; ') : shipping.length ? `${shipping.length} shipped files, each in an image with canary analysis` : 'Nothing that ships changed');
 
+  // Every check, not only the required ones: GitHub may not mark any.
+  const green = Boolean(ci) && ci.count > 0 && ci.pending.length === 0 && ci.failing.length === 0;
+  add('checks_green', green, !ci ? 'The checks at the head weren\'t read'
+    : ci.count === 0 ? 'No check ran at the head'
+      : ci.failing.length ? `Failing at the head: ${list(ci.failing)}`
+        : ci.pending.length ? `Still running at the head: ${list(ci.pending)}` : `All ${ci.count} checks at the head passed`);
+
   // The decision is about this commit and no other: the merge names it.
   const judged = Boolean(head) && head === prHead;
   add('judged_head', judged, judged ? `Judged the PR's head ${head.slice(0, 7)}` : `Judged ${String(head).slice(0, 7)}, but the PR's head is ${String(prHead).slice(0, 7)}`);
@@ -154,12 +232,18 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   return checks;
 }
 
+// Details hold the PR's own text (file names, finding summaries, check
+// names, the assessor's reasons): one line each, so none can start a line
+// of its own in the posted comment.
+const oneLine = (t) => String(t ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ');
+
 export function mergeRecord({ checks, ticket, round = 1, inputs, findings = [] }) {
   const failed = checks.filter((c) => !c.pass).map((c) => c.name);
   return record({
     stage: 'merge', ticket, round, inputs,
     agent: { name: 'check-merge', kind: 'deterministic' },
-    checks, findings,
+    checks: checks.map((c) => ({ ...c, name: oneLine(c.name), detail: oneLine(c.detail) })),
+    findings: findings.map((f) => ({ ...f, summary: oneLine(f.summary) })),
     pass: 'Low risk: merge once every required check is green',
     fail: `Owner needed: ${failed.join(', ')}`,
   });
@@ -246,70 +330,90 @@ export function switchSetting(flag, env) {
 // Findings copied into the record use the schema's statuses.
 const asRecorded = (f) => ({ ...f, status: isOpen(f) ? 'open' : String(f.status).toLowerCase() });
 
-const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round'];
+// What the decision is about, read from git standing on the PR's head
+// with its base fetched. Throws when git can't tell.
+export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
+  const problems = [];
+  const problem = (name, detail) => problems.push({ name, pass: false, detail });
+  const inputs = { pr: `#${pr.number}` };
+  const head = line(['rev-parse', 'HEAD']);
+  inputs.commit = head;
+  const mergeBase = line(['merge-base', base, 'HEAD']);
+  const changes = diffChanges(mergeBase, 'HEAD');
+
+  // The PR's own settings never judge it: only the base branch's copy, and
+  // only the base GitHub says the PR targets.
+  if (!pr.base?.ref) problem('base_is_pr_base', 'pr.json names no base branch');
+  else if (base !== `origin/${pr.base.ref}`) problem('base_is_pr_base', `Judged against ${base}, but the PR targets ${pr.base.ref}`);
+  const baseConfig = atBase(base, '.sdlc/config.json');
+  if (configError) problem('base_config', `SDLC_CONFIG can't be read: ${configError}`);
+  else if (!process.env.SDLC_CONFIG) problem('base_config', 'SDLC_CONFIG isn\'t set to the base branch\'s .sdlc/config.json');
+  else if (!baseConfig || JSON.stringify(JSON.parse(baseConfig)) !== JSON.stringify(config)) problem('base_config', `SDLC_CONFIG isn't ${base}'s .sdlc/config.json`);
+
+  const tickets = ticketsIn(changes.map((c) => c.file));
+  const ticket = tickets.length === 1 ? tickets[0] : null;
+  const records = ticket ? Object.fromEntries(STAGES.map((s) => [s, latestAtHead(ticket, s)])) : {};
+  // Only a commit id: a ref such as HEAD would compare the head with itself.
+  const named = records.adversarial_review?.inputs?.commit;
+  const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
+  if (reviewed) inputs.reviewed_commit = reviewed;
+  const rolloutText = atBase(base, '.sdlc/rollout.json');
+  return {
+    pr, base, head, ticket, changes, records, problems, inputs,
+    rollout: rolloutText ? JSON.parse(rolloutText) : null,
+    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') })
+      : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
+    recordEdits: recordEditsSince(mergeBase),
+  };
+}
+
+// The decision on what gather() read.
+export function judge(ctx, { assessment = null, checks, posted, switchValue = '', round = 1 } = {}) {
+  const results = mergeChecks({
+    autoMerge: config.autoMerge,
+    switchValue, assessment, checks, posted,
+    ticket: ctx.ticket, changes: ctx.changes, records: ctx.records, problems: ctx.problems,
+    labels: (ctx.pr.labels ?? []).map((l) => l.name),
+    rollout: ctx.rollout, sameChange: ctx.sameChange, recordEdits: ctx.recordEdits,
+    head: ctx.head, prHead: ctx.pr.head?.sha,
+  });
+  const findings = STAGES.flatMap((s) => ctx.records[s]?.findings ?? []).filter(isOpen).map(asRecorded);
+  return mergeRecord({ checks: results, ticket: ctx.ticket, round, inputs: ctx.inputs, findings });
+}
+
+// Still a decision on record: one that can't be judged needs the owner.
+export function unjudged(detail, { ticket = null, round = 1, inputs = { pr: 'unknown' }, problems = [] } = {}) {
+  return mergeRecord({ checks: [...problems, { name: 'judged', pass: false, detail }], ticket, round, inputs });
+}
+
+const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round', '--checks', '--gate-comments'];
 const BOOLEAN = ['--comment'];
+
+// A JSON file, or undefined when it's missing or isn't JSON.
+const readJson = (path) => { try { return JSON.parse(readFileSync(String(path), 'utf8')); } catch { return undefined; } };
 
 function main(argv) {
   const { files, flags } = parseArgs(argv, VALUED);
   const round = Math.max(1, Number.parseInt(flags.round ?? '1', 10) || 1);
-  const problems = [];
-  const problem = (name, detail) => problems.push({ name, pass: false, detail });
   // An unknown flag (--switch=off) would be ignored and could leave it on.
   const unknown = [...files, ...Object.keys(flags).map((k) => `--${k}`).filter((k) => !VALUED.includes(k) && !BOOLEAN.includes(k))];
-  if (unknown.length) {
-    problem('judged', `Unknown arguments: ${unknown.join(' ')}`);
-    return emit(mergeRecord({ checks: problems, ticket: null, round, inputs: { pr: 'unknown' } }), flags);
-  }
-  let pr = null;
-  try { pr = JSON.parse(readFileSync(String(flags.pr), 'utf8')); } catch { /* recorded below */ }
-  if (!pr || typeof pr !== 'object' || !pr.number) {
-    problem('judged', `No PR to judge: --pr ${flags.pr ?? '(missing)'} isn't GitHub's pull request JSON`);
-    return emit(mergeRecord({ checks: problems, ticket: null, round, inputs: { pr: 'unknown' } }), flags);
-  }
-  const base = flags.base ?? `origin/${pr.base?.ref ?? 'main'}`;
+  if (unknown.length) return emit(unjudged(`Unknown arguments: ${unknown.join(' ')}`, { round }), flags);
+  const pr = readJson(flags.pr);
+  if (!pr || typeof pr !== 'object' || !pr.number) return emit(unjudged(`No PR to judge: --pr ${flags.pr ?? '(missing)'} isn't GitHub's pull request JSON`, { round }), flags);
   const inputs = { pr: `#${pr.number}` };
   try {
-    const head = line(['rev-parse', 'HEAD']);
-    inputs.commit = head;
-    const mergeBase = line(['merge-base', base, 'HEAD']);
-    const changes = diffChanges(mergeBase, 'HEAD');
-
-    // The PR's own settings never judge it: only the base branch's copy, and
-    // only the base GitHub says the PR targets.
-    if (!pr.base?.ref) problem('base_is_pr_base', 'pr.json names no base branch');
-    else if (base !== `origin/${pr.base.ref}`) problem('base_is_pr_base', `Judged against ${base}, but the PR targets ${pr.base.ref}`);
-    const baseConfig = atBase(base, '.sdlc/config.json');
-    if (configError) problem('base_config', `SDLC_CONFIG can't be read: ${configError}`);
-    else if (!process.env.SDLC_CONFIG) problem('base_config', 'SDLC_CONFIG isn\'t set to the base branch\'s .sdlc/config.json');
-    else if (!baseConfig || JSON.stringify(JSON.parse(baseConfig)) !== JSON.stringify(config)) problem('base_config', `SDLC_CONFIG isn't ${base}'s .sdlc/config.json`);
-
-    const tickets = ticketsIn(changes.map((c) => c.file));
-    const ticket = tickets.length === 1 ? tickets[0] : null;
-    const records = ticket ? Object.fromEntries(['build', 'verify', 'adversarial_review'].map((s) => [s, latestAtHead(ticket, s)])) : {};
-    // Only a commit id: a ref such as HEAD would compare the head with itself.
-    const named = records.adversarial_review?.inputs?.commit;
-    const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
-    if (reviewed) inputs.reviewed_commit = reviewed;
-    const rolloutText = atBase(base, '.sdlc/rollout.json');
-    const assessment = flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null;
-
-    const checks = mergeChecks({
-      autoMerge: config.autoMerge,
+    const ctx = gather(pr, flags.base);
+    const ci = readJson(flags.checks);
+    const bodies = readJson(flags['gate-comments']);
+    return emit(judge(ctx, {
+      round,
+      assessment: flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null,
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
-      ticket, changes, records, assessment, problems,
-      labels: (pr.labels ?? []).map((l) => l.name),
-      rollout: rolloutText ? JSON.parse(rolloutText) : null,
-      sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') })
-        : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
-      recordEdits: recordEditsSince(mergeBase),
-      head, prHead: pr.head?.sha,
-    });
-    const findings = STAGES.flatMap((s) => records[s]?.findings ?? []).filter(isOpen).map(asRecorded);
-    return emit(mergeRecord({ checks, ticket, round, inputs, findings }), flags);
+      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [] }) : undefined,
+      posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
+    }), flags);
   } catch (e) {
-    // Still a decision on record: one that can't be judged needs the owner.
-    problem('judged', `Couldn't judge the PR: ${e.message.split('\n')[0]}`);
-    return emit(mergeRecord({ checks: problems, ticket: null, round, inputs }), flags);
+    return emit(unjudged(`Couldn't judge the PR: ${e.message.split('\n')[0]}`, { round, inputs }), flags);
   }
 }
 
