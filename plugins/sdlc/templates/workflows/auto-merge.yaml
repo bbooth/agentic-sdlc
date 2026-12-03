@@ -5,18 +5,20 @@
 # .sdlc/config.json on the base branch has "autoMerge": { "enabled": true }.
 #
 # Settings (README "Auto-merge"): repo variables SDLC_MERGE_APP_ID and
-# SDLC_AUTO_MERGE (the kill switch: anything but "on" is off), secrets
+# SDLC_AUTO_MERGE (the kill switch: unset or "on" leaves it on, any other
+# value such as "off" turns it off), secrets
 # SDLC_MERGE_APP_KEY, CLAUDE_CODE_OAUTH_TOKEN and LINEAR_API_KEY.
 name: Auto-merge
 on:
   workflow_run:
-    workflows: [CI, PR review gate]
+    workflows: [CI, PR review]
     types: [completed]
   workflow_dispatch:
     inputs:
-      pr: { description: The PR to decide, required: true }
+      branch: { description: The branch of the PR to decide, required: true }
+# One decision at a time per PR branch, by hand or not.
 concurrency:
-  group: auto-merge-${{ inputs.pr || github.event.workflow_run.head_branch }}
+  group: auto-merge-${{ inputs.branch || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 jobs:
   auto-merge:
@@ -29,7 +31,7 @@ jobs:
       issues: write
     with:
       sdlc-ref: SDLC_SHA
-      pr: ${{ inputs.pr }}
+      branch: ${{ inputs.branch }}
       switch: ${{ vars.SDLC_AUTO_MERGE }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
     secrets:

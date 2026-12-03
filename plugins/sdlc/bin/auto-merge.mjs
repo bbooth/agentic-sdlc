@@ -17,8 +17,8 @@
 // Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_RUN_ID,
 // GITHUB_OUTPUT, GH_TOKEN (reads and comments), MERGE_APP_ID and
 // MERGE_APP_KEY (finish only: the owner's GitHub App that merges),
-// LINEAR_API_KEY, LINEAR_API_URL (tests), PR (a PR number, for a run
-// by hand), SDLC_AUTO_MERGE (the kill switch).
+// LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
+// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -113,7 +113,13 @@ export function priorDecisions(comments) {
 
 // A decision that failed only because a check failed is made again once a
 // re-run turns it green; any other is final for that head commit.
-export const isFinal = (record) => record.checks.some((c) => !c.pass && c.name !== 'checks_green');
+// The assessor isn't asked while a check fails, so its missing answer
+// doesn't make that decision final either.
+export function isFinal(record) {
+  const failed = record.checks.filter((c) => !c.pass).map((c) => c.name);
+  if (!failed.includes('checks_green')) return failed.length > 0;
+  return failed.some((n) => !['checks_green', 'assessed_low_risk'].includes(n));
+}
 
 // The record on the PR: GitHub renders <details>, not Linear's +++.
 export function prComment(record, head, render = comment) {
@@ -137,6 +143,7 @@ const git = (args, opts = {}) => {
 // run finished. A fork's PR isn't listed there, so it never merges.
 function prNumber() {
   if (env.PR) return { number: Number(env.PR), sha: null };
+  if (env.BRANCH) return { branch: env.BRANCH, sha: null };
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const run = event.workflow_run;
   const pr = run?.pull_requests?.find((p) => p.base?.repo?.id === event.repository?.id) ?? run?.pull_requests?.[0];
@@ -147,6 +154,12 @@ function prNumber() {
 async function context(out) {
   const which = prNumber();
   if (!which) return { skip: 'No PR in this repo ran that workflow' };
+  if (which.branch) {
+    const owner = env.GITHUB_REPOSITORY.split('/')[0];
+    const { json: open } = await gh(`/pulls?state=open&head=${encodeURIComponent(`${owner}:${which.branch}`)}`);
+    if (!open?.length) return { skip: `No open PR from ${which.branch}` };
+    which.number = open[0].number;
+  }
   const { json: pr } = await gh(`/pulls/${which.number}`);
   if (pr.state !== 'open' || pr.merged) return { skip: `PR #${pr.number} isn't open` };
   if (pr.draft) return { skip: `PR #${pr.number} is a draft` };
@@ -234,7 +247,7 @@ export async function prepare(out) {
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
   const assess = Boolean(ctx?.ticket && ticket) && left.length === 1 && left[0] === 'assessed_low_risk';
   if (assess) materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });
-  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head }));
+  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head, assess }));
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})`);
   output('act', 'true');
   output('assess', String(assess));
@@ -285,8 +298,9 @@ export async function finish(out, answerPath) {
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
-  // The answer is about what prepare showed the assessor, and nothing newer.
-  if (!prepared || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
+  // The answer counts only when prepare asked for one, about what it showed
+  // the assessor, and nothing newer.
+  if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
 
   let { ctx, ticket, record } = await decide(c, answer);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }

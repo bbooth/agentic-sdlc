@@ -78,6 +78,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], p
         return send(400, { errors: [{ message: 'unknown' }] });
       }
       if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
+      if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && url.searchParams.get('state') === 'open' ? [{ number: 1 }] : []);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'GET') return send(200, page === 1 ? comments : []);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') { seen.prComments.push(JSON.parse(body).body); return send(201, {}); }
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) return send(200, { check_runs: page === 1 ? checkRuns : [] });
@@ -107,7 +108,7 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared, linearDown } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared, linearDown, branch } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
@@ -116,13 +117,13 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   writeFileSync(ghOut, '');
   const event = join(p.root, 'event.json');
   writeFileSync(event, JSON.stringify({ repository: { id: 1 }, workflow_run: { head_sha: p.head, pull_requests: [{ number: 1, base: { repo: { id: 1 } } }] } }));
-  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key' };
+  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', ...(branch ? { BRANCH: branch } : {}) };
   const prep = await run(p.checkout, env, ['prepare', '--out', out]);
   const outputs = Object.fromEntries(readFileSync(ghOut, 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
   let fin = null;
   if (outputs.act === 'true') {
     if (answer) writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
-    if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(prepared));
+    if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(typeof prepared === 'function' ? prepared(p.head) : prepared));
     fin = await run(p.checkout, { ...env, MERGE_APP_ID: '42', MERGE_APP_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }) }, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
   }
   api.server.close();
@@ -202,7 +203,7 @@ test('a record with no gate comment on the ticket needs the owner, and the asses
 });
 
 test('an "owner needed" answer, or one about another commit, merges nothing', async () => {
-  for (const over of [{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, { answer: null }, { prepared: { pr: 1, head: '0'.repeat(40) } }]) {
+  for (const over of [{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, { answer: null }, { prepared: { pr: 1, head: '0'.repeat(40), assess: true } }, { prepared: (head) => ({ pr: 1, head, assess: false }) }]) {
     const { seen } = await scenario(over);
     assert.deepEqual(seen.merges, [], JSON.stringify(over));
     const record = recordIn(seen.prComments[0]);
@@ -229,6 +230,15 @@ test("when the ticket can't be read the PR still gets its record and the job fai
   assert.ok(recordIn(seen.prComments[0]).checks.some((c) => c.name === 'records_posted' && !c.pass));
   assert.equal(fin.code, 1);
   assert.match(fin.stdout, /Couldn't read TRU-9 from Linear/);
+});
+
+test('a run by hand names the branch, and finds its open PR', async () => {
+  const { seen, outputs } = await scenario({ branch: 'fix/tru-9' });
+  assert.equal(outputs.act, 'true');
+  assert.equal(seen.merges.length, 1);
+  const none = await scenario({ branch: 'fix/other' });
+  assert.match(none.prep.stdout, /No open PR from fix\/other/);
+  assert.equal(none.outputs.act, 'false');
 });
 
 test('each decision logs one structured line', async () => {
@@ -258,6 +268,8 @@ test('earlier decisions are read only from bot comments, and only failed checks 
   assert.deepEqual(priorDecisions(comments), [{ head, final: false }]);
   const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }])), false);
+  assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false }])), false);
+  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false }])), true);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'size', pass: false }])), true);
   assert.match(prComment({ ...rec([{ name: 'size', pass: false, detail: 'big' }]), stage: 'merge', round: 1, inputs: { pr: '#1' }, agent: { name: 'check-merge', kind: 'deterministic' }, decision: 'Owner needed: size' }, head, comment), /final=true -->\n### Gate: Merge decision \(fail\)[\s\S]*<details><summary>Gate record<\/summary>[\s\S]*<\/details>/);
   assert.match(ownerAsk(rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo$/);

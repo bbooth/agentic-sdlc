@@ -113,7 +113,8 @@ To opt a repo in:
    effect once that is on the base branch.
 
 To switch it off at once, with no PR, set the repo variable
-`SDLC_AUTO_MERGE` to `off`; anything but `on` (or unset) is off.
+`SDLC_AUTO_MERGE` to `off`. Unset or `on` leaves it on; any other value
+turns it off.
 
 ## What a project keeps
 

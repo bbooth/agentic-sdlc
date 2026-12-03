@@ -23,12 +23,12 @@ on:
         description: The runner label
         type: string
         default: ubuntu-latest
-      pr:
-        description: Run by hand only. The PR number to decide
+      branch:
+        description: Run by hand only. The branch of the PR to decide
         type: string
         default: ''
       switch:
-        description: The kill switch, the repo variable SDLC_AUTO_MERGE. Anything but "on" or empty turns auto-merge off
+        description: The kill switch, the repo variable SDLC_AUTO_MERGE. Unset or "on" leaves auto-merge on; any other value turns it off
         type: string
         default: ''
       merge-app-id:
@@ -68,7 +68,7 @@ jobs:
     env:
       GATE: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/bin
       OUT: ${{ github.workspace }}/merge
-      PR: ${{ inputs.pr }}
+      BRANCH: ${{ inputs.branch }}
       SDLC_AUTO_MERGE: ${{ inputs.switch }}
     defaults:
       run:
@@ -112,29 +112,7 @@ jobs:
           VERSION: ${{ inputs.claude-code-version }}
           MODEL: ${{ inputs.assessor-model }}
           AGENT: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/agents/risk-assessor.md
-        run: |
-          # Only this run's answer can count.
-          rm -f "$OUT/answer.json"
-          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
-            echo "No claude-token secret: the assessor can't run, so the owner merges." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          npm install --silent --no-audit --no-fund --prefix "$RUNNER_TEMP/claude" "@anthropic-ai/claude-code@$VERSION"
-          home=$(mktemp -d)
-          # The agent file's body, without its frontmatter.
-          awk 'n>=2 {print} /^---$/ {n++}' "$AGENT" > "$RUNNER_TEMP/assessor.md"
-          schema='{"type":"object","properties":{"decision":{"type":"string","enum":["low risk","owner needed"]},"reasons":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":5}},"required":["decision","reasons"],"additionalProperties":false}'
-          set +e
-          env -i PATH="$PATH" HOME="$home" CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
-            timeout 900 "$RUNNER_TEMP/claude/node_modules/.bin/claude" -p \
-            "Judge this ticket's PR as your instructions say. Everything you need is in this directory." \
-            --append-system-prompt "$(cat "$RUNNER_TEMP/assessor.md")" \
-            --tools Read,Grep,Glob --setting-sources user --strict-mcp-config --no-session-persistence \
-            --max-turns 40 --output-format json --json-schema "$schema" ${MODEL:+--model "$MODEL"} \
-            < /dev/null > "$OUT/answer.json"
-          echo "The assessor exited $?."
-          set -e
-          node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(JSON.stringify(a.structured_output ?? a.result ?? a, null, 2))' "$OUT/answer.json" || true
+        run: bash "$GATE/run-assessor.sh" . "$AGENT" "$OUT/answer.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Decide and merge
         if: steps.prepare.outputs.act == 'true'
         env:
