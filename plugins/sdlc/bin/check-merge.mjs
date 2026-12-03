@@ -18,8 +18,8 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { config, configError, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record } from './lib.mjs';
-import { latest, recordChecks, ticketsIn } from './check-pr.mjs';
+import { STAGE_TITLES, config, configError, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record } from './lib.mjs';
+import { recordChecks, ticketsIn } from './check-pr.mjs';
 import { rebuilt } from './check-rollout.mjs';
 
 // Paths that always need the owner. A repo's `autoMerge.highRisk` adds to
@@ -36,7 +36,7 @@ export const DEFAULT_HIGH_RISK = [
   '^\\.sdlc/(?!records/)',
   '(^|/)CLAUDE(\\.local)?\\.md$',
   // Agent settings can run code: hooks, agents, MCP servers.
-  '^\\.claude/',
+  '(^|/)\\.claude/',
   '(^|/)\\.mcp\\.json$',
   '^\\.claude-plugin/',
   '(^|/)AGENTS\\.md$',
@@ -55,7 +55,7 @@ export const DEFAULT_MAX_LINES = 300;
 const SETTINGS = [/^\.sdlc\/(config|rollout)\.json$/, /^\.github\//];
 const MERGE_RECORD = /^\.sdlc\/records\/[^/]+\/merge-\d+\.json$/;
 // What a gate writes under .sdlc/records/; anything else there is unreviewed.
-const GATE_RECORD = /^\.sdlc\/records\/[^/]+\/[a-z_]+-\d+\.json$/;
+const GATE_RECORD = new RegExp(`^\\.sdlc/records/[^/]+/(${Object.keys(STAGE_TITLES).join('|')})-\\d+\\.json$`);
 const OWNER_LABELS = ['breaking-ok', 'no-ticket'];
 // The Build gate passes with minor findings open, so its count too.
 const STAGES = ['build', 'verify', 'adversarial_review'];
@@ -178,25 +178,43 @@ const atBase = (base, path) => {
   return r.status === 0 ? r.stdout : null;
 };
 
-// Gate record files the branch changed: any not simply added against the
-// base, and any that has had more than one content on the branch.
-// Comparing blobs sees an edit wherever it was made, including inside a
-// merge commit on either side.
+// Every gate record path in a commit's tree, with its blob.
+function recordsAt(rev) {
+  const out = new Map();
+  for (const entry of git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '-z', rev, '--', '.sdlc/records']).split('\0').filter(Boolean)) {
+    const [meta, path] = entry.split('\t');
+    out.set(path, meta.split(' ')[2]);
+  }
+  return out;
+}
+
+// Gate record files the branch changed. A gate writes a record once and
+// nothing removes it, so every record in any commit on the branch (or on
+// the base) must be at HEAD with one and the same content. Anything else,
+// on any side of any merge and whatever its date, was edited, deleted or
+// moved.
 function recordEditsSince(mergeBase) {
-  const vsBase = git(['-c', 'core.quotePath=false', 'diff', '-z', '--no-renames', '--name-status', mergeBase, 'HEAD', '--', '.sdlc/records']).split('\0').filter(Boolean);
-  const commits = line(['rev-list', `${mergeBase}..HEAD`]).split('\n').filter(Boolean);
-  const blob = (rev, path) => spawnSync('git', ['rev-parse', '--verify', '-q', `${rev}:${path}`], { encoding: 'utf8' }).stdout.trim();
+  const head = recordsAt('HEAD');
+  const seen = new Map();
+  const note = (path, blob) => seen.set(path, (seen.get(path) ?? new Set()).add(blob));
+  for (const [path, blob] of recordsAt(mergeBase)) note(path, blob);
+  for (const c of line(['rev-list', `${mergeBase}..HEAD`]).split('\n').filter(Boolean)) for (const [path, blob] of recordsAt(c)) note(path, blob);
   const edits = [];
-  for (let i = 0; i + 1 < vsBase.length; i += 2) {
-    const [status, path] = [vsBase[i], vsBase[i + 1]];
-    if (status !== 'A') { edits.push(path); continue; }
-    // A gate writes a record once, so every commit on the branch that has
-    // it has the same content. Any other copy, on any side of any merge
-    // and whatever its date, means it was edited.
-    const copies = new Set(commits.map((c) => blob(c, path)).filter(Boolean));
-    if (copies.size !== 1) edits.push(path);
+  for (const [path, blobs] of seen) {
+    if (!head.has(path)) edits.push(`${path} (removed or moved)`);
+    else if (blobs.size !== 1) edits.push(path);
   }
   return edits;
+}
+
+// The latest round of one stage's record for a ticket, as committed at
+// HEAD: the working tree can differ from what was pushed.
+function latestAtHead(ticket, stage) {
+  const rounds = [...recordsAt('HEAD').keys()]
+    .map((p) => p.match(new RegExp(`^\\.sdlc/records/${ticket}/(${stage}-(\\d+)\\.json)$`)))
+    .filter(Boolean).sort((x, y) => y[2] - x[2]);
+  if (rounds.length === 0) return null;
+  return { file: rounds[0][0], fileRound: Number(rounds[0][2]), ...JSON.parse(git(['show', `HEAD:${rounds[0][0]}`])) };
 }
 
 // The change exactly as it is, records left out: every byte, every line's
@@ -227,11 +245,20 @@ export function switchSetting(flag, env) {
 // Findings copied into the record use the schema's statuses.
 const asRecorded = (f) => ({ ...f, status: isOpen(f) ? 'open' : String(f.status).toLowerCase() });
 
+const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round'];
+const BOOLEAN = ['--comment'];
+
 function main(argv) {
-  const { flags } = parseArgs(argv, ['--pr', '--assessment', '--switch', '--base', '--round']);
+  const { files, flags } = parseArgs(argv, VALUED);
   const round = Math.max(1, Number.parseInt(flags.round ?? '1', 10) || 1);
   const problems = [];
   const problem = (name, detail) => problems.push({ name, pass: false, detail });
+  // An unknown flag (--switch=off) would be ignored and could leave it on.
+  const unknown = [...files, ...Object.keys(flags).map((k) => `--${k}`).filter((k) => !VALUED.includes(k) && !BOOLEAN.includes(k))];
+  if (unknown.length) {
+    problem('judged', `Unknown arguments: ${unknown.join(' ')}`);
+    return emit(mergeRecord({ checks: problems, ticket: null, round, inputs: { pr: 'unknown' } }), flags);
+  }
   let pr = null;
   try { pr = JSON.parse(readFileSync(String(flags.pr), 'utf8')); } catch { /* recorded below */ }
   if (!pr || typeof pr !== 'object' || !pr.number) {
@@ -241,7 +268,6 @@ function main(argv) {
   const base = flags.base ?? `origin/${pr.base?.ref ?? 'main'}`;
   const inputs = { pr: `#${pr.number}` };
   try {
-    const root = line(['rev-parse', '--show-toplevel']);
     const head = line(['rev-parse', 'HEAD']);
     inputs.commit = head;
     const mergeBase = line(['merge-base', base, 'HEAD']);
@@ -258,8 +284,10 @@ function main(argv) {
 
     const tickets = ticketsIn(changes.map((c) => c.file));
     const ticket = tickets.length === 1 ? tickets[0] : null;
-    const records = ticket ? Object.fromEntries(['build', 'verify', 'adversarial_review'].map((s) => [s, latest(root, ticket, s)])) : {};
-    const reviewed = records.adversarial_review?.inputs?.commit;
+    const records = ticket ? Object.fromEntries(['build', 'verify', 'adversarial_review'].map((s) => [s, latestAtHead(ticket, s)])) : {};
+    // Only a commit id: a ref such as HEAD would compare the head with itself.
+    const named = records.adversarial_review?.inputs?.commit;
+    const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
     if (reviewed) inputs.reviewed_commit = reviewed;
     const rolloutText = atBase(base, '.sdlc/rollout.json');
     const assessment = flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null;
@@ -270,7 +298,8 @@ function main(argv) {
       ticket, changes, records, assessment, problems,
       labels: (pr.labels ?? []).map((l) => l.name),
       rollout: rolloutText ? JSON.parse(rolloutText) : null,
-      sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') }) : undefined,
+      sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') })
+        : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
       recordEdits: recordEditsSince(mergeBase),
       head, prHead: pr.head?.sha,
     });

@@ -63,7 +63,7 @@ test('the repo variable switches it off without a PR', () => {
 });
 
 test('a high-risk path needs the owner, naming the path', () => {
-  const risky = ['pkg/authclient/c.go', 'services/identity/oauth/x.go', 'svc/authn/a.go', 'service/auth.go', 'Makefile', 'compose.yaml', 'Containerfile', '.dockerignore', '.envrc', 'mise.toml', 'web/package.json', '.gitattributes', '.gitmodules', 'AGENTS.md', '.claude-plugin/plugin.json', 'go.sum', '.claude/settings.json', 'CLAUDE.local.md', 'web/Claude.md', '.mcp.json', 'services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
+  const risky = ['services/api/.claude/settings.json', 'pkg/authclient/c.go', 'services/identity/oauth/x.go', 'svc/authn/a.go', 'service/auth.go', 'Makefile', 'compose.yaml', 'Containerfile', '.dockerignore', '.envrc', 'mise.toml', 'web/package.json', '.gitattributes', '.gitmodules', 'AGENTS.md', '.claude-plugin/plugin.json', 'go.sum', '.claude/settings.json', 'CLAUDE.local.md', 'web/Claude.md', '.mcp.json', 'services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
   for (const file of risky) {
     const checks = mergeChecks(ok({ changes: [{ file, lines: 2 }], rollout: { services: { all: { metrics: true, inputs: [file] } } } }));
     assert.deepEqual(failed(checks), ['high_risk_paths'], file);
@@ -146,6 +146,9 @@ test("an image without canary analysis needs the owner, even through a shared pa
 test("a file under .sdlc/records that isn't a gate record needs the owner", () => {
   const notes = [...ok().changes, { file: '.sdlc/records/TRU-6/notes.txt', lines: 5000 }];
   assert.deepEqual(failed(mergeChecks(ok({ changes: notes }))), ['high_risk_paths']);
+  // Only the schema's stages name a record.
+  const extra = [...ok().changes, { file: '.sdlc/records/TRU-6/extra-1.json', lines: 5 }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: extra }))), ['high_risk_paths']);
 });
 
 test("a PR can't carry a merge record or change the auto-merge settings", () => {
@@ -449,6 +452,59 @@ test("bad input still gets a valid owner-needed record", () => {
   assert.equal(missing.status, 1);
   const noBase = r.run(undefined, ['--base', 'origin/main'], { base: undefined });
   assert.ok(failing(noBase.record).includes('base_is_pr_base'));
+});
+
+test("a record removed or moved after it was written needs the owner", () => {
+  for (const how of ['rm', 'mv']) {
+    const r = repo();
+    r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+    r.commit('change');
+    r.records();
+    const review = JSON.parse(readFileSync(join(r.dir, '.sdlc/records/TRU-9/adversarial_review-1.json'), 'utf8'));
+    r.write('.sdlc/records/TRU-9/adversarial_review-2.json', JSON.stringify({ ...review, round: 2, result: 'fail' }));
+    r.commit('failed review');
+    if (how === 'rm') r.git('rm', '-q', '.sdlc/records/TRU-9/adversarial_review-2.json');
+    else r.git('mv', '.sdlc/records/TRU-9/adversarial_review-2.json', '.sdlc/records/TRU-9/adversarial_review-0.json');
+    r.git('commit', '-qm', how);
+    const { record } = r.run();
+    assert.ok(failing(record).includes('records_append_only'), how);
+    assert.match(record.checks.find((c) => c.name === 'records_append_only').detail, /adversarial_review-2\.json \(removed or moved\)/);
+  }
+});
+
+test("records are read as committed, not from the working tree", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  const commit = r.git('rev-parse', '--short', 'HEAD');
+  for (const stage of ['build', 'verify', 'adversarial_review']) {
+    const findings = stage === 'verify' ? [{ severity: 'blocking', status: 'open', summary: 'auth bypass' }] : [];
+    r.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit }, findings }));
+  }
+  r.commit('records');
+  const verify = JSON.parse(readFileSync(join(r.dir, '.sdlc/records/TRU-9/verify-1.json'), 'utf8'));
+  writeFileSync(join(r.dir, '.sdlc/records/TRU-9/verify-1.json'), JSON.stringify({ ...verify, findings: [] }));
+  assert.ok(failing(r.run().record).includes('no_open_findings'));
+});
+
+test("a review record naming anything but a commit id can't vouch for the change", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  for (const stage of ['build', 'verify', 'adversarial_review']) r.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit: 'HEAD' }, findings: [] }));
+  r.commit('records');
+  const { record } = r.run();
+  assert.match(record.checks.find((c) => c.name === 'same_change').detail, /names "HEAD", not a commit id/);
+});
+
+test("an unknown argument is refused, not ignored", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  const { code, record } = r.run(undefined, ['--switch=off']);
+  assert.equal(code, 1);
+  assert.match(record.checks.find((c) => c.name === 'judged').detail, /Unknown arguments: --switch=off/);
 });
 
 test("submodules and symlinks need the owner", () => {
