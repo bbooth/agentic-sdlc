@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-51",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-03T20:41:31.080Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "41993e3",
+    "verify_record": ".sdlc/records/TRU-51/verify-5.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-51/verify-5.json says pass at 2886305"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 2886305"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 41993e3"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 41993e3"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "2 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 2 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:48: the default high-risk list covers mise.toml, Makefiles and Cargo.toml, but not other files that also control how code builds and runs. Checked against DEFAULT_HIGH_RISK, none of these match: .mise.toml, mise.local.toml, .mise/config.toml (mise loads all of them next to mise.toml, and booking uses mise.toml), .cargo/config.toml (linker, rustflags and [env] run on every cargo build in CI and in the image), .npmrc and web/.npmrc (node-options=--require runs code on every npm run), rust-toolchain.toml, proto/buf.gen.yaml (a remote plugin can become a local command), and included *.mk files. So the builder could add mise.local.toml or .cargo/config.toml beside a small code change. The file is in the reviewed diff, but high_risk_paths passes and the PR can still be judged low risk without the owner. That goes against AC-3 and the list's own heading, 'what builds and runs the code'.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:55: SETTINGS, which its comment calls 'what decides whether auto-merge happens', leaves out the code that makes the decision: plugins/sdlc/bin/check-merge.mjs, lib.mjs, check-pr.mjs, check-rollout.mjs, and plugins/sdlc/agents/ for the risk assessor's prompt. None of these are in DEFAULT_HIGH_RISK either. This is not reachable today, because agentic-sdlc has no rollout.json and canary_covered fails on every plugins/ change. But if agentic-sdlc opts in, or the TRU-52 workflow runs the checked-out copy of the script, a PR that edits check-merge.mjs would be judged by its own edited logic. AC-6 says a PR that changes the auto-merge settings never merges itself. Whether the workflow runs the base branch's copy of the script needs pinning down in TRU-52.",
+      "status": "open",
+      "scope": "security"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
