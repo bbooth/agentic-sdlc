@@ -73,7 +73,11 @@ and ask Claude to onboard the repo. By hand:
    each merge: copy `plugins/sdlc/templates/workflows/rollout-watch.yaml`,
    pinned the same way, with a runner that can reach the cluster and a
    read-only kubeconfig in the `ROLLOUT_WATCH_KUBECONFIG` secret. It finds the ticket from the records the merge added, waits for the
-   canary to finish, and comments the gate record on the merged PR.
+   canary to finish, and comments the gate record on the merged PR. When
+   the rollout of a PR the Auto-merge job merged fails, it opens an issue
+   labelled `sdlc-auto-merge-suspended`, so the caller grants
+   `issues: write` (the template does). Auto-merge stays off for the repo
+   until the owner closes that issue by hand.
 5. Run `spec-ticket` on the first piece of work.
 
 The skills find the scripts relative to their own directory, so they work

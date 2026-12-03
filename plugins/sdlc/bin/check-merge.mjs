@@ -5,10 +5,12 @@
 // say "owner needed". Exits 0 for "low risk", 1 for "owner needed".
 //
 //   node bin/check-merge.mjs --pr pr.json --checks checks.json --gate-comments comments.json
+//        --suspensions issues.json
 //        [--assessment answer.json] [--switch off] [--base origin/main] [--round N] [--comment]
 //
 // `pr.json` is the PR from GitHub's REST API, `checks.json` the head's
-// { check_runs, statuses } and `comments.json` the ticket's comment bodies.
+// { check_runs, statuses }, `comments.json` the ticket's comment bodies and
+// `issues.json` the repo's suspension issues.
 // auto-merge.mjs gathers them in CI. Run it standing on the PR's
 // head with the base fetched, and SDLC_CONFIG pointing at CI's copy of the
 // base branch's config, which it checks against the base; rollout.json is
@@ -60,6 +62,8 @@ const MERGE_RECORD = /^\.sdlc\/records\/[^/]+\/merge-\d+\.json$/;
 // What a gate writes under .sdlc/records/; anything else there is unreviewed.
 const GATE_RECORD = new RegExp(`^\\.sdlc/records/[^/]+/(${Object.keys(STAGE_TITLES).join('|')})-\\d+\\.json$`);
 const OWNER_LABELS = ['breaking-ok', 'no-ticket'];
+// The label on the issue that suspends auto-merge for a repo.
+export const SUSPENDED = 'sdlc-auto-merge-suspended';
 // The Build gate passes with minor findings open, so its count too.
 const STAGES = ['build', 'verify', 'adversarial_review'];
 
@@ -142,9 +146,10 @@ const sameCommit = (a, b) => /^[0-9a-f]{7,40}$/.test(String(a)) && /^[0-9a-f]{7,
 // `recordEdits` lists gate record files the branch changed after adding,
 // or that were on the base and changed; `problems` are failed checks the
 // script itself found (a config or base that isn't the PR's).
-// `checks` is checksAtHead() for the head, and `posted` the ticket's
-// gateComments(); either left out fails.
-export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted }) {
+// `checks` is checksAtHead() for the head, `posted` the ticket's
+// gateComments(), and `suspensions` the repo's suspension issues
+// ({ number, state, closedBy: { login, type } }); any left out fails.
+export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted, suspensions }) {
   const checks = [];
   const add = (name, pass, detail) => checks.push({ name, pass, detail });
   const files = changes.map((c) => c.file);
@@ -156,6 +161,13 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   // Unset or "on" leaves it on; any other value is the owner switching it off.
   const off = !['', 'on'].includes(String(switchValue).trim().toLowerCase());
   add('switched_on', !off, off ? `auto-merge is switched off (repo variable SDLC_AUTO_MERGE is "${switchValue}")` : 'Not switched off');
+
+  // After an auto-merged release failed, only the owner, closing the issue
+  // by hand, turns it back on: an app closing it doesn't count.
+  const held = (suspensions ?? []).filter((i) => i.state !== 'closed' || i.closedBy?.type !== 'User')
+    .map((i) => (i.state !== 'closed' ? `#${i.number} is open` : `#${i.number} was closed by ${i.closedBy?.login ?? 'nobody known'}, not by hand`));
+  add('not_suspended', Boolean(suspensions) && held.length === 0,
+    !suspensions ? `The ${SUSPENDED} issues couldn't be read` : held.length ? `Auto-merge is suspended after a failed release: ${list(held)}` : 'Not suspended');
 
   if (ticket) {
     checks.push(...recordChecks({ ticket, records, statuses: [] }).filter((c) => c.name.endsWith('_passed')));
@@ -368,10 +380,10 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
 }
 
 // The decision on what gather() read.
-export function judge(ctx, { assessment = null, checks, posted, switchValue = '', round = 1 } = {}) {
+export function judge(ctx, { assessment = null, checks, posted, suspensions, switchValue = '', round = 1 } = {}) {
   const results = mergeChecks({
     autoMerge: config.autoMerge,
-    switchValue, assessment, checks, posted,
+    switchValue, assessment, checks, posted, suspensions,
     ticket: ctx.ticket, changes: ctx.changes, records: ctx.records, problems: ctx.problems,
     labels: (ctx.pr.labels ?? []).map((l) => l.name),
     rollout: ctx.rollout, sameChange: ctx.sameChange, recordEdits: ctx.recordEdits,
@@ -386,7 +398,7 @@ export function unjudged(detail, { ticket = null, round = 1, inputs = { pr: 'unk
   return mergeRecord({ checks: [...problems, { name: 'judged', pass: false, detail }], ticket, round, inputs });
 }
 
-const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round', '--checks', '--gate-comments'];
+const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round', '--checks', '--gate-comments', '--suspensions'];
 const BOOLEAN = ['--comment'];
 
 // A JSON file, or undefined when it's missing or isn't JSON.
@@ -405,12 +417,14 @@ function main(argv) {
     const ctx = gather(pr, flags.base);
     const ci = readJson(flags.checks);
     const bodies = readJson(flags['gate-comments']);
+    const held = readJson(flags.suspensions);
     return emit(judge(ctx, {
       round,
       assessment: flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null,
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
       checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [] }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
+      suspensions: Array.isArray(held) ? held : undefined,
     }), flags);
   } catch (e) {
     return emit(unjudged(`Couldn't judge the PR: ${e.message.split('\n')[0]}`, { round, inputs }), flags);

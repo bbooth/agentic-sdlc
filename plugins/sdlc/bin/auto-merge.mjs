@@ -28,10 +28,10 @@ import { pathToFileURL } from 'node:url';
 
 // The rules read the project's config when they load, and the config is
 // the PR's base branch's: they load once context() has written it out.
-let checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, comment;
+let checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, comment, SUSPENDED;
 async function loadRules(configPath) {
   process.env.SDLC_CONFIG = configPath;
-  ({ checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged } = await import('./check-merge.mjs'));
+  ({ checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, SUSPENDED } = await import('./check-merge.mjs'));
   ({ comment } = await import('./lib.mjs'));
 }
 
@@ -190,6 +190,18 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
+// The repo's suspension issues, with who closed each closed one; null when
+// they can't be read, which counts as suspended.
+async function suspensions() {
+  try {
+    const issues = (await pages(`/issues?state=all&labels=${SUSPENDED}`)).filter((i) => !i.pull_request);
+    return await Promise.all(issues.map(async (i) => ({
+      number: i.number, state: i.state,
+      closedBy: i.state === 'closed' ? ((await gh(`/issues/${i.number}`)).json.closed_by ?? null) : null,
+    })));
+  } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); return undefined; }
+}
+
 async function decide(ctxIn, assessment) {
   const { pr, checks, round } = ctxIn;
   let ctx;
@@ -197,6 +209,7 @@ async function decide(ctxIn, assessment) {
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
   const record = judge(ctx, {
     round, checks, assessment,
+    suspensions: await suspensions(),
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });

@@ -57,7 +57,7 @@ function project() {
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], publicKey, linearDown = false }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], publicKey, linearDown = false, issues = [] }) {
   const seen = { prComments: [], linear: [], merges: [], labels: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
   const server = createServer((req, res) => {
@@ -78,6 +78,9 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], p
         return send(400, { errors: [{ message: 'unknown' }] });
       }
       if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
+      if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.map(({ closed_by, ...i }) => i) : []);
+      const one = issues.find((i) => url.pathname === `/repos/o/r/issues/${i.number}`);
+      if (one && req.method === 'GET') return send(200, one);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'GET') return send(200, page === 1 ? comments : []);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') { seen.prComments.push(JSON.parse(body).body); return send(201, {}); }
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) return send(200, { check_runs: page === 1 ? checkRuns : [] });
@@ -107,10 +110,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared, linearDown } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared, linearDown, issues } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
+  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, issues });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -226,6 +229,21 @@ test("when the ticket can't be read the PR still gets its record and the job fai
   assert.ok(recordIn(seen.prComments[0]).checks.some((c) => c.name === 'records_posted' && !c.pass));
   assert.equal(fin.code, 1);
   assert.match(fin.stdout, /Couldn't read TRU-9 from Linear/);
+});
+
+test('an open suspension issue, or one an app closed, makes the next PR owner needed', async () => {
+  const bot = { login: 'github-actions[bot]', type: 'Bot' };
+  for (const issues of [[{ number: 5, state: 'open' }], [{ number: 5, state: 'closed', closed_by: bot }]]) {
+    const { seen, outputs } = await scenario({ issues });
+    assert.equal(outputs.assess, 'false');
+    assert.deepEqual(seen.merges, []);
+    const record = recordIn(seen.prComments[0]);
+    assert.ok(record.checks.some((c) => c.name === 'not_suspended' && !c.pass && /#5/.test(c.detail)));
+    assert.equal(seen.labels.length, 1);
+  }
+  // Closed by the owner by hand: it merges again.
+  const { seen } = await scenario({ issues: [{ number: 5, state: 'closed', closed_by: { login: 'owner', type: 'User' } }] });
+  assert.equal(seen.merges.length, 1);
 });
 
 test('each decision logs one structured line', async () => {

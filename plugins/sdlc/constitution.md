@@ -56,6 +56,13 @@ an agent reads after this one. Change this file by PR to agentic-sdlc.
   reviewer doesn't edit code.
 - Gate records are append-only. A new round is a new record.
 - The owner approves the spec, the merge and the production promotion.
+  The one exception is a merge the Auto-merge job made in CI, in a repo
+  that opted in, for a PR it judged low risk; it posts a `merge` record.
+  When it leaves a merge to the owner, it asks on the ticket
+  ("Waiting on owner: merge PR #N", with the reasons).
+- Never close, edit or relabel an issue labelled
+  `sdlc-auto-merge-suspended`: only the owner closes it, by hand, to
+  turn auto-merge back on.
 - Anything else an agent needs from the owner (a check on their phone, a
   command on their machine, a key, a choice) is an ask: add the ticket's
   `Waiting on owner` label and a comment whose first line starts

@@ -37,6 +37,7 @@ const ok = (over = {}) => ({
   head: 'd261542aaaa', prHead: 'd261542aaaa',
   sameChange: { name: 'same_change', pass: true, detail: 'same' },
   checks: { count: 3, pending: [], failing: [] },
+  suspensions: [],
   posted: ['build', 'verify', 'adversarial_review'].map((stage) => ({ stage, round: 1, result: 'pass', commit: 'abc1234' })),
   ...over,
 });
@@ -295,6 +296,22 @@ test('a gate record with no matching comment on the ticket needs the owner', () 
   assert.match(checks.find((c) => c.name === 'records_posted').detail, /couldn't be read/);
 });
 
+test('a failed auto-merged release suspends auto-merge until the owner closes the issue by hand', () => {
+  const issue = (over) => ({ number: 7, state: 'open', closedBy: null, ...over });
+  let checks = mergeChecks(ok({ suspensions: [issue()] }));
+  assert.deepEqual(failed(checks), ['not_suspended']);
+  assert.match(checks.find((c) => c.name === 'not_suspended').detail, /suspended after a failed release: #7 is open/);
+  // Closed by an app or a workflow: still suspended.
+  checks = mergeChecks(ok({ suspensions: [issue({ state: 'closed', closedBy: { login: 'github-actions[bot]', type: 'Bot' } })] }));
+  assert.deepEqual(failed(checks), ['not_suspended']);
+  assert.match(checks.find((c) => c.name === 'not_suspended').detail, /#7 was closed by github-actions\[bot\], not by hand/);
+  assert.deepEqual(failed(mergeChecks(ok({ suspensions: [issue({ state: 'closed' })] }))), ['not_suspended']);
+  // Closed by a person: on again.
+  assert.deepEqual(failed(mergeChecks(ok({ suspensions: [issue({ state: 'closed', closedBy: { login: 'bbooth', type: 'User' } })] }))), []);
+  // Issues that couldn't be read are no proof it's on.
+  assert.deepEqual(failed(mergeChecks(ok({ suspensions: undefined }))), ['not_suspended']);
+});
+
 // The script itself, on a real repo: the paths the rules see are git's.
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'check-merge-'));
@@ -343,7 +360,9 @@ function repo() {
       } catch { return ''; }
     });
     writeFileSync(comments, JSON.stringify(bodies));
-    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, '--checks', checks, '--gate-comments', comments, ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+    const held = join(dir, '..', `${dir.split('/').pop()}-held.json`);
+    writeFileSync(held, '[]');
+    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, '--checks', checks, '--gate-comments', comments, '--suspensions', held, ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
     return { code: r.status, record: r.stdout ? JSON.parse(r.stdout) : null, stderr: r.stderr };
   };
   const commit = (message) => { git('add', '-A'); git('commit', '-qm', message); };

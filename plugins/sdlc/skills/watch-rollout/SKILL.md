@@ -43,8 +43,10 @@ then too: `check-outcome.mjs` needs every task's Rollout to have passed.
    then in `<tmp>` run `main`'s gate against the PR as it was merged:
    `SDLC_CONFIG=<main>/.sdlc/config.json node <plugin>/bin/check-pr.mjs --title "<PR title>" --body-file <PR body> --labels <its labels> --pr <N> --base <the PR's base sha> --comment`
    Post the output on the ticket as it is, pass or fail, then a comment
-   that the owner merged the PR (who, when, which commit), and swap the
-   Stage label to **Rollout**. A fail here doesn't undo the merge: say
+   saying who merged the PR, when, and which commit. If the Auto-merge job
+   merged it, its passing `merge` record is a comment on the PR: copy it
+   to the ticket if it isn't there yet. Take off a `Waiting on owner` ask
+   about the merge. Swap the Stage label to **Rollout**. A fail here doesn't undo the merge: say
    so to the owner and carry on with the rollout.
 2. If the `Rollout watch` workflow already commented a Rollout record
    on the merged PR for this merge commit, use that as the gate's output
@@ -73,6 +75,13 @@ then too: `check-outcome.mjs` needs every task's Rollout to have passed.
    the options. Reverting, fixing forward and retrying are the owner's
    call and go through a new ticket or their say-so. Mark it as an ask
    (`Waiting on owner`, see the constitution) until they decide.
+   If the Auto-merge job merged the PR, the Rollout watch opened (or
+   commented on) the `sdlc-auto-merge-suspended` issue. If it didn't run,
+   do that yourself:
+   `GH_TOKEN=$(gh auth token) GITHUB_REPOSITORY=<owner/repo> node <plugin>/bin/suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage rollout`.
+   Say in the ask that the PR was auto-merged and failed, and that
+   auto-merge is suspended for the repo until the owner closes that issue
+   by hand.
 
 ## Rules
 
