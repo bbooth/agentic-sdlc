@@ -121,13 +121,14 @@ const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v])
 export function gateComments(bodies) {
   const out = [];
   for (const body of bodies) {
-    const lines = String(body).split('\n');
-    lines.forEach((l, i) => {
-      const m = l.match(/^### Gate: (.+?) \((pass|fail)\) · round (\d+)\s*$/);
-      if (!m) return;
-      const commit = (lines[i + 1] ?? '').match(/^- Inputs: .*?\bcommit ([0-9a-f]{7,40})\b/);
-      out.push({ stage: TITLE_STAGE[m[1].toLowerCase()] ?? m[1], result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null });
-    });
+    // Only a comment that opens with the heading: one quoted inside another
+    // comment, such as a merge record's details, is no gate's result.
+    const [first, second = ''] = String(body).split('\n');
+    const m = first.match(/^### Gate: (.+?) \((pass|fail)\) · round (\d+)\s*$/);
+    const stage = m && TITLE_STAGE[m[1].toLowerCase()];
+    if (!stage || stage === 'merge') continue;
+    const commit = second.match(/^- Inputs: .*?\bcommit ([0-9a-f]{7,40})\b/);
+    out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null });
   }
   return out;
 }
@@ -231,12 +232,18 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   return checks;
 }
 
+// Details hold the PR's own text (file names, finding summaries, check
+// names, the assessor's reasons): one line each, so none can start a line
+// of its own in the posted comment.
+const oneLine = (t) => String(t ?? '').replace(/[\r\n\u2028\u2029]+/g, ' ');
+
 export function mergeRecord({ checks, ticket, round = 1, inputs, findings = [] }) {
   const failed = checks.filter((c) => !c.pass).map((c) => c.name);
   return record({
     stage: 'merge', ticket, round, inputs,
     agent: { name: 'check-merge', kind: 'deterministic' },
-    checks, findings,
+    checks: checks.map((c) => ({ ...c, name: oneLine(c.name), detail: oneLine(c.detail) })),
+    findings: findings.map((f) => ({ ...f, summary: oneLine(f.summary) })),
     pass: 'Low risk: merge once every required check is green',
     fail: `Owner needed: ${failed.join(', ')}`,
   });

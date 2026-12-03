@@ -101,10 +101,11 @@ export async function ticketFromLinear(id) {
   return { ...issue, bodies };
 }
 
-// Earlier decisions on this PR, from the comments the job itself posted.
+// Earlier decisions on this PR, from the comments the job itself posted
+// with GITHUB_TOKEN.
 export function priorDecisions(comments) {
   return comments
-    .filter((c) => c.user?.type === 'Bot')
+    .filter((c) => c.user?.type === 'Bot' && c.user?.login === 'github-actions[bot]')
     .map((c) => String(c.body).match(MARKER))
     .filter(Boolean)
     .map((m) => ({ head: m[1], final: m[2] === 'true' }));
@@ -168,19 +169,25 @@ async function context(out) {
   const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
   if (spawnSync('git', ['cat-file', '-e', `${head}^{commit}`]).status !== 0) git([...auth, 'fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head`]);
   git([...auth, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base.ref}:refs/remotes/origin/${pr.base.ref}`]);
-  git(['checkout', '--quiet', '--detach', head]);
-  // The base branch's config, outside the checkout.
+  // The base branch's config, outside the checkout, and the rules loaded
+  // before the PR's files are.
   const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
+  git(['checkout', '--quiet', '--detach', head]);
   return { pr, head, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
+// The job fails so the run shows red: the owner isn't asked on the ticket.
 async function ticketOf(id) {
-  try { return await ticketFromLinear(id); } catch (e) { log(`Couldn't read ${id} from Linear: ${e.message}`); return null; }
+  try {
+    const t = await ticketFromLinear(id);
+    if (!t) throw new Error('no such issue');
+    return t;
+  } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
 async function decide(ctxIn, assessment) {
@@ -228,6 +235,8 @@ export async function prepare(out) {
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})`);
   output('act', 'true');
   output('assess', String(assess));
+  // A ticket that couldn't be read fails finish, which still posts on the PR.
+  process.exitCode = 0;
   return 0;
 }
 
@@ -304,6 +313,8 @@ export async function finish(out, answerPath) {
     }
   }
   summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
+  // One line per decision, to count them by result and failed rule.
+  log(`sdlc-merge-decision ${JSON.stringify({ repo: env.GITHUB_REPOSITORY, pr: c.pr.number, head: c.head, ticket: record.ticket, round: record.round, result: record.result, failed: record.checks.filter((x) => !x.pass).map((x) => x.name), merge_commit: record.inputs.merge_commit ?? null })}`);
   return 0;
 }
 

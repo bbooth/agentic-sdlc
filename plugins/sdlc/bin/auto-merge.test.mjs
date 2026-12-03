@@ -57,7 +57,7 @@ function project() {
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], publicKey }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], publicKey, linearDown = false }) {
   const seen = { prComments: [], linear: [], merges: [], labels: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
   const server = createServer((req, res) => {
@@ -70,6 +70,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], p
       if (url.pathname === '/graphql') {
         const { query, variables } = JSON.parse(body);
         seen.linear.push({ query, variables });
+        if (linearDown) return send(503, { errors: [{ message: 'down' }] });
         if (query.includes('issue(id')) return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, parent: { identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
         if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: [{ id: 'waiting', team: { id: 'team' } }] } } });
         if (query.includes('issueAddLabel')) { seen.labels.push(variables); return send(200, { data: { issueAddLabel: { success: true } } }); }
@@ -106,10 +107,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared, linearDown } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey });
+  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -217,8 +218,24 @@ test('a push after the decision: GitHub refuses the merge and the owner is asked
   assert.equal(seen.labels.length, 1);
 });
 
+test("when the ticket can't be read the PR still gets its record and the job fails", async () => {
+  const { prep, fin, seen } = await scenario({ linearDown: true });
+  assert.equal(prep.code, 0);
+  assert.deepEqual(seen.merges, []);
+  assert.equal(recordIn(seen.prComments[0]).result, 'fail');
+  assert.ok(recordIn(seen.prComments[0]).checks.some((c) => c.name === 'records_posted' && !c.pass));
+  assert.equal(fin.code, 1);
+  assert.match(fin.stdout, /Couldn't read TRU-9 from Linear/);
+});
+
+test('each decision logs one structured line', async () => {
+  const { fin, p } = await scenario();
+  const line = fin.stdout.split('\n').find((l) => l.startsWith('sdlc-merge-decision '));
+  assert.deepEqual(JSON.parse(line.slice('sdlc-merge-decision '.length)), { repo: 'o/r', pr: 1, head: p.head, ticket: 'TRU-9', round: 1, result: 'pass', failed: [], merge_commit: 'feedfacefeedfacefeedfacefeedfacefeedface' });
+});
+
 test('a head already decided is left alone; one that only failed a check is decided again', async () => {
-  const marker = (final) => (head) => [{ user: { type: 'Bot' }, body: `<!-- sdlc-merge-decision head=${head} final=${final} -->` }];
+  const marker = (final) => (head) => [{ user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${head} final=${final} -->` }];
   const done = await scenario({ comments: marker(true) });
   assert.match(done.prep.stdout, /already decided/);
   assert.deepEqual([done.outputs.act, done.seen.prComments.length], ['false', 0]);
@@ -232,7 +249,8 @@ test('earlier decisions are read only from bot comments, and only failed checks 
   const head = 'a'.repeat(40);
   const comments = [
     { user: { type: 'User' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->` },
-    { user: { type: 'Bot' }, body: `<!-- sdlc-merge-decision head=${head} final=false -->\n### Gate` },
+    { user: { type: 'Bot', login: 'some-app[bot]' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->` },
+    { user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${head} final=false -->\n### Gate` },
   ];
   assert.deepEqual(priorDecisions(comments), [{ head, final: false }]);
   const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
