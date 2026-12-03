@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { bodyChecks, fingerprint, recordChecks, sameChange, shipped, ticketsIn } from './check-pr.mjs';
+import { bodyChecks, fingerprint, noTicketByOwner, recordChecks, sameChange, shipped, ticketsIn } from './check-pr.mjs';
 
 const failed = (checks) => checks.filter((c) => !c.pass).map((c) => c.name);
 const rec = (stage, over = {}) => ({ file: `.sdlc/records/TRU-6/${stage}-1.json`, fileRound: 1, stage, ticket: 'TRU-6', round: 1, result: 'pass', inputs: { commit: '3b0baf3' }, ...over });
@@ -101,4 +101,15 @@ test('the PR names its ticket, has a Summary and a Test plan, and lists every op
   assert.deepEqual(failed(bodyChecks({ ticket: 'TRU-6', title: 'Drop fields', body, minor: 3 })), ['findings_listed']);
   assert.deepEqual(failed(bodyChecks({ ticket: 'TRU-6', title: 'TRU-6', body: '## Summary\n\nx\n', minor: 0 })), ['body_shape']);
   assert.deepEqual(failed(bodyChecks({ ticket: 'TRU-6', title: 'TRU-6', body: '## Summary\n\nx\n\n## Test plan\n\nran it\n', minor: 0 })), ['body_shape']);
+});
+
+test('only a no-ticket label put on by hand skips the pipeline', () => {
+  const label = (extra) => ({ event: 'labeled', label: { name: 'no-ticket' }, actor: { login: 'owner' }, ...extra });
+  assert.equal(noTicketByOwner([label({ performed_via_github_app: null })]).ok, true);
+  const byApp = noTicketByOwner([label({ performed_via_github_app: { slug: 'claude', name: 'Claude' } })]);
+  assert.equal(byApp.ok, false);
+  assert.match(byApp.detail, /claude app on owner's account/);
+  // The latest labelling counts: removed and put back by hand is fine.
+  assert.equal(noTicketByOwner([label({ performed_via_github_app: { slug: 'claude' } }), { event: 'unlabeled', label: { name: 'no-ticket' } }, label({})]).ok, true);
+  assert.equal(noTicketByOwner([{ event: 'labeled', label: { name: 'bug' } }]).ok, false);
 });

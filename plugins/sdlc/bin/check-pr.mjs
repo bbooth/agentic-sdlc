@@ -4,7 +4,7 @@
 // on the code GitHub would merge, that they ran and that this is still
 // the change they passed. Exits 1 when the gate fails.
 //
-//   node bin/check-pr.mjs --event "$GITHUB_EVENT_PATH" [--base origin/main] [--round 2] [--comment]
+//   node bin/check-pr.mjs --event "$GITHUB_EVENT_PATH" [--label-events events.json] [--base origin/main] [--round 2] [--comment]
 //   node bin/check-pr.mjs --title "..." --body-file body.md [--labels a,b] [--pr 12] ...
 //
 // Run it standing on the PR's head commit, with the base branch's history
@@ -21,6 +21,18 @@ const RECORDS = /^\.sdlc\/records\/([^/]+)\//;
 // and CI don't.
 const SHIPS = patterns(config.ships);
 export const NO_TICKET = 'no-ticket';
+// `no-ticket` is the owner's say-so. An agent acting on the owner's GitHub
+// account adds labels through a GitHub App, so a label an app added isn't
+// the owner's: it has to be put on by hand. `events` is the PR's issue
+// events from the REST API.
+export function noTicketByOwner(events) {
+  const added = events.filter((e) => e.event === 'labeled' && e.label?.name === NO_TICKET).at(-1);
+  if (!added) return { ok: false, detail: `No record of who added ${NO_TICKET}` };
+  const app = added.performed_via_github_app;
+  if (app) return { ok: false, detail: `${NO_TICKET} was added by the ${app.slug ?? app.name} app on ${added.actor?.login ?? 'someone'}'s account, not by hand; only the owner skips the pipeline, by adding the label on GitHub themselves` };
+  return { ok: true, detail: `${NO_TICKET} added by ${added.actor?.login ?? 'someone'} by hand` };
+}
+
 const STAGES = [['build', 'Build'], ['verify', 'Verify'], ['adversarial_review', 'Adversarial review']];
 
 export const ticketsIn = (files) => [...new Set(files.map((f) => f.match(RECORDS)?.[1]).filter(Boolean))];
@@ -108,7 +120,7 @@ export function fingerprint(base, commit) {
 
 function main(argv) {
   requireConfig();
-  const { flags } = parseArgs(argv, ['--event', '--title', '--body-file', '--labels', '--pr', '--base', '--round']);
+  const { flags } = parseArgs(argv, ['--event', '--label-events', '--title', '--body-file', '--labels', '--pr', '--base', '--round']);
   let pr;
   if (flags.event) {
     const e = JSON.parse(readFileSync(flags.event, 'utf8')).pull_request;
@@ -129,7 +141,13 @@ function main(argv) {
   if (tickets.length === 0) {
     const code = shipped(files);
     if (code.length === 0) { console.log('Not a ticket\'s PR, and it changes nothing that ships: no gate to pass.'); return 0; }
-    if (pr.labels.includes(NO_TICKET)) { console.log(`Labelled ${NO_TICKET}: this change skips the ticket pipeline on the owner's say.`); return 0; }
+    if (pr.labels.includes(NO_TICKET)) {
+      // Run by hand with no events, there's nothing to check the label against.
+      const by = flags['label-events'] ? noTicketByOwner(JSON.parse(readFileSync(flags['label-events'], 'utf8'))) : { ok: true, detail: 'not checked who added it' };
+      if (!by.ok) { console.error(`This PR changes what ships and carries no gate records. ${by.detail}.`); return 1; }
+      console.log(`Labelled ${NO_TICKET} (${by.detail}): this change skips the ticket pipeline on the owner's say.`);
+      return 0;
+    }
     console.error(`This PR changes what ships (${code.slice(0, 5).join(', ')}) and carries no gate records.\nTake it through the pipeline as a ticket, or label it ${NO_TICKET}.`);
     return 1;
   }

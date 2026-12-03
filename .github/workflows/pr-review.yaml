@@ -23,8 +23,12 @@ on:
         type: string
         default: ubuntu-latest
 
+# Reading who added a label needs the PR's issue events; callers grant the
+# same two.
 permissions:
   contents: read
+  issues: read
+  pull-requests: read
 
 jobs:
   pr-review:
@@ -52,14 +56,20 @@ jobs:
         env:
           BASE: origin/${{ github.base_ref }}
           GATE: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/bin
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
           if ! git show "$BASE:.sdlc/config.json" > "$RUNNER_TEMP/config.json" 2>/dev/null; then
             echo "No .sdlc/config.json on $BASE yet: no PR review gate." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           export SDLC_CONFIG="$RUNNER_TEMP/config.json"
+          # Who added each label: an empty list if this fails, which fails a
+          # no-ticket PR rather than passing it.
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H 'Accept: application/vnd.github+json' \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/issues/$PR/events?per_page=100" > "$RUNNER_TEMP/events.json" || echo '[]' > "$RUNNER_TEMP/events.json"
           set +e
-          node "$GATE/check-pr.mjs" --event "$GITHUB_EVENT_PATH" --base "$BASE" --comment > "$RUNNER_TEMP/out.md" 2> "$RUNNER_TEMP/err.txt"
+          node "$GATE/check-pr.mjs" --event "$GITHUB_EVENT_PATH" --label-events "$RUNNER_TEMP/events.json" --base "$BASE" --comment > "$RUNNER_TEMP/out.md" 2> "$RUNNER_TEMP/err.txt"
           code=$?
           cat "$RUNNER_TEMP/out.md" "$RUNNER_TEMP/err.txt"
           # Linear's collapsible markers mean nothing on GitHub.
