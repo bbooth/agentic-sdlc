@@ -170,12 +170,14 @@ const atBase = (base, path) => {
 };
 
 // Gate record files the branch changed: any not simply added against the
-// base, and any a commit on the branch modified after adding it.
+// base, and any a commit on the branch modified after adding it. Merge
+// commits are diffed against the branch side, so an edit made while
+// resolving a merge counts too.
 function recordEditsSince(mergeBase) {
   const vsBase = git(['-c', 'core.quotePath=false', 'diff', '-z', '--no-renames', '--name-status', mergeBase, 'HEAD', '--', '.sdlc/records']).split('\0').filter(Boolean);
   const edits = [];
   for (let i = 0; i + 1 < vsBase.length; i += 2) if (vsBase[i] !== 'A') edits.push(vsBase[i + 1]);
-  const later = git(['-c', 'core.quotePath=false', 'log', '-z', '--format=', '--name-only', '--no-renames', '--diff-filter=MDT', `${mergeBase}..HEAD`, '--', '.sdlc/records']).split('\0').map((f) => f.trim()).filter(Boolean);
+  const later = git(['-c', 'core.quotePath=false', 'log', '-z', '--format=', '--name-only', '--no-renames', '--diff-merges=first-parent', '--diff-filter=MDT', `${mergeBase}..HEAD`, '--', '.sdlc/records']).split('\0').map((f) => f.trim()).filter(Boolean);
   return [...new Set([...edits, ...later])];
 }
 

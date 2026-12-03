@@ -314,6 +314,25 @@ test("a gate record changed after it was written needs the owner", () => {
   assert.ok(failing(s.run().record).includes('records_append_only'));
 });
 
+test("a gate record edited while resolving a merge needs the owner", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  // A side branch to merge, and the merge commit that flips the record.
+  r.git('checkout', '-qb', 'side', 'HEAD~2');
+  r.git('commit', '-q', '--allow-empty', '-m', 'side');
+  r.git('checkout', '-q', 'fix/x');
+  r.git('merge', '-q', '--no-ff', '--no-commit', 'side');
+  const verify = JSON.parse(readFileSync(join(r.dir, '.sdlc/records/TRU-9/verify-1.json'), 'utf8'));
+  r.write('.sdlc/records/TRU-9/verify-1.json', JSON.stringify({ ...verify, result: 'pass', note: 'edited in the merge' }));
+  r.git('add', '.sdlc');
+  r.git('commit', '-qm', 'merge side');
+  const { record } = r.run();
+  assert.ok(failing(record).includes('records_append_only'));
+  assert.match(record.checks.find((c) => c.name === 'records_append_only').detail, /verify-1\.json/);
+});
+
 test("submodules and symlinks need the owner", () => {
   const r = repo();
   const sha = r.git('rev-parse', 'HEAD');
