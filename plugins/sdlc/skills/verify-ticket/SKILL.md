@@ -33,7 +33,7 @@ context.
 2. Run the `verifier` agent with the ticket ID, the ticket's description,
    the base `origin/main` and the plugin root. If a criterion needs a
    check only the owner can make (an app on their phone), ask the owner
-   for it, post their report or screenshot on the ticket as a comment,
+   for it (an ask: the `Waiting on owner` label, see the constitution), post their report or screenshot on the ticket as a comment,
    and give the verifier the owner's words and that comment's link. Save its JSON reply, unedited, as the
    verification file outside the repo.
 3. Run the gate:

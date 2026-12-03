@@ -51,7 +51,8 @@ metrics. You run the stage; the `outcome-analyst` agent measures, and
    owner's call. A metric that can't be measured read-only (it needs a
    database query, or logs that are gone) is the owner's to settle: they
    can run the check themselves and say what they saw, and you record
-   their words on the ticket.
+   their words on the ticket. Mark it as an ask (`Waiting on owner`, see
+   the constitution) until they do.
 
 ## Rules
 

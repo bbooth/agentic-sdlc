@@ -56,3 +56,8 @@ an agent reads after this one. Change this file by PR to agentic-sdlc.
   reviewer doesn't edit code.
 - Gate records are append-only. A new round is a new record.
 - The owner approves the spec, the merge and the production promotion.
+- Anything else an agent needs from the owner (a check on their phone, a
+  command on their machine, a key, a choice) is an ask: add the ticket's
+  `Waiting on owner` label and a comment whose first line starts
+  "Waiting on owner:" and says what. Take the label off once they've done
+  it. The board lists asks under Needs you.
