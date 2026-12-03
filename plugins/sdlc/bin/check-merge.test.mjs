@@ -129,6 +129,22 @@ test('a shipped change no canary analysis watches needs the owner', () => {
   assert.deepEqual(failed(mergeChecks(ok({ changes: docs, rollout: null, ships: ['^services/'] }))), []);
 });
 
+test("an image without canary analysis needs the owner, even through a shared path", () => {
+  const shared = { identity: { metrics: true, inputs: ['services/identity/', 'pkg/'] }, web: { metrics: false, inputs: ['web/', 'pkg/'] } };
+  const pkg = [{ file: 'pkg/util/u.go', lines: 3 }, { file: 'pkg/util/u_test.go', lines: 3 }];
+  const checks = mergeChecks(ok({ changes: pkg, rollout: { services: shared } }));
+  assert.deepEqual(failed(checks), ['canary_covered']);
+  assert.match(checks.find((c) => c.name === 'canary_covered').detail, /images without canary analysis: web/);
+  // Not listed as shipping, but CI still rebuilds and rolls out the image.
+  const web = [{ file: 'web/app.js', lines: 3 }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: web, ships: ['^services/'], rollout: { services: shared } }))), ['canary_covered']);
+});
+
+test("a file under .sdlc/records that isn't a gate record needs the owner", () => {
+  const notes = [...ok().changes, { file: '.sdlc/records/TRU-6/notes.txt', lines: 5000 }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: notes }))), ['high_risk_paths']);
+});
+
 test("a PR can't carry a merge record or change the auto-merge settings", () => {
   const forged = [...ok().changes, { file: '.sdlc/records/TRU-6/merge-1.json', lines: 30 }];
   assert.deepEqual(failed(mergeChecks(ok({ changes: forged }))), ['no_merge_record']);
@@ -331,6 +347,78 @@ test("a gate record edited while resolving a merge needs the owner", () => {
   const { record } = r.run();
   assert.ok(failing(record).includes('records_append_only'));
   assert.match(record.checks.find((c) => c.name === 'records_append_only').detail, /verify-1\.json/);
+});
+
+test("a record edited in a merge made on top of the base needs the owner", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  const branch = r.git('rev-parse', 'HEAD');
+  r.git('checkout', '-q', '--detach', 'origin/main');
+  r.git('merge', '-q', '--no-ff', '--no-commit', branch);
+  const verify = JSON.parse(readFileSync(join(r.dir, '.sdlc/records/TRU-9/verify-1.json'), 'utf8'));
+  r.write('.sdlc/records/TRU-9/verify-1.json', JSON.stringify({ ...verify, note: 'edited in the merge' }));
+  r.git('add', '.sdlc');
+  r.git('commit', '-qm', 'merge onto main');
+  r.git('checkout', '-q', '-B', 'fix/x');
+  const { record } = r.run();
+  assert.ok(failing(record).includes('records_append_only'));
+});
+
+test("code changed after review in any byte needs the owner", () => {
+  for (const [before, after] of [
+    ['run("rm -rf /tmp/x")\n', 'run("rm -rf / tmp/x")\n'],
+    ['if x:\n    step()\n', 'if x:\n    pass\nstep()\n'],
+    ['checkAuth()\nstep1()\nstep2()\n', 'step1()\nstep2()\ncheckAuth()\n'],
+  ]) {
+    const r = repo();
+    r.write('services/identity/run.py', before);
+    r.commit('change');
+    r.records();
+    r.write('services/identity/run.py', after);
+    r.commit('after review');
+    const { record } = r.run();
+    assert.ok(failing(record).includes('same_change'), after);
+  }
+});
+
+test("merging the base after review keeps the change the same", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  r.git('checkout', '-q', 'main');
+  r.write('services/identity/other.go', 'package a\n');
+  r.commit('elsewhere on main');
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r.git('checkout', '-q', 'fix/x');
+  r.git('merge', '-q', '--no-edit', 'main');
+  const { record } = r.run();
+  assert.equal(record.checks.find((c) => c.name === 'same_change').pass, true);
+});
+
+test("a binary file fails size end to end", () => {
+  const r = repo();
+  writeFileSync(join(r.dir, 'services/identity/logo.png'), Buffer.from([0, 1, 2, 0, 255, 0]));
+  r.commit('logo');
+  r.records();
+  assert.match(r.run().record.checks.find((c) => c.name === 'size').detail, /Binary files can't be counted: .*logo\.png/);
+});
+
+test("bad input still gets a valid owner-needed record", () => {
+  const r = repo();
+  const bad = join(r.dir, '..', 'bad-pr.json');
+  writeFileSync(bad, 'null');
+  const out = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', bad, '--round', 'abc'], { cwd: r.dir, encoding: 'utf8', env: { PATH: process.env.PATH, SDLC_CONFIG: r.config } });
+  assert.equal(out.status, 1);
+  const record = JSON.parse(out.stdout);
+  assert.deepEqual(failing(record), ['judged']);
+  assert.equal(record.round, 1);
+  const missing = spawnSync('node', [join(BIN, 'check-merge.mjs')], { cwd: r.dir, encoding: 'utf8', env: { PATH: process.env.PATH, SDLC_CONFIG: r.config } });
+  assert.equal(missing.status, 1);
+  const noBase = r.run(undefined, ['--base', 'origin/main'], { base: undefined });
+  assert.ok(failing(noBase.record).includes('base_is_pr_base'));
 });
 
 test("submodules and symlinks need the owner", () => {

@@ -14,11 +14,12 @@
 // SDLC_AUTO_MERGE, passed as --switch or in the env. A PR it can't judge
 // gets an "owner needed" record all the same.
 
+import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { config, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record } from './lib.mjs';
-import { fingerprint, latest, recordChecks, sameChange, ticketsIn } from './check-pr.mjs';
+import { latest, recordChecks, ticketsIn } from './check-pr.mjs';
 import { rebuilt } from './check-rollout.mjs';
 
 // Paths that always need the owner. A repo's `autoMerge.highRisk` adds to
@@ -53,6 +54,8 @@ export const DEFAULT_MAX_LINES = 300;
 // judged by the copies it would replace, so it never merges itself.
 const SETTINGS = [/^\.sdlc\/(config|rollout)\.json$/, /^\.github\//];
 const MERGE_RECORD = /^\.sdlc\/records\/[^/]+\/merge-\d+\.json$/;
+// What a gate writes under .sdlc/records/; anything else there is unreviewed.
+const GATE_RECORD = /^\.sdlc\/records\/[^/]+\/[a-z_]+-\d+\.json$/;
 const OWNER_LABELS = ['breaking-ok', 'no-ticket'];
 const STAGES = ['verify', 'adversarial_review'];
 
@@ -71,7 +74,7 @@ export function readAssessment(text) {
 
 // `changes` is [{ file, lines, deleted? }] against the base; `records` maps
 // build, verify and adversarial_review to check-pr's latest(); `rollout` is
-// .sdlc/rollout.json or null; `sameChange` is check-pr's sameChange() check;
+// .sdlc/rollout.json or null; `sameChange` is this file's sameChange() check;
 // `head` is the commit judged and `prHead` the PR's head as GitHub has it;
 // `recordEdits` lists gate record files the branch changed after adding,
 // or that were on the base and changed; `problems` are failed checks the
@@ -98,7 +101,8 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
 
   const highRisk = [...DEFAULT_HIGH_RISK.map((p) => new RegExp(p, 'i')), ...patterns([...(config.migrations ? [config.migrations] : []), ...(autoMerge?.highRisk ?? [])])];
   // A submodule or symlink brings in code the diff doesn't show.
-  const risky = changes.filter((c) => matchesAny(highRisk, c.file) || (c.kind && c.kind !== 'file')).map((c) => (c.kind && c.kind !== 'file' ? `${c.file} (${c.kind})` : c.file));
+  const odd = (c) => (c.kind && c.kind !== 'file') || (c.file.startsWith('.sdlc/records/') && !GATE_RECORD.test(c.file));
+  const risky = changes.filter((c) => matchesAny(highRisk, c.file) || odd(c)).map((c) => (c.kind && c.kind !== 'file' ? `${c.file} (${c.kind})` : c.file));
   add('high_risk_paths', risky.length === 0, risky.length ? `High-risk paths: ${list(risky)}` : 'No high-risk path changed');
 
   const settings = files.filter((f) => SETTINGS.some((re) => re.test(f)));
@@ -132,8 +136,12 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   const watched = Object.fromEntries(Object.entries(rollout?.services ?? {}).filter(([, s]) => s.metrics === true));
   const shipping = files.filter((f) => matchesAny(patterns(ships), f));
   const unwatched = shipping.filter((f) => rebuilt([f], watched).length === 0);
-  add('canary_covered', unwatched.length === 0,
-    unwatched.length ? `No canary analysis watches: ${list(unwatched)}` : shipping.length ? `${shipping.length} shipped files, each in an image with canary analysis` : 'Nothing that ships changed');
+  // And every image the change rebuilds must be one of those, even when a
+  // file is shared with a watched one or isn't listed as shipping.
+  const blind = rebuilt(files, rollout?.services ?? {}).filter((s) => !(s in watched));
+  const gaps = [...(blind.length ? [`images without canary analysis: ${blind.join(', ')}`] : []), ...(unwatched.length ? [`no canary analysis watches ${list(unwatched)}`] : [])];
+  add('canary_covered', gaps.length === 0,
+    gaps.length ? gaps.join('; ') : shipping.length ? `${shipping.length} shipped files, each in an image with canary analysis` : 'Nothing that ships changed');
 
   // The decision is about this commit and no other: the merge names it.
   const judged = Boolean(head) && head === prHead;
@@ -170,15 +178,39 @@ const atBase = (base, path) => {
 };
 
 // Gate record files the branch changed: any not simply added against the
-// base, and any a commit on the branch modified after adding it. Merge
-// commits are diffed against the branch side, so an edit made while
-// resolving a merge counts too.
+// base, and any whose content at HEAD isn't what the commit that first
+// added it wrote. Comparing blobs sees an edit wherever it was made,
+// including inside a merge commit on either side.
 function recordEditsSince(mergeBase) {
   const vsBase = git(['-c', 'core.quotePath=false', 'diff', '-z', '--no-renames', '--name-status', mergeBase, 'HEAD', '--', '.sdlc/records']).split('\0').filter(Boolean);
   const edits = [];
-  for (let i = 0; i + 1 < vsBase.length; i += 2) if (vsBase[i] !== 'A') edits.push(vsBase[i + 1]);
-  const later = git(['-c', 'core.quotePath=false', 'log', '-z', '--format=', '--name-only', '--no-renames', '--diff-merges=first-parent', '--diff-filter=MDT', `${mergeBase}..HEAD`, '--', '.sdlc/records']).split('\0').map((f) => f.trim()).filter(Boolean);
-  return [...new Set([...edits, ...later])];
+  for (let i = 0; i + 1 < vsBase.length; i += 2) {
+    const [status, path] = [vsBase[i], vsBase[i + 1]];
+    if (status !== 'A') { edits.push(path); continue; }
+    const adds = line(['log', '--full-history', '--no-renames', '--diff-filter=A', '--reverse', '--format=%H', `${mergeBase}..HEAD`, '--', path]).split('\n').filter(Boolean);
+    const blob = (rev) => spawnSync('git', ['rev-parse', `${rev}:${path}`], { encoding: 'utf8' }).stdout.trim();
+    if (adds.length === 0 || blob(adds[0]) !== blob('HEAD')) edits.push(path);
+  }
+  return edits;
+}
+
+// The change exactly as it is, records left out: every byte, every line's
+// place. A merge of the base that touches the same lines also changes it,
+// which sends the PR to the owner rather than merging unreviewed code.
+export function exactChange(base, commit) {
+  if (spawnSync('git', ['cat-file', '-e', `${commit}^{commit}`]).status !== 0) return null;
+  const from = line(['merge-base', base, commit]);
+  const diff = git(['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-renames', '--binary', '--no-color', from, commit, '--', '.', ':(exclude).sdlc/records']);
+  // Blob ids on the index lines depend on the base; the content doesn't.
+  return createHash('sha256').update(diff.replace(/^index [0-9a-f]+\.\.[0-9a-f]+.*$/gm, '')).digest('hex');
+}
+
+export function sameChange({ commit, reviewed, head }) {
+  const pass = Boolean(reviewed) && reviewed === head;
+  let detail = `The change is byte for byte the one reviewed at ${commit}`;
+  if (!reviewed) detail = `The reviewed commit ${commit} isn't in this repo's history`;
+  else if (!pass) detail = `The change differs from the one reviewed at ${commit}`;
+  return { name: 'same_change', pass, detail };
 }
 
 // Anything but an explicit "on" from either source switches it off.
@@ -192,15 +224,17 @@ const asRecorded = (f) => ({ ...f, status: isOpen(f) ? 'open' : String(f.status)
 
 function main(argv) {
   const { flags } = parseArgs(argv, ['--pr', '--assessment', '--switch', '--base', '--round']);
-  if (!flags.pr) {
-    console.error('usage: SDLC_CONFIG=<base config> check-merge.mjs --pr pr.json [--assessment answer.json] [--switch off] [--base origin/main] [--round N] [--comment]');
-    return 2;
-  }
-  const pr = JSON.parse(readFileSync(flags.pr, 'utf8'));
-  const base = flags.base ?? `origin/${pr.base?.ref ?? 'main'}`;
-  const inputs = { pr: `#${pr.number}` };
+  const round = Math.max(1, Number.parseInt(flags.round ?? '1', 10) || 1);
   const problems = [];
   const problem = (name, detail) => problems.push({ name, pass: false, detail });
+  let pr = null;
+  try { pr = JSON.parse(readFileSync(String(flags.pr), 'utf8')); } catch { /* recorded below */ }
+  if (!pr || typeof pr !== 'object' || !pr.number) {
+    problem('judged', `No PR to judge: --pr ${flags.pr ?? '(missing)'} isn't GitHub's pull request JSON`);
+    return emit(mergeRecord({ checks: problems, ticket: null, round, inputs: { pr: 'unknown' } }), flags);
+  }
+  const base = flags.base ?? `origin/${pr.base?.ref ?? 'main'}`;
+  const inputs = { pr: `#${pr.number}` };
   try {
     const root = line(['rev-parse', '--show-toplevel']);
     const head = line(['rev-parse', 'HEAD']);
@@ -210,7 +244,8 @@ function main(argv) {
 
     // The PR's own settings never judge it: only the base branch's copy, and
     // only the base GitHub says the PR targets.
-    if (pr.base?.ref && base !== `origin/${pr.base.ref}`) problem('base_is_pr_base', `Judged against ${base}, but the PR targets ${pr.base.ref}`);
+    if (!pr.base?.ref) problem('base_is_pr_base', 'pr.json names no base branch');
+    else if (base !== `origin/${pr.base.ref}`) problem('base_is_pr_base', `Judged against ${base}, but the PR targets ${pr.base.ref}`);
     const baseConfig = atBase(base, '.sdlc/config.json');
     if (!process.env.SDLC_CONFIG) problem('base_config', 'SDLC_CONFIG isn\'t set to the base branch\'s .sdlc/config.json');
     else if (!baseConfig || JSON.stringify(JSON.parse(baseConfig)) !== JSON.stringify(config)) problem('base_config', `SDLC_CONFIG isn't ${base}'s .sdlc/config.json`);
@@ -229,16 +264,16 @@ function main(argv) {
       ticket, changes, records, assessment, problems,
       labels: (pr.labels ?? []).map((l) => l.name),
       rollout: rolloutText ? JSON.parse(rolloutText) : null,
-      sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: fingerprint(base, reviewed), head: fingerprint(base, 'HEAD') }) : undefined,
+      sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') }) : undefined,
       recordEdits: recordEditsSince(mergeBase),
       head, prHead: pr.head?.sha,
     });
     const findings = STAGES.flatMap((s) => records[s]?.findings ?? []).filter(isOpen).map(asRecorded);
-    return emit(mergeRecord({ checks, ticket, round: Number(flags.round ?? 1), inputs, findings }), flags);
+    return emit(mergeRecord({ checks, ticket, round, inputs, findings }), flags);
   } catch (e) {
     // Still a decision on record: one that can't be judged needs the owner.
     problem('judged', `Couldn't judge the PR: ${e.message.split('\n')[0]}`);
-    return emit(mergeRecord({ checks: problems, ticket: null, round: Number(flags.round ?? 1), inputs }), flags);
+    return emit(mergeRecord({ checks: problems, ticket: null, round, inputs }), flags);
   }
 }
 
