@@ -65,5 +65,7 @@ gate do.
 - One ticket, one branch. Work the ticket didn't ask for goes in a new
   ticket through `spec-ticket`.
 - Post the checker's output as it is, including what it says wasn't run.
+- When you need the owner for something that isn't a sign-off, ask as
+  the constitution's Gates section says (`Waiting on owner`).
 - If the task can't meet its criteria as planned, say so on the ticket,
   set the Stage label to **Blocked**, and stop.

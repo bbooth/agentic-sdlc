@@ -71,7 +71,8 @@ then too: `check-outcome.mjs` needs every task's Rollout to have passed.
    reply as a second comment, swap the Stage label to **Blocked**, and
    tell the owner now: what is serving, the cause if it was found, and
    the options. Reverting, fixing forward and retrying are the owner's
-   call and go through a new ticket or their say-so.
+   call and go through a new ticket or their say-so. Mark it as an ask
+   (`Waiting on owner`, see the constitution) until they decide.
 
 ## Rules
 
