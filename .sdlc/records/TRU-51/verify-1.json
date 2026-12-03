@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-51",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-03T05:51:41.031Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "d037b7f",
+    "build_record": ".sdlc/records/TRU-51/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-51/build-1.json says pass at 8db88dd"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 8db88dd"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at d037b7f"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged d037b7f"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-3, AC-4, AC-6, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-3 is not_met (The unit tests pass, and mutating the rule fails them. But main() feeds raw `git diff --numstat` paths into the rules. Renamed files arrive as 'a => b' or '{a => b}/x', and non-ASCII paths arrive quoted (\"deploy/v\\303\\245lues.yaml\"), so the ^-anchored high-risk patterns miss them. A binary file counts 0 lines toward size.); AC-4 is not_met (The open-finding, label and canary rules each fail their test when mutated. Three gaps: (1) Labels match case-sensitively. 'BREAKING-OK' or 'Breaking-OK' gives Low risk, but booking's and lab-notebook's ci.yaml skip `buf breaking` with `contains(github.event.pull_request.labels.*.name, 'breaking-ok')`, and Actions contains() ignores case, so a breaking change can merge without the owner. (2) A rename '{services/identity/internal => web}/a.go' matches no `ships` pattern, so a change to the unwatched web image is reported as 'Nothing that ships changed'. (3) Findings count as open only when status is exactly 'open'. Status 'Open', or no status, is ignored, and the record is never checked against the schema.); AC-6 is not_met (A plain merge-1.json or merge-01.json in the diff is caught. Five bypasses were observed: (1) A record renamed into place ('services/identity/internal/a.go => .sdlc/records/TRU-6/merge-1.json') passes no_merge_record. (2) Renaming into .github/workflows/ passes settings_unchanged. (3) On a base with no .sdlc/rollout.json, renaming docs/rollout-notes.json to .sdlc/rollout.json and turning metrics on for web gives Low risk when SDLC_ROLLOUT is unset, because the default path reads the head checkout's rollout.json. With SDLC_ROLLOUT pointing at a base path, the same PR is owner needed. (4) same_change is added only when the adversarial_review record has inputs.commit. With that field removed, a code commit made after the review gives Low risk, and same_change is absent from the record. (5) Config and rollout are read from the base only if the caller sets SDLC_CONFIG and SDLC_ROLLOUT. The script never reads them from the base ref itself. The judged-head rule works: a pr.head.sha that differs from HEAD gives owner needed. Records for two tickets give ticket_pr failed.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "23 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs has no \"a PR can't carry a merge record or change the auto-merge settings\"; plugins/sdlc/bin/check-merge.test.mjs has no \"a decision about any commit but the PR's head merges nothing\""
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a high-risk path needs the owner, naming the path needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:breaking-ok and no-ticket labels need the owner needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a shipped change no canary analysis watches needs the owner needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "4 open: plugins/sdlc/bin/check-merge.mjs:148 (main → lib.mjs numstat): raw `git diff --numstat` paths ('a => b', '{a => b}/c', quoted non-ASCII) reach the rules. A renamed file landing in .github/workflows/, out of deploy/, out of CLAUDE.md, into .sdlc/records/<T>/merge-1.json, into .sdlc/rollout.json or across a shipped boundary into web/ each gave 'Low risk'. A quoted deploy/vålues.yaml did too. Fix: use --no-renames (or -z, and test both sides of a rename) and core.quotePath=false. main() has no test.; plugins/sdlc/bin/check-merge.mjs:150,159: same_change is checked only when adversarial_review.inputs.commit exists. Without it the rule is silently dropped, and an unreviewed commit after review gave Low risk. A missing reviewed commit should fail same_change.; plugins/sdlc/bin/check-merge.mjs:91: the label check is case-sensitive. 'BREAKING-OK' passes, while the projects' CI skips `buf breaking` with Actions contains(), which ignores case. Compare lowercased.; plugins/sdlc/bin/check-merge.mjs:151: SDLC_ROLLOUT defaults to the head checkout's .sdlc/rollout.json, and config falls back to the head copy when SDLC_CONFIG is unset. Combined with a rename, a PR's own rollout.json decided canary coverage (Low risk). The base copy should be read with `git show <base>:.sdlc/...`, or the script should refuse to run when these aren't set."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:148 (main → lib.mjs numstat): raw `git diff --numstat` paths ('a => b', '{a => b}/c', quoted non-ASCII) reach the rules. A renamed file landing in .github/workflows/, out of deploy/, out of CLAUDE.md, into .sdlc/records/<T>/merge-1.json, into .sdlc/rollout.json or across a shipped boundary into web/ each gave 'Low risk'. A quoted deploy/vålues.yaml did too. Fix: use --no-renames (or -z, and test both sides of a rename) and core.quotePath=false. main() has no test."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:150,159: same_change is checked only when adversarial_review.inputs.commit exists. Without it the rule is silently dropped, and an unreviewed commit after review gave Low risk. A missing reviewed commit should fail same_change."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:91: the label check is case-sensitive. 'BREAKING-OK' passes, while the projects' CI skips `buf breaking` with Actions contains(), which ignores case. Compare lowercased."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:151: SDLC_ROLLOUT defaults to the head checkout's .sdlc/rollout.json, and config falls back to the head copy when SDLC_CONFIG is unset. Combined with a rename, a PR's own rollout.json decided canary coverage (Low risk). The base copy should be read with `git show <base>:.sdlc/...`, or the script should refuse to run when these aren't set."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:61: the kill switch fails open. Only off, false, 0 and no switch it off, so SDLC_AUTO_MERGE=disabled or paused gave Low risk. Treat any non-empty value other than an explicit 'on' as off."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:88: a finding is open only when status === 'open'. 'Open', or a missing status, is ignored, and records aren't checked against the schema. A binary file counts 0 lines toward size: a 200 KB blob gave '0 lines changed'."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:25: the default high-risk list leaves out agent config that can run code: .claude/ (settings.json hooks, agents) and CLAUDE.local.md. Claude.md in odd case also isn't matched. A PR adding a .claude/settings.json SessionStart hook gave Low risk."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.test.mjs: the size and canary tests pass only with SDLC_CONFIG set to examples/booking/config.json (as `npm test` sets it). They fail with no config or with the repo's own config. inputs.commit is a 7-character sha, where a full sha would let TRU-52 merge with --match-head-commit."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in: PASS; fails with `const on = true`",
+    "AC-1 e2e check-merge.mjs run in a scratch git repo (/tmp/claude-0/vscratch) on a small reviewed change: With autoMerge.enabled true and every gate record present: exit 0, every check passes, and the record has stage merge",
+    "AC-2 test plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR: PASS; fails with `const off = false && ...`",
+    "AC-2 e2e check-merge.mjs --switch <value> in the scratch repo: 'OFF ', 'Off', 'no' and 'false' give owner needed. 'disabled' and 'paused' give exit 0, Low risk",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:a high-risk path needs the owner, naming the path: PASS; fails with the rule forced to pass or the defaults dropped",
+    "AC-3 e2e scratch PR: git mv services/identity/internal/a.go .github/workflows/evil.yaml plus a one-line edit, then gate records: numstat 'services/identity/internal/a.go => .github/workflows/evil.yaml'; exit 0, 'Low risk' (high_risk_paths and settings_unchanged pass)",
+    "AC-3 e2e scratch PR: git mv deploy/values.yaml services/identity/values.yaml; and git mv CLAUDE.md docs/notes.md: '{deploy => services/identity}/values.yaml' and 'CLAUDE.md => docs/notes.md': both exit 0, Low risk",
+    "AC-3 e2e scratch PR adding deploy/vålues.yaml: numstat path is quoted; exit 0, Low risk",
+    "AC-3 e2e scratch PR adding a 200 KB binary under services/identity/: '0 lines changed'; Low risk",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:breaking-ok and no-ticket labels need the owner: PASS",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:a shipped change no canary analysis watches needs the owner: PASS with the booking config; FAILS with no SDLC_CONFIG or with the repo's own config",
+    "AC-4 e2e scratch PR labelled BREAKING-OK: exit 0, Low risk ('no-ticket' correctly gives owner needed)",
+    "AC-4 e2e scratch PR: git mv services/identity/internal/a.go web/a.go plus an edit (web has metrics:false): exit 0, Low risk",
+    "AC-4 e2e scratch PR whose verify record has findings with status 'Open' and with no status: exit 0, Low risk",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: PASS; fails with either rule forced to pass",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: PASS; fails with judged forced true",
+    "AC-6 e2e scratch PR renaming a file to .sdlc/records/TRU-6/merge-1.json: exit 0, Low risk",
+    "AC-6 e2e scratch PR renaming into .sdlc/rollout.json on base main2, SDLC_ROLLOUT unset: exit 0, Low risk; with SDLC_ROLLOUT set to a base path: Owner needed: canary_covered",
+    "AC-6 e2e scratch PR: adversarial_review inputs emptied, then an unreviewed code commit: exit 0, Low risk; no same_change check in the record",
+    "AC-6 e2e pr.json head.sha set to another sha: exit 1, judged_head failed",
+    "AC-6 e2e PR with records for TRU-6 and TRU-7: exit 1, ticket_pr failed",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk: PASS; fails when the fail decision text is changed",
+    "AC-8 e2e scratch-repo record compared with gate-record.schema.json's required keys and stage enum: no missing or extra keys; stage merge is allowed"
+  ]
+}
