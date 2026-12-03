@@ -25,6 +25,7 @@ import { pathToFileURL } from 'node:url';
 import { STAGE_TITLES, config, configError, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record } from './lib.mjs';
 import { recordChecks, ticketsIn } from './check-pr.mjs';
 import { rebuilt } from './check-rollout.mjs';
+import { SUSPENDED } from './suspend-auto-merge.mjs';
 
 // Paths that always need the owner. A repo's `autoMerge.highRisk` adds to
 // these; it can't take one away. Matched ignoring case.
@@ -63,7 +64,7 @@ const MERGE_RECORD = /^\.sdlc\/records\/[^/]+\/merge-\d+\.json$/;
 const GATE_RECORD = new RegExp(`^\\.sdlc/records/[^/]+/(${Object.keys(STAGE_TITLES).join('|')})-\\d+\\.json$`);
 const OWNER_LABELS = ['breaking-ok', 'no-ticket'];
 // The label on the issue that suspends auto-merge for a repo.
-export const SUSPENDED = 'sdlc-auto-merge-suspended';
+export { SUSPENDED };
 // The Build gate passes with minor findings open, so its count too.
 const STAGES = ['build', 'verify', 'adversarial_review'];
 
@@ -149,7 +150,7 @@ const sameCommit = (a, b) => /^[0-9a-f]{7,40}$/.test(String(a)) && /^[0-9a-f]{7,
 // `checks` is checksAtHead() for the head, `posted` the ticket's
 // gateComments(), and `suspensions` the repo's suspension issues
 // ({ number, state, closedBy: { login, type } }); any left out fails.
-export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted, suspensions }) {
+export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted, suspensions, repoOwner }) {
   const checks = [];
   const add = (name, pass, detail) => checks.push({ name, pass, detail });
   const files = changes.map((c) => c.file);
@@ -163,9 +164,11 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   add('switched_on', !off, off ? `auto-merge is switched off (repo variable SDLC_AUTO_MERGE is "${switchValue}")` : 'Not switched off');
 
   // After an auto-merged release failed, only the owner, closing the issue
-  // by hand, turns it back on: an app closing it doesn't count.
-  const held = (suspensions ?? []).filter((i) => i.state !== 'closed' || i.closedBy?.type !== 'User')
-    .map((i) => (i.state !== 'closed' ? `#${i.number} is open` : `#${i.number} was closed by ${i.closedBy?.login ?? 'nobody known'}, not by hand`));
+  // by hand, turns it back on: an app or another collaborator closing it
+  // doesn't count. `repoOwner` is the user who owns the repo, if one does.
+  const byOwner = (by) => by?.type === 'User' && (!repoOwner || by.login === repoOwner);
+  const held = (suspensions ?? []).filter((i) => i.state !== 'closed' || !byOwner(i.closedBy))
+    .map((i) => (i.state !== 'closed' ? `#${i.number} is open` : `#${i.number} was closed by ${i.closedBy?.login ?? 'nobody known'}, not by the owner by hand`));
   add('not_suspended', Boolean(suspensions) && held.length === 0,
     !suspensions ? `The ${SUSPENDED} issues couldn't be read` : held.length ? `Auto-merge is suspended after a failed release: ${list(held)}` : 'Not suspended');
 
@@ -380,10 +383,10 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
 }
 
 // The decision on what gather() read.
-export function judge(ctx, { assessment = null, checks, posted, suspensions, switchValue = '', round = 1 } = {}) {
+export function judge(ctx, { assessment = null, checks, posted, suspensions, repoOwner, switchValue = '', round = 1 } = {}) {
   const results = mergeChecks({
     autoMerge: config.autoMerge,
-    switchValue, assessment, checks, posted, suspensions,
+    switchValue, assessment, checks, posted, suspensions, repoOwner,
     ticket: ctx.ticket, changes: ctx.changes, records: ctx.records, problems: ctx.problems,
     labels: (ctx.pr.labels ?? []).map((l) => l.name),
     rollout: ctx.rollout, sameChange: ctx.sameChange, recordEdits: ctx.recordEdits,

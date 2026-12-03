@@ -190,15 +190,17 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
-// The repo's suspension issues, with who closed each closed one; null when
-// they can't be read, which counts as suspended.
+// The repo's suspension issues, with who closed each closed one; undefined
+// when they can't be read, which counts as suspended. There are few: one
+// per failed auto-merged release, read one at a time.
 async function suspensions() {
   try {
     const issues = (await pages(`/issues?state=all&labels=${SUSPENDED}`)).filter((i) => !i.pull_request);
-    return await Promise.all(issues.map(async (i) => ({
-      number: i.number, state: i.state,
-      closedBy: i.state === 'closed' ? ((await gh(`/issues/${i.number}`)).json.closed_by ?? null) : null,
-    })));
+    const out = [];
+    for (const i of issues) {
+      out.push({ number: i.number, state: i.state, closedBy: i.state === 'closed' ? ((await gh(`/issues/${i.number}`)).json.closed_by ?? null) : null });
+    }
+    return out;
   } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); return undefined; }
 }
 
@@ -210,6 +212,7 @@ async function decide(ctxIn, assessment) {
   const record = judge(ctx, {
     round, checks, assessment,
     suspensions: await suspensions(),
+    repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });

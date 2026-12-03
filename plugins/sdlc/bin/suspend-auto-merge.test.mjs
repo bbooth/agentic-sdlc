@@ -10,7 +10,7 @@ const head = 'a'.repeat(40);
 const passed = { user: { login: 'github-actions[bot]', type: 'Bot' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->\n### Gate: Merge decision (pass) · round 1\n- Inputs: pr #3` };
 
 // GitHub, as far as the script uses it.
-function fake({ comments, open = [] }) {
+function fake({ comments, open = [], lookup = 200 }) {
   const seen = { created: [], commented: [], labels: [] };
   const server = createServer((req, res) => {
     let body = '';
@@ -20,7 +20,7 @@ function fake({ comments, open = [] }) {
       const url = new URL(req.url, 'http://x');
       if (url.pathname === '/repos/o/r/issues/3/comments') return send(200, Number(url.searchParams.get('page')) === 1 ? comments : []);
       if (url.pathname === '/repos/o/r/labels') { seen.labels.push(JSON.parse(body)); return send(seen.labels.length > 1 ? 422 : 201, {}); }
-      if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return send(200, url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' ? open : []);
+      if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return send(lookup, url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' ? open : []);
       if (url.pathname === '/repos/o/r/issues' && req.method === 'POST') { seen.created.push(JSON.parse(body)); return send(201, { number: 9 }); }
       const m = url.pathname.match(/^\/repos\/o\/r\/issues\/(\d+)\/comments$/);
       if (m && req.method === 'POST') { seen.commented.push({ issue: Number(m[1]), ...JSON.parse(body) }); return send(201, {}); }
@@ -44,8 +44,17 @@ test('a failed release of an auto-merged PR opens the suspension issue', async (
   assert.equal(r.seen.created.length, 1);
   assert.deepEqual(r.seen.created[0].labels, ['sdlc-auto-merge-suspended']);
   assert.match(r.seen.created[0].title, /TRU-9's rollout failed/);
-  assert.match(r.seen.created[0].body, /TRU-9's Rollout gate failed after PR #3 was auto-merged \(https:\/\/example\/run\/1\)[\s\S]*Close this issue by hand/);
+  assert.match(r.seen.created[0].body, /TRU-9's Rollout gate failed after PR #3 was auto-merged \(https:\/\/example\/run\/1\)[\s\S]*owner closes this issue by hand/);
   assert.equal(r.seen.labels[0].name, 'sdlc-auto-merge-suspended');
+  const line = r.stdout.split('\n').find((l) => l.startsWith('sdlc-auto-merge-suspension '));
+  assert.deepEqual(JSON.parse(line.slice('sdlc-auto-merge-suspension '.length)), { repo: 'o/r', pr: 3, ticket: 'TRU-9', stage: 'rollout', result: 'suspended', issue: 9 });
+});
+
+test("when the open issue can't be looked up, it fails rather than open a second one", async () => {
+  const r = await run({ comments: [passed], lookup: 502 });
+  assert.equal(r.code, 1);
+  assert.deepEqual(r.seen.created, []);
+  assert.match(r.stdout, /"result":"error","error":"Couldn't look for an open sdlc-auto-merge-suspended issue \(502\)"/);
 });
 
 test('an open suspension issue gets a comment, not a second issue', async () => {

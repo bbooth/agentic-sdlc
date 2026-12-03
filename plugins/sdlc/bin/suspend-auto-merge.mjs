@@ -46,9 +46,11 @@ export async function suspend({ pr, ticket, stage, record }) {
 
   const what = `${ticket}'s ${stage === 'outcome' ? 'Outcome' : 'Rollout'} gate failed after PR #${pr} was auto-merged${record ? ` (${record})` : ''}.`;
   // Created once per repo; it may be there already.
-  await gh('/labels', { method: 'POST', body: { name: SUSPENDED, color: 'b60205', description: 'Auto-merge is off until the owner closes this by hand' } });
+  const label = await gh('/labels', { method: 'POST', body: { name: SUSPENDED, color: 'b60205', description: 'Auto-merge is off until the owner closes this by hand' } });
+  if (!label.ok && label.status !== 422) throw new Error(`Couldn't create the ${SUSPENDED} label (${label.status})`);
   const open = await gh(`/issues?state=open&labels=${SUSPENDED}&per_page=100`);
-  const existing = open.ok ? open.json.find((i) => !i.pull_request) : null;
+  if (!open.ok) throw new Error(`Couldn't look for an open ${SUSPENDED} issue (${open.status})`);
+  const existing = open.json.find((i) => !i.pull_request);
   if (existing) {
     const r = await gh(`/issues/${existing.number}/comments`, { method: 'POST', body: { body: what } });
     if (!r.ok) throw new Error(`Couldn't comment on #${existing.number} (${r.status})`);
@@ -59,7 +61,7 @@ export async function suspend({ pr, ticket, stage, record }) {
     body: {
       title: `Auto-merge suspended: ${ticket}'s ${stage} failed`,
       labels: [SUSPENDED],
-      body: `${what}\n\nEvery PR in this repo now needs the owner to merge it. Close this issue by hand once you're happy for auto-merge to resume; an app or workflow closing it doesn't count, and agents never close it.`,
+      body: `${what}\n\nEvery PR in this repo now needs the owner to merge it. The repo's owner closes this issue by hand once they're happy for auto-merge to resume; an app, a workflow or anyone else closing it doesn't count (reopen it and close it yourself), and agents never close it.`,
     },
   });
   if (!r.ok) throw new Error(`Couldn't open the suspension issue (${r.status})`);
@@ -73,9 +75,18 @@ async function main(argv) {
     console.error('usage: suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage rollout|outcome [--record <url>]');
     return 2;
   }
-  const r = await suspend(flags);
-  console.log(r.why);
-  return 0;
+  // One line per run, to count suspensions and failures to suspend.
+  const line = (o) => console.log(`sdlc-auto-merge-suspension ${JSON.stringify({ repo: process.env.GITHUB_REPOSITORY, pr: Number(flags.pr), ticket: flags.ticket, stage: flags.stage, ...o })}`);
+  try {
+    const r = await suspend(flags);
+    console.log(r.why);
+    line({ result: r.suspended ? 'suspended' : 'not_auto_merged', issue: r.issue ?? null });
+    return 0;
+  } catch (e) {
+    console.log(e.message);
+    line({ result: 'error', error: e.message });
+    return 1;
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

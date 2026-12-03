@@ -304,10 +304,14 @@ test('a failed auto-merged release suspends auto-merge until the owner closes th
   // Closed by an app or a workflow: still suspended.
   checks = mergeChecks(ok({ suspensions: [issue({ state: 'closed', closedBy: { login: 'github-actions[bot]', type: 'Bot' } })] }));
   assert.deepEqual(failed(checks), ['not_suspended']);
-  assert.match(checks.find((c) => c.name === 'not_suspended').detail, /#7 was closed by github-actions\[bot\], not by hand/);
+  assert.match(checks.find((c) => c.name === 'not_suspended').detail, /#7 was closed by github-actions\[bot\], not by the owner by hand/);
   assert.deepEqual(failed(mergeChecks(ok({ suspensions: [issue({ state: 'closed' })] }))), ['not_suspended']);
   // Closed by a person: on again.
   assert.deepEqual(failed(mergeChecks(ok({ suspensions: [issue({ state: 'closed', closedBy: { login: 'bbooth', type: 'User' } })] }))), []);
+  // Only the repo's owner, when a user owns it: not another collaborator.
+  const closed = (login) => [issue({ state: 'closed', closedBy: { login, type: 'User' } })];
+  assert.deepEqual(failed(mergeChecks(ok({ repoOwner: 'bbooth', suspensions: closed('helper') }))), ['not_suspended']);
+  assert.deepEqual(failed(mergeChecks(ok({ repoOwner: 'bbooth', suspensions: closed('bbooth') }))), []);
   // Issues that couldn't be read are no proof it's on.
   assert.deepEqual(failed(mergeChecks(ok({ suspensions: undefined }))), ['not_suspended']);
 });
