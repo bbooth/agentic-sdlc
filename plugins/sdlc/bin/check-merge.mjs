@@ -15,7 +15,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { config, countLines, emit, matchesAny, parseArgs, patterns, record } from './lib.mjs';
+import { config, countLines, diffChanges, emit, matchesAny, parseArgs, patterns, record } from './lib.mjs';
 import { fingerprint, latest, recordChecks, sameChange, ticketsIn } from './check-pr.mjs';
 import { rebuilt } from './check-rollout.mjs';
 
@@ -133,25 +133,11 @@ export function mergeRecord({ checks, ticket, round = 1, inputs, findings = [] }
 }
 
 const git = (args) => {
-  const r = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { encoding: 'utf8', maxBuffer: 256 << 20 });
+  const r = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 256 << 20 });
   if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${r.stderr.trim()}`);
   return r.stdout;
 };
 const line = (args) => git(args).trim();
-
-// The diff as [{ file, lines, added, deleted, binary }]. No rename detection
-// and NUL-separated, so a moved file shows as both of its paths, each
-// exactly as it is named.
-export function changesBetween(from, to) {
-  const names = (filter) => new Set(git(['diff', '-z', '--no-renames', '--name-only', `--diff-filter=${filter}`, from, to]).split('\0').filter(Boolean));
-  const added = names('A');
-  const deleted = names('D');
-  return git(['diff', '-z', '--no-renames', '--numstat', from, to]).split('\0').filter(Boolean).map((entry) => {
-    const [a, d, ...rest] = entry.split('\t');
-    const file = rest.join('\t');
-    return { file, lines: (Number(a) || 0) + (Number(d) || 0), added: added.has(file), deleted: deleted.has(file), binary: a === '-' };
-  });
-}
 
 // A file as the base branch has it, or null.
 const atBase = (base, path) => {
@@ -174,7 +160,7 @@ function main(argv) {
   const root = line(['rev-parse', '--show-toplevel']);
   const base = flags.base ?? 'origin/main';
   const head = line(['rev-parse', 'HEAD']);
-  const changes = changesBetween(line(['merge-base', base, 'HEAD']), 'HEAD');
+  const changes = diffChanges(line(['merge-base', base, 'HEAD']), 'HEAD');
 
   const tickets = ticketsIn(changes.map((c) => c.file));
   const ticket = tickets.length === 1 ? tickets[0] : null;

@@ -1,7 +1,7 @@
 // Shared by the gate checkers: the project's config, reading the markdown
 // shapes in templates/, and writing a gate record and its ticket comment.
 
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -43,12 +43,21 @@ export const UNCOUNTED = [LOCKFILES, ...patterns([...(config.generated?.paths ??
 const TESTS = patterns(config.tests);
 export const isTest = (f) => matchesAny(TESTS, f);
 
-// `git diff --numstat` as [{ file, lines, added, deleted }]; `added` and
-// `deleted` are sets of the files the diff creates and removes.
-export function numstat(text, { added = new Set(), deleted = new Set() } = {}) {
-  return text.split('\n').filter(Boolean).map((l) => {
-    const [a, d, file] = l.split('\t');
-    return { file, lines: (Number(a) || 0) + (Number(d) || 0), added: added.has(file), deleted: deleted.has(file) };
+// The diff between two commits as [{ file, lines, added, deleted, binary }].
+// No rename detection and NUL-separated, so a moved file shows as both of
+// its paths, each exactly as it is named (no quoting, no "a => b").
+export function diffChanges(from, to, { cwd } = {}) {
+  const git = (args) => {
+    const r = spawnSync('git', ['-c', 'core.quotePath=false', 'diff', '-z', '--no-renames', ...args, from, to], { cwd, encoding: 'utf8', maxBuffer: 256 << 20 });
+    if (r.status !== 0) throw new Error(`git diff ${args.join(' ')}: ${r.stderr.trim()}`);
+    return r.stdout.split('\0').filter(Boolean);
+  };
+  const added = new Set(git(['--name-only', '--diff-filter=A']));
+  const deleted = new Set(git(['--name-only', '--diff-filter=D']));
+  return git(['--numstat']).map((entry) => {
+    const [a, d, ...rest] = entry.split('\t');
+    const file = rest.join('\t');
+    return { file, lines: (Number(a) || 0) + (Number(d) || 0), added: added.has(file), deleted: deleted.has(file), binary: a === '-' };
   });
 }
 

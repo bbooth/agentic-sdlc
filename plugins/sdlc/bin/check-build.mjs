@@ -13,7 +13,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { SIZE_LIMITS, UNCOUNTED, config, countLines, emit, isTest, matchesAny, numstat, parseArgs, patterns, record, requireConfig } from './lib.mjs';
+import { SIZE_LIMITS, UNCOUNTED, config, countLines, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record, requireConfig } from './lib.mjs';
 
 const PREFIXES = config.branchPrefixes ?? [];
 const STORE_CODE = patterns(config.storeCode);
@@ -103,10 +103,7 @@ export const installed = (cmd, run = spawnSync) => run(cmd, ['--version'], { std
 
 function gather(base) {
   const mergeBase = git('merge-base', base, 'HEAD');
-  const names = (filter) => new Set(git('diff', '--name-only', `--diff-filter=${filter}`, mergeBase, 'HEAD').split('\n').filter(Boolean));
-  const added = names('A');
-  const deleted = names('D');
-  const changes = numstat(git('diff', '--numstat', mergeBase, 'HEAD'), { added, deleted });
+  const changes = diffChanges(mergeBase, 'HEAD');
   return { branch: git('rev-parse', '--abbrev-ref', 'HEAD'), commit: git('rev-parse', '--short', 'HEAD'), dirty: git('status', '--porcelain') !== '', changes };
 }
 
