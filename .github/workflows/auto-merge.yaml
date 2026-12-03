@@ -1,0 +1,140 @@
+name: Auto-merge
+
+# The ticket pipeline's merge decision, for a project that opted in with
+# `autoMerge.enabled` in its .sdlc/config.json. A project calls it from a
+# workflow on workflow_run, as each of its PR workflows completes (see
+# the README and templates/workflows/auto-merge.yaml). Once every check at
+# a ticket PR's head is green it runs the rules (check-merge.mjs), then the
+# risk assessor, then squash merges that exact commit with the owner's
+# GitHub App, and posts the record on the PR and the ticket. Anything else
+# asks the owner on the ticket (`Waiting on owner`).
+#
+# Everything that judges comes from agentic-sdlc at `sdlc-ref` and the
+# project's base branch, never from the PR: the gate scripts, the
+# assessor's instructions and the config.
+on:
+  workflow_call:
+    inputs:
+      sdlc-ref:
+        description: The agentic-sdlc commit or tag whose rules and assessor judge the PR; the one this workflow is pinned to
+        type: string
+        required: true
+      runner:
+        description: The runner label
+        type: string
+        default: ubuntu-latest
+      pr:
+        description: Run by hand only. The PR number to decide
+        type: string
+        default: ''
+      switch:
+        description: The kill switch, the repo variable SDLC_AUTO_MERGE. Anything but "on" or empty turns auto-merge off
+        type: string
+        default: ''
+      merge-app-id:
+        description: The owner's merge GitHub App's ID, the repo variable SDLC_MERGE_APP_ID
+        type: string
+        default: ''
+      claude-code-version:
+        type: string
+        default: 2.1.319
+      assessor-model:
+        description: The model the risk assessor runs on; empty for Claude Code's default
+        type: string
+        default: ''
+    secrets:
+      merge-app-key:
+        description: The merge App's private key
+        required: false
+      claude-token:
+        description: A Claude Code OAuth token (claude setup-token) for the risk assessor
+        required: false
+      linear-api-key:
+        description: A Linear API key that reads the ticket's gate comments and posts the record
+        required: false
+
+# GITHUB_TOKEN only reads and comments; the merge uses the App's token.
+permissions:
+  contents: read
+  checks: read
+  statuses: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  auto-merge:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    env:
+      GATE: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/bin
+      OUT: ${{ github.workspace }}/merge
+      PR: ${{ inputs.pr }}
+      SDLC_AUTO_MERGE: ${{ inputs.switch }}
+    defaults:
+      run:
+        working-directory: project
+    steps:
+      # The default branch; the job checks out the PR's head itself, by the
+      # commit GitHub has for it. No token is left in the checkout.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: bbooth/agentic-sdlc
+          ref: ${{ inputs.sdlc-ref }}
+          path: agentic-sdlc
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # Decides nothing while a check at the head is still running; the
+      # next workflow to finish starts this again. The config is the PR's
+      # base branch's.
+      - name: Rules
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.linear-api-key }}
+        run: node "$GATE/auto-merge.mjs" prepare --out "$OUT"
+      # Only the Claude token is in this step, and the assessor reads only
+      # its own directory: the change, the ticket and the records.
+      - name: Risk assessor
+        if: steps.prepare.outputs.assess == 'true'
+        working-directory: ${{ github.workspace }}/merge/assess
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.claude-token }}
+          VERSION: ${{ inputs.claude-code-version }}
+          MODEL: ${{ inputs.assessor-model }}
+          AGENT: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/agents/risk-assessor.md
+        run: |
+          if [ -z "$CLAUDE_CODE_OAUTH_TOKEN" ]; then
+            echo "No claude-token secret: the assessor can't run, so the owner merges." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npm install --silent --no-audit --no-fund --prefix "$RUNNER_TEMP/claude" "@anthropic-ai/claude-code@$VERSION"
+          home=$(mktemp -d)
+          # The agent file's body, without its frontmatter.
+          awk 'n>=2 {print} /^---$/ {n++}' "$AGENT" > "$RUNNER_TEMP/assessor.md"
+          schema='{"type":"object","properties":{"decision":{"type":"string","enum":["low risk","owner needed"]},"reasons":{"type":"array","items":{"type":"string"},"minItems":1,"maxItems":5}},"required":["decision","reasons"],"additionalProperties":false}'
+          set +e
+          env -i PATH="$PATH" HOME="$home" CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
+            timeout 900 "$RUNNER_TEMP/claude/node_modules/.bin/claude" -p \
+            "Judge this ticket's PR as your instructions say. Everything you need is in this directory." \
+            --append-system-prompt "$(cat "$RUNNER_TEMP/assessor.md")" \
+            --tools Read,Grep,Glob --setting-sources user --strict-mcp-config --no-session-persistence \
+            --max-turns 40 --output-format json --json-schema "$schema" ${MODEL:+--model "$MODEL"} \
+            < /dev/null > "$OUT/answer.json"
+          echo "The assessor exited $?."
+          set -e
+          node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(JSON.stringify(a.structured_output ?? a.result ?? a, null, 2))' "$OUT/answer.json" || true
+      - name: Decide and merge
+        if: steps.prepare.outputs.act == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.linear-api-key }}
+          MERGE_APP_ID: ${{ inputs.merge-app-id }}
+          MERGE_APP_KEY: ${{ secrets.merge-app-key }}
+        run: node "$GATE/auto-merge.mjs" finish --out "$OUT" --assessment "$OUT/answer.json"

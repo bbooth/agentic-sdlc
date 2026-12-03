@@ -1,0 +1,243 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { execFile, spawnSync } from 'node:child_process';
+import { createVerify, generateKeyPairSync } from 'node:crypto';
+import { createServer } from 'node:http';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BIN = dirname(fileURLToPath(import.meta.url));
+const BOOKING = join(BIN, '../examples/booking/config.json');
+process.env.SDLC_CONFIG = BOOKING;
+const { isFinal, ownerAsk, priorDecisions, prComment } = await import('./auto-merge.mjs');
+const { STAGE_TITLES, comment } = await import('./lib.mjs');
+
+// A project with its origin: main, and a ticket's branch whose records the
+// gates wrote and posted.
+function project() {
+  const root = mkdtempSync(join(tmpdir(), 'auto-merge-'));
+  const work = join(root, 'work');
+  const git = (cwd, ...args) => {
+    const r = spawnSync('git', args, { cwd, encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(r.stderr);
+    return r.stdout.trim();
+  };
+  const write = (path, text) => { mkdirSync(join(work, dirname(path)), { recursive: true }); writeFileSync(join(work, path), text); };
+  mkdirSync(work);
+  git(work, 'init', '-q', '-b', 'main');
+  git(work, 'config', 'user.email', 't@example.com');
+  git(work, 'config', 'user.name', 't');
+  write('services/identity/a.go', 'package a\n');
+  write('.sdlc/rollout.json', JSON.stringify({ services: { identity: { smoke: '/', metrics: true, inputs: ['services/identity/'] } } }));
+  write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } }));
+  git(work, 'add', '-A');
+  git(work, 'commit', '-qm', 'base');
+  git(work, 'checkout', '-qb', 'fix/tru-9');
+  write('services/identity/a.go', 'package a\n\nfunc A() int { return 1 }\n');
+  write('services/identity/a_test.go', 'package a\n');
+  git(work, 'add', '-A');
+  git(work, 'commit', '-qm', 'change');
+  const reviewed = git(work, 'rev-parse', '--short', 'HEAD');
+  const posted = [];
+  for (const stage of ['build', 'verify', 'adversarial_review']) {
+    write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit: reviewed }, findings: [] }));
+    posted.push(`### Gate: ${STAGE_TITLES[stage]} (pass) · round 1\n- Inputs: branch fix/tru-9, commit ${reviewed}`);
+  }
+  git(work, 'add', '.sdlc');
+  git(work, 'commit', '-qm', 'records');
+  const head = git(work, 'rev-parse', 'HEAD');
+  const origin = join(root, 'origin.git');
+  git(root, 'clone', '-q', '--bare', work, origin);
+  git(origin, 'update-ref', 'refs/pull/1/head', head);
+  const checkout = join(root, 'project');
+  git(root, 'clone', '-q', origin, checkout);
+  return { root, checkout, head, posted };
+}
+
+// GitHub's and Linear's APIs, as far as the job uses them.
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], publicKey }) {
+  const seen = { prComments: [], linear: [], merges: [], labels: [] };
+  const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      const send = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
+      const url = new URL(req.url, 'http://x');
+      const page = Number(url.searchParams.get('page') ?? 1);
+      if (url.pathname === '/graphql') {
+        const { query, variables } = JSON.parse(body);
+        seen.linear.push({ query, variables });
+        if (query.includes('issue(id')) return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, parent: { identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
+        if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: [{ id: 'waiting', team: { id: 'team' } }] } } });
+        if (query.includes('issueAddLabel')) { seen.labels.push(variables); return send(200, { data: { issueAddLabel: { success: true } } }); }
+        if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
+        return send(400, { errors: [{ message: 'unknown' }] });
+      }
+      if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
+      if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'GET') return send(200, page === 1 ? comments : []);
+      if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') { seen.prComments.push(JSON.parse(body).body); return send(201, {}); }
+      if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) return send(200, { check_runs: page === 1 ? checkRuns : [] });
+      if (url.pathname === `/repos/o/r/commits/${head}/status`) return send(200, { statuses: [] });
+      if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7 });
+      if (url.pathname === '/app/installations/7/access_tokens' && req.method === 'POST') return send(jwtOk(req, publicKey) ? 201 : 401, { token: 'app-token' });
+      if (url.pathname === '/repos/o/r/pulls/1/merge' && req.method === 'PUT') {
+        const asked = JSON.parse(body);
+        seen.merges.push({ ...asked, auth: req.headers.authorization });
+        if (mergeStatus !== 200) return send(mergeStatus, { message: 'Head branch was modified. Review and try the merge again.' });
+        return send(200, { merged: true, sha: 'feedfacefeedfacefeedfacefeedfacefeedface' });
+      }
+      return send(404, { message: `no ${req.method} ${url.pathname}` });
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+}
+
+// The App's JWT, signed with its key.
+function jwtOk(req, publicKey) {
+  const jwt = String(req.headers.authorization ?? '').replace(/^Bearer /, '');
+  const [h, p, sig] = jwt.split('.');
+  return Boolean(sig) && createVerify('RSA-SHA256').update(`${h}.${p}`).verify(publicKey, sig, 'base64url') && JSON.parse(Buffer.from(p, 'base64url')).iss === '42';
+}
+
+const run = (cwd, env, args) => new Promise((resolve) => {
+  execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
+});
+
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, comments, posted: postedOver, prepared } = {}) {
+  const p = project();
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey });
+  const out = join(p.root, 'merge');
+  const ghOut = join(p.root, 'output');
+  writeFileSync(ghOut, '');
+  const event = join(p.root, 'event.json');
+  writeFileSync(event, JSON.stringify({ repository: { id: 1 }, workflow_run: { head_sha: p.head, pull_requests: [{ number: 1, base: { repo: { id: 1 } } }] } }));
+  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key' };
+  const prep = await run(p.checkout, env, ['prepare', '--out', out]);
+  const outputs = Object.fromEntries(readFileSync(ghOut, 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
+  let fin = null;
+  if (outputs.act === 'true') {
+    if (answer) writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
+    if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(prepared));
+    fin = await run(p.checkout, { ...env, MERGE_APP_ID: '42', MERGE_APP_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }) }, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
+  }
+  api.server.close();
+  return { p, prep, fin, outputs, seen: api.seen, out };
+}
+
+const recordIn = (body) => JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
+
+test('a low-risk ticket PR with every check green squash merges its head and posts the record', async () => {
+  const { p, prep, fin, outputs, seen, out } = await scenario();
+  assert.equal(prep.code, 0, prep.stderr);
+  assert.deepEqual(outputs, { act: 'true', assess: 'true' });
+  // The assessor got the ticket, the change, the files and the records, and nothing else.
+  assert.match(readFileSync(join(out, 'assess/ticket.md'), 'utf8'), /TRU-9: Fix A[\s\S]*Make A return 1[\s\S]*TRU-8[\s\S]*AC-1/);
+  assert.match(readFileSync(join(out, 'assess/change.diff'), 'utf8'), /\+func A\(\) int/);
+  assert.ok(existsSync(join(out, 'assess/files/services/identity/a.go')));
+  assert.ok(existsSync(join(out, 'assess/records/adversarial_review-1.json')));
+  assert.ok(!existsSync(join(out, 'assess/files/.sdlc')));
+
+  assert.equal(fin.code, 0, fin.stderr);
+  assert.deepEqual(seen.merges, [{ sha: p.head, merge_method: 'squash', auth: 'Bearer app-token' }]);
+  assert.equal(seen.prComments.length, 1);
+  assert.match(seen.prComments[0], new RegExp(`^<!-- sdlc-merge-decision head=${p.head} final=true -->`));
+  const record = recordIn(seen.prComments[0]);
+  assert.equal(record.stage, 'merge');
+  assert.equal(record.result, 'pass');
+  assert.equal(record.inputs.commit, p.head);
+  assert.equal(record.inputs.merge_commit, 'feedfacefeedfacefeedfacefeedfacefeedface');
+  assert.ok(record.checks.find((c) => c.name === 'assessed_low_risk').detail.includes('A one-line change with a test'));
+  // The same record on the ticket, and no ask.
+  const posts = seen.linear.filter((q) => q.query.includes('commentCreate')).map((q) => q.variables.input);
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].issueId, 'uuid-9');
+  assert.match(posts[0].body, /### Gate: Merge decision \(pass\)/);
+  assert.equal(seen.labels.length, 0);
+});
+
+test('a pending check holds the decision: nothing is judged, posted or merged', async () => {
+  const { prep, fin, outputs, seen } = await scenario({ checkRuns: [{ name: 'ci', status: 'completed', conclusion: 'success' }, { name: 'e2e', status: 'in_progress', conclusion: null }] });
+  assert.equal(prep.code, 0, prep.stderr);
+  assert.match(prep.stdout, /Waiting for 1 checks at .*: e2e/);
+  assert.deepEqual(outputs, { act: 'false', assess: 'false' });
+  assert.equal(fin, null);
+  assert.deepEqual([seen.merges, seen.prComments, seen.labels], [[], [], []]);
+});
+
+test("the job's own check run isn't waited on", async () => {
+  const { outputs } = await scenario({ checkRuns: [{ name: 'ci', status: 'completed', conclusion: 'success' }, { name: 'auto-merge', status: 'in_progress', details_url: 'https://github.example/o/r/actions/runs/99/job/1' }] });
+  assert.equal(outputs.act, 'true');
+});
+
+test('a failing check asks the owner on the ticket, and can be decided again once it passes', async () => {
+  const { fin, outputs, seen, p } = await scenario({ checkRuns: [{ name: 'ci', status: 'completed', conclusion: 'failure' }] });
+  assert.deepEqual(outputs, { act: 'true', assess: 'false' });
+  assert.equal(fin.code, 0, fin.stderr);
+  assert.deepEqual(seen.merges, []);
+  assert.match(seen.prComments[0], new RegExp(`head=${p.head} final=false`));
+  assert.match(seen.prComments[0], /FAIL checks_green: Failing at the head: ci \(failure\)/);
+  assert.deepEqual(seen.labels, [{ id: 'uuid-9', label: 'waiting' }]);
+  const ask = seen.linear.filter((q) => q.query.includes('commentCreate')).map((q) => q.variables.input.body).find((b) => b.startsWith('Waiting on owner:'));
+  assert.match(ask, /^Waiting on owner: merge PR #1 \(https:\/\/github\.example\/o\/r\/pull\/1\)\n[\s\S]*- checks_green: Failing at the head: ci \(failure\)/);
+});
+
+test('a record with no gate comment on the ticket needs the owner, and the assessor is never asked', async () => {
+  // The Verify comment was never posted: the record was added by hand.
+  const { fin, outputs, seen } = await scenario({ posted: [] });
+  assert.deepEqual(outputs, { act: 'true', assess: 'false' });
+  const record = recordIn(seen.prComments[0]);
+  assert.equal(record.result, 'fail');
+  assert.ok(record.checks.some((c) => c.name === 'records_posted' && !c.pass));
+  assert.deepEqual(seen.merges, []);
+  assert.equal(fin.code, 0);
+  assert.equal(seen.labels.length, 1);
+});
+
+test('an "owner needed" answer, or one about another commit, merges nothing', async () => {
+  for (const over of [{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, { answer: null }, { prepared: { pr: 1, head: '0'.repeat(40) } }]) {
+    const { seen } = await scenario(over);
+    assert.deepEqual(seen.merges, [], JSON.stringify(over));
+    const record = recordIn(seen.prComments[0]);
+    assert.deepEqual(record.checks.filter((c) => !c.pass).map((c) => c.name), ['assessed_low_risk'], JSON.stringify(over));
+    assert.equal(seen.labels.length, 1);
+  }
+});
+
+test('a push after the decision: GitHub refuses the merge and the owner is asked', async () => {
+  const { seen } = await scenario({ mergeStatus: 409 });
+  assert.equal(seen.merges.length, 1);
+  const record = recordIn(seen.prComments[0]);
+  assert.equal(record.result, 'fail');
+  assert.match(record.checks.find((c) => c.name === 'merged').detail, /GitHub refused the merge \(409\): Head branch was modified/);
+  assert.equal(record.inputs.merge_commit, undefined);
+  assert.equal(seen.labels.length, 1);
+});
+
+test('a head already decided is left alone; one that only failed a check is decided again', async () => {
+  const marker = (final) => (head) => [{ user: { type: 'Bot' }, body: `<!-- sdlc-merge-decision head=${head} final=${final} -->` }];
+  const done = await scenario({ comments: marker(true) });
+  assert.match(done.prep.stdout, /already decided/);
+  assert.deepEqual([done.outputs.act, done.seen.prComments.length], ['false', 0]);
+  const retry = await scenario({ comments: marker(false) });
+  assert.equal(retry.seen.merges.length, 1);
+  // The second decision on the PR is round 2.
+  assert.equal(recordIn(retry.seen.prComments[0]).round, 2);
+});
+
+test('earlier decisions are read only from bot comments, and only failed checks can be retried', () => {
+  const head = 'a'.repeat(40);
+  const comments = [
+    { user: { type: 'User' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->` },
+    { user: { type: 'Bot' }, body: `<!-- sdlc-merge-decision head=${head} final=false -->\n### Gate` },
+  ];
+  assert.deepEqual(priorDecisions(comments), [{ head, final: false }]);
+  const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
+  assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }])), false);
+  assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'size', pass: false }])), true);
+  assert.match(prComment({ ...rec([{ name: 'size', pass: false, detail: 'big' }]), stage: 'merge', round: 1, inputs: { pr: '#1' }, agent: { name: 'check-merge', kind: 'deterministic' }, decision: 'Owner needed: size' }, head, comment), /final=true -->\n### Gate: Merge decision \(fail\)[\s\S]*<details><summary>Gate record<\/summary>[\s\S]*<\/details>/);
+  assert.match(ownerAsk(rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo$/);
+});
