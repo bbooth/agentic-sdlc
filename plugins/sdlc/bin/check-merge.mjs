@@ -182,8 +182,9 @@ const atBase = (base, path) => {
 function recordsAt(rev) {
   const out = new Map();
   for (const entry of git(['-c', 'core.quotePath=false', 'ls-tree', '-r', '-z', rev, '--', '.sdlc/records']).split('\0').filter(Boolean)) {
-    const [meta, path] = entry.split('\t');
-    out.set(path, meta.split(' ')[2]);
+    // Only the first tab ends the metadata; a path may hold more.
+    const [meta, ...rest] = entry.split('\t');
+    out.set(rest.join('\t'), meta.split(' ')[2]);
   }
   return out;
 }
