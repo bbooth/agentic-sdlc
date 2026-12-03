@@ -18,6 +18,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { config, countLines, emit, matchesAny, numstat, parseArgs, patterns, projectRoot, record, requireConfig } from './lib.mjs';
 import { fingerprint, latest, recordChecks, sameChange, ticketsIn } from './check-pr.mjs';
+import { rebuilt } from './check-rollout.mjs';
 
 // Paths that always need the owner. A repo's `autoMerge.highRisk` adds to
 // these; it can't take one away.
@@ -42,7 +43,6 @@ const OFF = ['off', 'false', '0', 'no'];
 const STAGES = ['verify', 'adversarial_review'];
 
 const list = (xs, n = 5) => xs.slice(0, n).join(', ') + (xs.length > n ? ` and ${xs.length - n} more` : '');
-const inputsOf = (s, f) => (s.inputs ?? []).some((i) => (i.endsWith('/') ? f.startsWith(i) : f === i));
 
 // The assessor's reply, or null when it isn't one we can act on.
 export function readAssessment(text) {
@@ -55,8 +55,9 @@ export function readAssessment(text) {
 
 // `changes` is [{ file, lines, deleted? }] against the base; `records` maps
 // build, verify and adversarial_review to check-pr's latest(); `rollout` is
-// .sdlc/rollout.json or null; `sameChange` is check-pr's sameChange() check.
-export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, ships = config.ships }) {
+// .sdlc/rollout.json or null; `sameChange` is check-pr's sameChange() check;
+// `head` is the commit judged and `prHead` the PR's head as GitHub has it.
+export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, ships = config.ships }) {
   const checks = [];
   const add = (name, pass, detail) => checks.push({ name, pass, detail });
   const files = changes.map((c) => c.file);
@@ -94,11 +95,17 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
 
   // Every shipped file has to land in an image whose canary is judged on
   // its metrics; anything else reaches production with nothing watching.
-  const watched = Object.values(rollout?.services ?? {}).filter((s) => s.metrics === true);
+  // A shipped file in no image (a chart, a proto, a plugin) is stricter than
+  // AC-4's images alone, on purpose: it ships with no canary at all.
+  const watched = Object.fromEntries(Object.entries(rollout?.services ?? {}).filter(([, s]) => s.metrics === true));
   const shipping = files.filter((f) => matchesAny(patterns(ships), f));
-  const unwatched = shipping.filter((f) => !watched.some((s) => inputsOf(s, f)));
+  const unwatched = shipping.filter((f) => rebuilt([f], watched).length === 0);
   add('canary_covered', unwatched.length === 0,
     unwatched.length ? `No canary analysis watches: ${list(unwatched)}` : shipping.length ? `${shipping.length} shipped files, each in an image with canary analysis` : 'Nothing that ships changed');
+
+  // The decision is about this commit and no other: the merge names it.
+  const judged = Boolean(head) && head === prHead;
+  add('judged_head', judged, judged ? `Judged the PR's head ${head.slice(0, 7)}` : `Judged ${String(head).slice(0, 7)}, but the PR's head is ${String(prHead).slice(0, 7)}`);
 
   const low = assessment?.decision === 'low risk';
   const why = assessment?.reasons?.length ? `: ${assessment.reasons.join('; ')}` : '';
@@ -152,10 +159,8 @@ function main(argv) {
     labels: (pr.labels ?? []).map((l) => l.name),
     rollout: existsSync(rolloutPath) ? JSON.parse(readFileSync(rolloutPath, 'utf8')) : null,
     sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: fingerprint(base, reviewed), head: fingerprint(base, 'HEAD') }) : undefined,
+    head, prHead: pr.head?.sha,
   });
-  // The decision is about this commit and no other: the merge names it.
-  const judged = pr.head?.sha === head;
-  checks.push({ name: 'judged_head', pass: judged, detail: judged ? `Judged the PR's head ${head.slice(0, 7)}` : `Checked out ${head.slice(0, 7)}, but the PR's head is ${String(pr.head?.sha).slice(0, 7)}` });
 
   const r = mergeRecord({
     checks, ticket, round: Number(flags.round ?? 1),

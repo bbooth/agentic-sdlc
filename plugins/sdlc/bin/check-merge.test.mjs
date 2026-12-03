@@ -23,6 +23,7 @@ const ok = (over = {}) => ({
   records: { build: rec('build'), verify: rec('verify'), adversarial_review: rec('adversarial_review') },
   rollout: { services },
   assessment: { decision: 'low risk', reasons: ['A one-function change with tests'] },
+  head: 'd261542aaaa', prHead: 'd261542aaaa',
   ...over,
 });
 
@@ -59,7 +60,10 @@ test('a high-risk path needs the owner, naming the path', () => {
 test('a repo adds high-risk paths to the defaults, never removes them', () => {
   const autoMerge = { enabled: true, highRisk: ['^services/identity/internal/a\\.go$'] };
   assert.deepEqual(failed(mergeChecks(ok({ autoMerge }))), ['high_risk_paths']);
-  assert.ok(DEFAULT_HIGH_RISK.length > 0);
+  const deploy = [{ file: 'deploy/values.yaml', lines: 1 }];
+  const rollout = { services: { all: { metrics: true, inputs: ['deploy/'] } } };
+  assert.deepEqual(failed(mergeChecks(ok({ autoMerge, changes: deploy, rollout }))), ['high_risk_paths']);
+  assert.ok(DEFAULT_HIGH_RISK.includes('^deploy/'));
 });
 
 test('over the size limit needs the owner; tests count at half', () => {
@@ -77,6 +81,8 @@ test('any open finding needs the owner, minor ones too', () => {
   const checks = mergeChecks(ok({ records: { ...ok().records, verify: rec('verify', { findings }) } }));
   assert.deepEqual(failed(checks), ['no_open_findings']);
   assert.match(checks.find((c) => c.name === 'no_open_findings').detail, /stale fixture/);
+  const reviewed = mergeChecks(ok({ records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings }) } }));
+  assert.deepEqual(failed(reviewed), ['no_open_findings']);
 });
 
 test('breaking-ok and no-ticket labels need the owner', () => {
@@ -103,6 +109,13 @@ test('a PR can\'t carry a merge record or change the auto-merge settings', () =>
     const checks = mergeChecks(ok({ changes: [...ok().changes, { file, lines: 1 }], autoMerge: { enabled: true } }));
     assert.ok(failed(checks).includes('settings_unchanged'), file);
   }
+});
+
+test('a decision about any commit but the PR\'s head merges nothing', () => {
+  const checks = mergeChecks(ok({ prHead: 'f00ba12bbbb' }));
+  assert.deepEqual(failed(checks), ['judged_head']);
+  assert.match(checks.find((c) => c.name === 'judged_head').detail, /f00ba12/);
+  assert.deepEqual(failed(mergeChecks(ok({ head: undefined, prHead: undefined }))), ['judged_head']);
 });
 
 test('the earlier gates must have passed on this change', () => {
