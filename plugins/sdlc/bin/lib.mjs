@@ -54,10 +54,18 @@ export function diffChanges(from, to, { cwd } = {}) {
   };
   const added = new Set(git(['--name-only', '--diff-filter=A']));
   const deleted = new Set(git(['--name-only', '--diff-filter=D']));
+  // --raw gives each side's mode: 160000 is a submodule, 120000 a symlink.
+  const modes = new Map();
+  const raw = git(['--raw']);
+  for (let i = 0; i + 1 < raw.length; i += 2) modes.set(raw[i + 1], raw[i].split(' ').slice(0, 2).map((m) => m.replace(/^:/, '')));
+  const kind = (file) => {
+    const m = modes.get(file) ?? [];
+    return m.includes('160000') ? 'submodule' : m.includes('120000') ? 'symlink' : 'file';
+  };
   return git(['--numstat']).map((entry) => {
     const [a, d, ...rest] = entry.split('\t');
     const file = rest.join('\t');
-    return { file, lines: (Number(a) || 0) + (Number(d) || 0), added: added.has(file), deleted: deleted.has(file), binary: a === '-' };
+    return { file, lines: (Number(a) || 0) + (Number(d) || 0), added: added.has(file), deleted: deleted.has(file), binary: a === '-', kind: kind(file) };
   });
 }
 

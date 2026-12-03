@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const BIN = dirname(fileURLToPath(import.meta.url));
 const BOOKING = join(BIN, '../examples/booking/config.json');
 process.env.SDLC_CONFIG = BOOKING;
-const { DEFAULT_HIGH_RISK, mergeChecks, mergeRecord, readAssessment } = await import('./check-merge.mjs');
+const { DEFAULT_HIGH_RISK, mergeChecks, mergeRecord, readAssessment, switchSetting } = await import('./check-merge.mjs');
 const { STAGE_TITLES } = await import('./lib.mjs');
 
 const failed = (checks) => checks.filter((c) => !c.pass).map((c) => c.name);
@@ -63,7 +63,7 @@ test('the repo variable switches it off without a PR', () => {
 });
 
 test('a high-risk path needs the owner, naming the path', () => {
-  const risky = ['.claude/settings.json', 'CLAUDE.local.md', 'web/Claude.md', '.mcp.json', 'services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
+  const risky = ['pkg/authclient/c.go', 'services/identity/oauth/x.go', 'svc/authn/a.go', 'service/auth.go', 'Makefile', 'compose.yaml', 'Containerfile', '.dockerignore', '.envrc', 'mise.toml', 'web/package.json', '.gitattributes', '.gitmodules', 'AGENTS.md', '.claude-plugin/plugin.json', 'go.sum', '.claude/settings.json', 'CLAUDE.local.md', 'web/Claude.md', '.mcp.json', 'services/identity/db/migrations/0003_x.up.sql', 'services/identity/internal/auth/token.go', 'deploy/values.yaml', 'argocd/app.yaml', 'CLAUDE.md', 'web/CLAUDE.md'];
   for (const file of risky) {
     const checks = mergeChecks(ok({ changes: [{ file, lines: 2 }], rollout: { services: { all: { metrics: true, inputs: [file] } } } }));
     assert.deepEqual(failed(checks), ['high_risk_paths'], file);
@@ -88,6 +88,11 @@ test('over the size limit needs the owner; tests count at half', () => {
   assert.deepEqual(failed(mergeChecks(ok({ changes: big, autoMerge: { enabled: true, maxLines: 400 } }))), []);
   const tested = [{ file: 'services/identity/internal/a.go', lines: 200 }, { file: 'services/identity/internal/a_test.go', lines: 200 }];
   assert.deepEqual(failed(mergeChecks(ok({ changes: tested }))), []);
+  // Toward risk every line counts: deleted files, lockfiles and generated code.
+  const hidden = [{ file: 'services/identity/old.go', lines: 2000, deleted: true }];
+  assert.deepEqual(failed(mergeChecks(ok({ changes: hidden }))), ['size']);
+  const gen = [{ file: 'gen/go/x.pb.go', lines: 2000 }];
+  assert.ok(failed(mergeChecks(ok({ changes: gen }))).includes('size'));
   const blob = [{ file: 'services/identity/internal/logo.png', lines: 0, binary: true }];
   assert.match(mergeChecks(ok({ changes: blob })).find((c) => c.name === 'size').detail, /Binary files can't be counted: .*logo\.png/);
   assert.deepEqual(failed(mergeChecks(ok({ changes: blob }))), ['size']);
@@ -149,6 +154,11 @@ test('the earlier gates must have passed on this change', () => {
   assert.deepEqual(failed(mergeChecks(ok({ sameChange: undefined }))), ['same_change']);
 });
 
+test("a gate record edited after it was written needs the owner", () => {
+  const checks = mergeChecks(ok({ recordEdits: ['.sdlc/records/TRU-6/verify-1.json'] }));
+  assert.deepEqual(failed(checks), ['records_append_only']);
+});
+
 test('the decision is "owner needed" for a failed rule even when the assessor said low risk', () => {
   const r = mergeRecord({ checks: mergeChecks(ok({ labels: ['breaking-ok'] })), ticket: 'TRU-6', inputs: { pr: '#1', commit: 'abc1234' } });
   assert.equal(r.stage, 'merge');
@@ -185,28 +195,33 @@ function repo() {
   write('services/identity/a.go', 'package a\n');
   write('services/identity/ci.yaml', 'on: push\n');
   write('.sdlc/rollout.json', JSON.stringify({ services: { identity: { smoke: '/', metrics: true, inputs: ['services/identity/'] } } }));
+  const settings = { ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } };
+  write('.sdlc/config.json', JSON.stringify(settings));
+  write('.sdlc/records/TRU-1/build-1.json', '{"stage":"build"}');
   git('add', '-A');
   git('commit', '-qm', 'base');
   git('update-ref', 'refs/remotes/origin/main', 'HEAD');
   git('checkout', '-qb', 'fix/x');
+  // CI's copy of the base branch's config, outside the checkout.
   const config = join(dir, '..', `${dir.split('/').pop()}-config.json`);
-  writeFileSync(config, JSON.stringify({ ...JSON.parse(spawnSync('cat', [BOOKING], { encoding: 'utf8' }).stdout), autoMerge: { enabled: true } }));
+  writeFileSync(config, JSON.stringify(settings));
   // Records the gates would have written, at the reviewed commit.
   const records = () => {
     const commit = git('rev-parse', '--short', 'HEAD');
     for (const stage of ['build', 'verify', 'adversarial_review']) write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit }, findings: [] }));
-    git('add', '-A');
+    git('add', '.sdlc');
     git('commit', '-qm', 'records');
   };
-  const run = (env = { SDLC_CONFIG: config }) => {
+  const run = (env = { SDLC_CONFIG: config }, args = [], prOver = {}) => {
     const pr = join(dir, '..', `${dir.split('/').pop()}-pr.json`);
-    writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD') } }));
+    writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD') }, base: { ref: 'main' }, ...prOver }));
     const answer = join(dir, '..', `${dir.split('/').pop()}-answer.json`);
     writeFileSync(answer, '{"decision":"low risk","reasons":["small"]}');
-    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
     return { code: r.status, record: r.stdout ? JSON.parse(r.stdout) : null, stderr: r.stderr };
   };
-  return { git, write, records, run, config };
+  const commit = (message) => { git('add', '-A'); git('commit', '-qm', message); };
+  return { git, write, records, run, config, commit, dir };
 }
 const failing = (record) => record.checks.filter((c) => !c.pass).map((c) => c.name);
 
@@ -257,9 +272,88 @@ test("the PR's own rollout.json doesn't decide canary coverage", () => {
   assert.ok(failing(record).includes('canary_covered'));
 });
 
-test('the script refuses to run on the PR’s own config', () => {
+test("only the base branch's config, for the base the PR targets, judges it", () => {
   const r = repo();
-  const { code, stderr } = r.run({});
-  assert.equal(code, 2);
-  assert.match(stderr, /SDLC_CONFIG/);
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  const missing = r.run({});
+  assert.equal(missing.code, 1);
+  assert.ok(failing(missing.record).includes('base_config'));
+  // The PR's own copy, with auto-merge turned on where the base has it off.
+  r.git('checkout', '-q', 'main');
+  r.write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(r.config, 'utf8')), autoMerge: { enabled: false } }));
+  r.commit('off');
+  r.git('update-ref', 'refs/remotes/origin/main', 'HEAD');
+  r.git('checkout', '-q', 'fix/x');
+  assert.ok(failing(r.run().record).includes('base_config'));
+  const elsewhere = r.run(undefined, ['--base', 'origin/main'], { base: { ref: 'release' } });
+  assert.ok(failing(elsewhere.record).includes('base_is_pr_base'));
+});
+
+test("a gate record changed after it was written needs the owner", () => {
+  // Retargeted at new code after review.
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  r.records();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() { panic(1) }\n');
+  r.commit('more');
+  const review = JSON.parse(readFileSync(join(r.dir, '.sdlc/records/TRU-9/adversarial_review-1.json'), 'utf8'));
+  r.write('.sdlc/records/TRU-9/adversarial_review-1.json', JSON.stringify({ ...review, inputs: { commit: r.git('rev-parse', '--short', 'HEAD') } }));
+  r.commit('retarget');
+  const { record } = r.run();
+  assert.ok(failing(record).includes('records_append_only'));
+  assert.match(record.checks.find((c) => c.name === 'records_append_only').detail, /adversarial_review-1\.json/);
+  // A record already on the base, changed by the PR.
+  const s = repo();
+  s.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  s.write('.sdlc/records/TRU-1/build-1.json', '{"stage":"build","result":"pass"}');
+  s.commit('change');
+  s.records();
+  assert.ok(failing(s.run().record).includes('records_append_only'));
+});
+
+test("submodules and symlinks need the owner", () => {
+  const r = repo();
+  const sha = r.git('rev-parse', 'HEAD');
+  r.git('update-index', '--add', '--cacheinfo', `160000,${sha},services/identity/vendor`);
+  r.git('commit', '-qm', 'submodule');
+  r.records();
+  assert.match(r.run().record.checks.find((c) => c.name === 'high_risk_paths').detail, /services\/identity\/vendor \(submodule\)/);
+  const s = repo();
+  s.git('rm', '-q', 'services/identity/ci.yaml');
+  spawnSync('ln', ['-s', '../../.github/workflows/ci.yaml', join(s.dir, 'services/identity/ci.yaml')]);
+  s.commit('symlink');
+  s.records();
+  assert.match(s.run().record.checks.find((c) => c.name === 'high_risk_paths').detail, /ci\.yaml \(symlink\)/);
+});
+
+test("a PR that can't be judged still gets a record that needs the owner", () => {
+  const r = repo();
+  const { code, record } = r.run(undefined, ['--base', 'origin/nowhere'], { base: undefined });
+  assert.equal(code, 1);
+  assert.deepEqual(failing(record), ['judged']);
+  assert.match(record.decision, /^Owner needed/);
+});
+
+test("findings in the record use the schema's statuses", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  const commit = r.git('rev-parse', '--short', 'HEAD');
+  for (const stage of ['build', 'verify', 'adversarial_review']) {
+    const findings = stage === 'verify' ? [{ severity: 'minor', status: 'wontfix', summary: 'x' }] : [];
+    r.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit }, findings }));
+  }
+  r.commit('records');
+  const { record } = r.run();
+  assert.deepEqual(record.findings.map((f) => f.status), ['open']);
+});
+
+test('a switch given on the command line never overrides an off in the environment', () => {
+  assert.equal(switchSetting('', 'off'), 'off');
+  assert.equal(switchSetting('on', 'off'), 'off');
+  assert.equal(switchSetting(undefined, 'on'), 'on');
+  assert.equal(switchSetting(undefined, undefined), '');
 });
