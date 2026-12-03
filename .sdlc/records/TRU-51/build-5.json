@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-51",
+  "round": 5,
+  "result": "pass",
+  "recorded_at": "2026-12-03T20:30:26.054Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "d5ba741"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-51-merge-decision"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "17 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "700 lines changed, counting 562 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at d5ba741"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:185 recordsAt(): split('\\t') cut a path at its first tab, so a record re-added under a tab-suffixed name looked unremoved. (Now joins the rest of the entry, as diffChanges does.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

@@ -34,6 +34,7 @@
     "e2e": ["^proto/.*\\.proto$", "^services/.*\\.go$"],
     "browser": ["^web/src/(?!api/)"]
   },
+  "autoMerge": { "enabled": false, "highRisk": ["^services/identity/"], "maxLines": 300 },
   "reviewScopes": [
     { "name": "security", "agent": "review-security", "paths": ["."] },
     { "name": "api", "agent": "review-api", "paths": ["^proto/", "^services/[^/]+/(cmd|internal)/(?!store/|db/)", "^pkg/(server|auth)"] },

@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-51",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-03T05:45:17.792Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "8db88dd"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-51-merge-decision"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "9 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "321 lines changed, counting 156 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 8db88dd"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:157: the AC-6 judged_head check exists only inside main() and has no test; deleting it leaves all tests green."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:97-101: canary_covered fails for any shipped file not in a metrics:true image, stricter than AC-4's images; if intended, say so in config.md. (Kept on purpose: a shipped file no image is built from reaches production with no canary. Documented in config.md and a code comment.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:45: inputsOf copies rebuilt() from check-rollout.mjs. (Now uses rebuilt().)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.test.mjs:75-80: open findings only tested on the verify record. (Added an adversarial_review case.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.test.mjs:59-63: 'never removes' test asserts nothing. (Now checks deploy/ still fails with a repo highRisk list.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

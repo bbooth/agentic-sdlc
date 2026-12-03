@@ -1,0 +1,217 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-51",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-03T06:03:17.576Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "fb8d63f",
+    "build_record": ".sdlc/records/TRU-51/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-51/build-2.json says pass at be87380"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since be87380"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at fb8d63f"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged fb8d63f"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-3, AC-4, AC-6, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-3 is not_met (The fixes from round 1 hold. Every case below gave owner needed and named the path: renames (git mv into .github and out of deploy, where both paths were reported), a path with non-ASCII letters, a tab and a quote (deploy/ñ/a\"b<TAB>c.yaml, named exactly), a binary file (size failed), deleting .github and deploy files, .claude/settings.json, CLAUDE.local.md, web/Claude.md, web/claude.MD, .mcp.json in a subdirectory, and .GITHUB/. Copies aren't detected because of --no-renames, so a copy shows as an added file. Two holes remain. (1) The default auth pattern (^|/)auth/ misses booking's shared token verifier pkg/authclient/, which 'verifies tokens for every other service'. With booking's own example config plus enabled:true, a change to pkg/authclient/c.go was judged low risk. oauth/, authn/ and internal/service/auth.go also pass. (2) Adding a git submodule under services/identity/ counts 1 line (plus 3 for .gitmodules) and was judged low risk. A submodule can pull an unbounded amount of unreviewed code into a shipped image. This is the same reason binary files were made to fail.); AC-6 is not_met (Closed: a merge record committed or renamed into place (no_merge_record), a review record without inputs.commit (same_change fails), new code after review with the records untouched (same_change fails), and changes to .sdlc/config.json, .sdlc/rollout.json and .github/ (settings_unchanged). The builder can still grant itself the merge by editing gate records on the branch. The fingerprint leaves out .sdlc/records, and check-merge keeps only the *_passed checks from recordChecks, so records_append_only is dropped. Four attacks gave exit 0 'Low risk'. (a) Commit new code after the review, then sed adversarial_review-1.json inputs.commit to the new commit. (b) Commit new code, then add verify-2.json and adversarial_review-2.json saying pass at the new commit. (c) Flip open blocking findings to fixed in verify-1.json and adversarial_review-1.json in a later commit. (d) With TRU-9's records already on main showing an open finding, a PR that modifies them (git diff shows M on the records) and changes code. Edits in place, such as (a), (c) and (d), can be detected: a record file modified after it was added (M against the base, or modified in merge-base..HEAD) should fail the decision. New forged rounds, such as (b), need records whose origin can be checked, for example compared with the gate comments on the ticket. Also, the script trusts SDLC_CONFIG to be the base's copy. When SDLC_CONFIG pointed at the head checkout after the owner turned autoMerge off on main, the result was pass.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "28 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "15 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in passed: node --test --test-name-pattern 'off unless the base branch config opts in' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR passed: node --test --test-name-pattern 'the repo variable switches it off without a PR' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a high-risk path needs the owner, naming the path passed: node --test --test-name-pattern 'a high-risk path needs the owner, naming the path' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a file moved into a high-risk path is seen at both of its paths passed: node --test --test-name-pattern 'a file moved into a high-risk path is seen at both of its paths' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:over the size limit needs the owner; tests count at half passed: node --test --test-name-pattern 'over the size limit needs the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:any open finding needs the owner, minor ones too passed: node --test --test-name-pattern 'any open finding needs the owner, minor ones too' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:breaking-ok and no-ticket labels need the owner passed: node --test --test-name-pattern 'breaking-ok and no-ticket labels need the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a shipped change no canary analysis watches needs the owner passed: node --test --test-name-pattern 'a shipped change no canary analysis watches needs the owner' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern \"a PR can't carry a merge record or change the auto-merge settings\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern \"a decision about any commit but the PR's head merges nothing\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the earlier gates must have passed on this change passed: node --test --test-name-pattern 'the earlier gates must have passed on this change' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk passed: node --test --test-name-pattern 'for a failed rule even when the assessor said low risk' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit passed: node --test --test-name-pattern 'the script passes a small reviewed change and names the full head commit' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-config.test.mjs:autoMerge is optional, and checked when it is there passed: node --test --test-name-pattern 'autoMerge is optional, and checked when it is there' plugins/sdlc/bin/check-config.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": false,
+      "detail": "package.json:test needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test), without -short"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 open: plugins/sdlc/bin/check-merge.mjs mergeChecks: a builder can grant itself the merge by editing gate records on the branch. I observed exit 0 'Low risk' for four cases: (a) new code after review, then adversarial_review-1.json inputs.commit retargeted; (b) new verify-2/adversarial_review-2 records at the new head; (c) open findings flipped to fixed in place; (d) records already on main modified by the PR. records_append_only is filtered out (only *_passed is kept), and nothing checks that a record wasn't modified after it was added on the branch. This breaks AC-6 and, through it, AC-4.; plugins/sdlc/bin/check-merge.mjs DEFAULT_HIGH_RISK: '(^|/)auth/' misses booking's shared token verifier pkg/authclient/ (also oauth/, authn/, service/auth.go). With the booking example config plus enabled:true, a pkg/authclient/c.go change was judged low risk (AC-3).; plugins/sdlc/bin/check-merge.mjs size: a git submodule (gitlink) counts as 1 line, so adding or bumping services/identity/vendor was judged low risk. The amount of unreviewed code is unbounded, for the same reason binary files now fail. Gitlinks (mode 160000) and .gitmodules should need the owner (AC-3)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs mergeChecks: a builder can grant itself the merge by editing gate records on the branch. I observed exit 0 'Low risk' for four cases: (a) new code after review, then adversarial_review-1.json inputs.commit retargeted; (b) new verify-2/adversarial_review-2 records at the new head; (c) open findings flipped to fixed in place; (d) records already on main modified by the PR. records_append_only is filtered out (only *_passed is kept), and nothing checks that a record wasn't modified after it was added on the branch. This breaks AC-6 and, through it, AC-4."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs DEFAULT_HIGH_RISK: '(^|/)auth/' misses booking's shared token verifier pkg/authclient/ (also oauth/, authn/, service/auth.go). With the booking example config plus enabled:true, a pkg/authclient/c.go change was judged low risk (AC-3)."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs size: a git submodule (gitlink) counts as 1 line, so adding or bumping services/identity/vendor was judged low risk. The amount of unreviewed code is unbounded, for the same reason binary files now fail. Gitlinks (mode 160000) and .gitmodules should need the owner (AC-3)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "check-merge.mjs main(): SDLC_CONFIG, SDLC_ROLLOUT and --base are trusted as given. Pointing SDLC_CONFIG at the head checkout after main turned autoMerge off gave pass, and --base HEAD~2 hid an earlier deploy/ change. Compare the config with `git show <base>:.sdlc/config.json`, and check --base against pr.json's base.sha/ref, which the script currently ignores. That also matters for PRs that target non-main branches."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Size: whole deleted files, lockfile-named files anywhere and config generated paths aren't counted. Deleting a 2000-line shipped file, and adding 2000 hand-written lines under booking's gen/, each counted 0 lines and passed. This suits the Build gate's review-size purpose, not a risk limit."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "These files are not high-risk and passed as low risk: Makefile, compose.yaml, Containerfile, .dockerignore, .envrc, mise.toml, package.json (scripts), .gitattributes, .gitmodules, AGENTS.md, .claude-plugin/. CI or the build runs many of them. A file-to-symlink type change (services/identity/ci.yaml -> ../../.github/workflows/ci.yaml) and a new symlink to ../../deploy also passed."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "check-merge.mjs mergeRecord: open findings are copied verbatim, so a status such as 'wontfix', which is counted as open, ends up in the merge record outside the schema's enum (open|fixed|dismissed). The record is then schema-invalid."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "check-merge.mjs: an unfetched base or a shallow clone gives exit 2 with no record (fails closed, but leaves no decision on record per AC-8). An explicit --switch '' overrides SDLC_AUTO_MERGE=off in the env."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in: PASS (1 test). It fails when opted_in is forced to true.",
+    "AC-1 e2e check-merge.mjs in a scratch repo; main set autoMerge.enabled=false after the fork, SDLC_CONFIG=git show origin/main:.sdlc/config.json: exit 1, result fail, opted_in: 'auto-merge is off for this repo (autoMerge.enabled isn't true in the base branch's config)'",
+    "AC-2 test plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR: PASS. It fails when 'off' is forced to false.",
+    "AC-2 e2e check-merge.mjs --switch disabled|paused|' On '|true; SDLC_AUTO_MERGE=paused: disabled, paused and true gave fail with switched_on 'auto-merge is switched off (repo variable SDLC_AUTO_MERGE is \"paused\")'. ' On ' gave pass.",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:a high-risk path needs the owner, naming the path: PASS. It fails when high_risk_paths is forced to pass, or when '^\\.claude/' is removed.",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:a file moved into a high-risk path is seen at both of its paths: PASS. It fails when '--no-renames' is removed from diffChanges.",
+    "AC-3 test plugins/sdlc/bin/check-merge.test.mjs:over the size limit needs the owner; tests count at half: PASS. It fails when the line limit or the binary condition is removed.",
+    "AC-3 e2e check-merge.mjs with booking example config + enabled:true; PR edits pkg/authclient/c.go: exit 0, result pass, no rule failed",
+    "AC-3 e2e check-merge.mjs; PR runs git submodule add <repo> services/identity/vendor: numstat '1 services/identity/vendor', '3 .gitmodules'; exit 0, result pass",
+    "AC-3 e2e check-merge.mjs; PR does git mv services/identity/ci.yaml .github/workflows/x.yaml, adds deploy/ñ/a\"b\\tc.yaml, adds a 3 KB binary, deletes .github/workflows/ci.yaml: Each gave exit 1. The path was named exactly in high_risk_paths, or 'Binary files can't be counted' in size.",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:any open finding needs the owner, minor ones too: PASS. It fails when isOpen is reverted to status === 'open', or when the rule is forced to pass.",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:breaking-ok and no-ticket labels need the owner: PASS. It fails when toLowerCase is removed.",
+    "AC-4 test plugins/sdlc/bin/check-merge.test.mjs:a shipped change no canary analysis watches needs the owner: PASS. It fails when canary_covered is forced to pass.",
+    "AC-4 e2e check-merge.mjs; PR rewrites .sdlc/rollout.json to watch web/ and changes web/a.vue, with SDLC_ROLLOUT set to the head copy: exit 1: high_risk_paths and settings_unchanged name .sdlc/rollout.json",
+    "AC-4 e2e check-merge.mjs; verify record finding status wontfix/resolved/closed/null: Each gave exit 1 with no_open_findings",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: PASS. It fails when either rule is forced to pass.",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: PASS. It fails when judged_head is forced to true.",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:the earlier gates must have passed on this change: PASS. It fails when the missing-commit same_change is forced to pass.",
+    "AC-6 e2e scratch repo: records at c1, then commit 'evil' code, then retarget adversarial_review-1.json inputs.commit: Before retargeting: same_change fail 'differs from the one reviewed'. After: exit 0, pass, no rule failed.",
+    "AC-6 e2e scratch repo: evil code after review, then add verify-2.json/adversarial_review-2.json at the new head: exit 0, pass",
+    "AC-6 e2e scratch repo: verify/review findings 'auth bypass' open, then sed open->fixed in a later commit: Before: no_open_findings fail. After: exit 0, pass.",
+    "AC-6 e2e scratch repo: TRU-9 records with an open finding on main; PR modifies them (M in diff --name-status) and changes a.go: exit 0, pass. check-merge has no records_append_only check.",
+    "AC-6 e2e scratch repo: main turned autoMerge off after the fork; SDLC_CONFIG=head checkout's .sdlc/config.json: pass. With the base copy, opted_in fails.",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk: PASS. It fails when a low-risk assessment is made to pass every check.",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit: PASS",
+    "AC-8 test plugins/sdlc/bin/check-config.test.mjs:autoMerge is optional, and checked when it is there: PASS",
+    "AC-8 test package.json:test: 109 tests, 109 pass, check-build.test.mjs included after the size-counting move",
+    "AC-8 e2e check-merge.mjs record JSON from a scratch repo: keys schema, stage, ticket, round, result, recorded_at, inputs, agent, checks, findings, decision, evidence; stage 'merge'; inputs.commit is the full sha; assessed_low_risk detail 'The risk assessor said low risk: small'"
+  ]
+}

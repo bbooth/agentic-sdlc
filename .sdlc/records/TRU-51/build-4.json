@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-51",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-03T06:47:30.372Z",
+  "inputs": {
+    "branch": "feat/tru-51-merge-decision",
+    "commit": "7afc733"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-51-merge-decision"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "15 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "642 lines changed, counting 506 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 7afc733"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:190-192: recordEditsSince compared HEAD only with the first adding commit by date; a back-dated side-branch copy merged in passed. (Now every commit on the branch that has the record must hold the same blob; test 'a back-dated copy of a record merged in from a side branch needs the owner'.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:60,125: no_open_findings ignored the Build record's findings (e.g. Docker tests skipped). (STAGES now includes build; test added.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/lib.mjs:21: invalid SDLC_CONFIG JSON crashed at import with no record. (lib keeps configError; requireConfig refuses with it; check-merge records base_config failed; test added.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

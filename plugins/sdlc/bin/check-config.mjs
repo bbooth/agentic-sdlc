@@ -89,6 +89,17 @@ export function checkConfig(c, { exists = () => true, agents = agentNames() } = 
     patterns(`evidence.${kind}`, v);
   }
 
+  const m = c.autoMerge;
+  if (m !== undefined) {
+    if (!m || typeof m !== 'object' || Array.isArray(m)) error('autoMerge must be an object: { "enabled": true }');
+    else {
+      if (typeof m.enabled !== 'boolean') error('autoMerge.enabled must be true or false');
+      patterns('autoMerge.highRisk', m.highRisk);
+      if (m.maxLines !== undefined && !(Number.isInteger(m.maxLines) && m.maxLines > 0)) error('autoMerge.maxLines must be a whole number above 0');
+      for (const k of Object.keys(m)) if (!['enabled', 'highRisk', 'maxLines'].includes(k)) error(`autoMerge.${k} isn't a setting: enabled, highRisk, maxLines`);
+    }
+  }
+
   if (!Array.isArray(c.reviewScopes) || c.reviewScopes.length === 0) error('reviewScopes must list at least one reviewer');
   else {
     if (!c.reviewScopes.some((s) => s.name === 'security' && (s.paths ?? []).includes('.'))) warn('No security scope over every path ("."): code outside the other scopes gets no reviewer');
