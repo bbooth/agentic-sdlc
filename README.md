@@ -37,9 +37,10 @@ own settings.
     against, and a small Rust one.
   - `templates/workflows/`: the CI callers a project copies.
 
-- `.github/workflows/pr-review.yaml` and `rollout-watch.yaml`: reusable
-  workflows for the PR review gate and the rollout watch, which projects
-  call from their own CI.
+- `.github/workflows/pr-review.yaml`, `rollout-watch.yaml` and
+  `auto-merge.yaml`: reusable workflows for the PR review gate, the
+  rollout watch and the merge decision, which projects call from their
+  own CI.
 
 ## Using it in a project
 
@@ -74,10 +75,45 @@ and ask Claude to onboard the repo. By hand:
    pinned the same way, with a runner that can reach the cluster and a
    read-only kubeconfig in the `ROLLOUT_WATCH_KUBECONFIG` secret. It finds the ticket from the records the merge added, waits for the
    canary to finish, and comments the gate record on the merged PR.
-5. Run `spec-ticket` on the first piece of work.
+5. Optionally, let low-risk ticket PRs merge without the owner (see
+   [Auto-merge](#auto-merge)).
+6. Run `spec-ticket` on the first piece of work.
 
 The skills find the scripts relative to their own directory, so they work
 wherever the plugin is installed.
+
+## Auto-merge
+
+A ticket's PR can merge without the owner when every gate passed, every
+check at its head is green, no rule in `bin/check-merge.mjs` needs the
+owner (high-risk paths, size, open findings, owner-only labels, a change
+no canary watches, a gate record that was edited or that the ticket has
+no gate comment for), and the risk assessor (`agents/risk-assessor.md`),
+which never saw the work being built, answers "low risk". Anything else
+asks the owner on the ticket with the `Waiting on owner` label. Every
+decision is a `merge` gate record, commented on the PR and the ticket,
+with the merge commit after a merge.
+
+To opt a repo in:
+
+1. Create a GitHub App for merging, once (Settings > Developer settings >
+   GitHub Apps; private, no webhook) with repository permissions
+   Contents and Pull requests read and write. Install it on the repo.
+   Merges made with its token start the push workflows, such as the
+   rollout watch; merges made with `GITHUB_TOKEN` don't.
+2. In the repo's settings: the variable `SDLC_MERGE_APP_ID` (the App's
+   ID), and the secrets `SDLC_MERGE_APP_KEY` (a private key of the App),
+   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, for the
+   assessor) and `LINEAR_API_KEY` (reads the ticket's gate comments and
+   posts the record and the ask).
+3. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
+   `.github/workflows/`, pinned like the others, and list every workflow
+   that runs on the repo's PRs under `workflows`.
+4. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json`. It takes
+   effect once that is on the base branch.
+
+To switch it off at once, with no PR, set the repo variable
+`SDLC_AUTO_MERGE` to `off`; anything but `on` (or unset) is off.
 
 ## What a project keeps
 

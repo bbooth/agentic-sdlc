@@ -1,0 +1,38 @@
+# Copy to .github/workflows/auto-merge.yaml. Replace SDLC_SHA (both places)
+# with an agentic-sdlc commit, and list under `workflows` the name of every
+# workflow that runs on this repo's PRs (each one finishing starts a
+# decision; it waits until all are green). It does nothing until
+# .sdlc/config.json on the base branch has "autoMerge": { "enabled": true }.
+#
+# Settings (README "Auto-merge"): repo variables SDLC_MERGE_APP_ID and
+# SDLC_AUTO_MERGE (the kill switch: anything but "on" is off), secrets
+# SDLC_MERGE_APP_KEY, CLAUDE_CODE_OAUTH_TOKEN and LINEAR_API_KEY.
+name: Auto-merge
+on:
+  workflow_run:
+    workflows: [CI, PR review gate]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr: { description: The PR to decide, required: true }
+concurrency:
+  group: auto-merge-${{ inputs.pr || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+jobs:
+  auto-merge:
+    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@SDLC_SHA
+    permissions:
+      contents: read
+      checks: read
+      statuses: read
+      pull-requests: write
+      issues: write
+    with:
+      sdlc-ref: SDLC_SHA
+      pr: ${{ inputs.pr }}
+      switch: ${{ vars.SDLC_AUTO_MERGE }}
+      merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
+    secrets:
+      merge-app-key: ${{ secrets.SDLC_MERGE_APP_KEY }}
+      claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      linear-api-key: ${{ secrets.LINEAR_API_KEY }}

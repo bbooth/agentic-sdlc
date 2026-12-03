@@ -208,9 +208,12 @@ function materials(dir, { ctx, ticket, pr }) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'files'), { recursive: true });
   mkdirSync(join(dir, 'records'), { recursive: true });
-  const spec = [`# ${ticket.identifier}: ${ticket.title}`, '', ticket.description ?? '', ''];
-  if (ticket.parent) spec.push(`# Parent ${ticket.parent.identifier}: ${ticket.parent.title}`, '', ticket.parent.description ?? '');
-  spec.push('', `# PR #${pr.number}: ${pr.title}`, '', pr.body ?? '');
+  // Text anyone working on the ticket could have written: marked as data,
+  // and no closing tag inside it can end the mark early.
+  const untrusted = (source, text) => [`<untrusted-text source="${source}">`, String(text ?? '').replace(/<\/?untrusted-text/gi, '[untrusted-text'), '</untrusted-text>', ''];
+  const spec = [`# ${ticket.identifier}`, '', ...untrusted(`${ticket.identifier} title and description`, `${ticket.title}\n\n${ticket.description ?? ''}`)];
+  if (ticket.parent) spec.push(`# Parent ${ticket.parent.identifier}`, '', ...untrusted(`${ticket.parent.identifier} title and spec`, `${ticket.parent.title}\n\n${ticket.parent.description ?? ''}`));
+  spec.push(`# PR #${pr.number}`, '', ...untrusted(`PR #${pr.number} title and body`, `${pr.title}\n\n${pr.body ?? ''}`));
   writeFileSync(join(dir, 'ticket.md'), spec.join('\n'));
   const base = git(['merge-base', ctx.base, 'HEAD']).trim();
   writeFileSync(join(dir, 'change.diff'), git(['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-renames', '-U15', base, 'HEAD', '--', '.', ':(exclude).sdlc/records']));

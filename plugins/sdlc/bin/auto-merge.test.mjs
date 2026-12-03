@@ -136,7 +136,10 @@ test('a low-risk ticket PR with every check green squash merges its head and pos
   assert.equal(prep.code, 0, prep.stderr);
   assert.deepEqual(outputs, { act: 'true', assess: 'true' });
   // The assessor got the ticket, the change, the files and the records, and nothing else.
-  assert.match(readFileSync(join(out, 'assess/ticket.md'), 'utf8'), /TRU-9: Fix A[\s\S]*Make A return 1[\s\S]*TRU-8[\s\S]*AC-1/);
+  const spec = readFileSync(join(out, 'assess/ticket.md'), 'utf8');
+  assert.match(spec, /^# TRU-9\n\n<untrusted-text source="TRU-9 title and description">\nFix A\n\nMake A return 1\n<\/untrusted-text>/);
+  assert.match(spec, /<untrusted-text source="TRU-8 title and spec">\nSpec\n\nAC-1\n<\/untrusted-text>/);
+  assert.match(spec, /<untrusted-text source="PR #1 title and body">\nFix A\n\nTRU-9\n<\/untrusted-text>/);
   assert.match(readFileSync(join(out, 'assess/change.diff'), 'utf8'), /\+func A\(\) int/);
   assert.ok(existsSync(join(out, 'assess/files/services/identity/a.go')));
   assert.ok(existsSync(join(out, 'assess/records/adversarial_review-1.json')));
