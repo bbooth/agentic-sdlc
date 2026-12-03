@@ -105,6 +105,9 @@ test('any open finding needs the owner, minor ones too', () => {
   assert.match(checks.find((c) => c.name === 'no_open_findings').detail, /stale fixture/);
   const reviewed = mergeChecks(ok({ records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings }) } }));
   assert.deepEqual(failed(reviewed), ['no_open_findings']);
+  // The Build gate passes with minor findings open, e.g. Docker tests skipped.
+  const built = mergeChecks(ok({ records: { ...ok().records, build: rec('build', { findings }) } }));
+  assert.deepEqual(failed(built), ['no_open_findings']);
   // Only fixed or dismissed closes a finding; any other status, or none, is open.
   for (const status of ['Open', undefined, 'wontfix']) {
     const f = [{ severity: 'minor', status, summary: 'x' }];
@@ -364,6 +367,33 @@ test("a record edited in a merge made on top of the base needs the owner", () =>
   r.git('checkout', '-q', '-B', 'fix/x');
   const { record } = r.run();
   assert.ok(failing(record).includes('records_append_only'));
+});
+
+test("a back-dated copy of a record merged in from a side branch needs the owner", () => {
+  const r = repo();
+  r.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  r.commit('change');
+  const reviewed = r.git('rev-parse', 'HEAD');
+  r.records();
+  const verify = JSON.parse(readFileSync(join(r.dir, '.sdlc/records/TRU-9/verify-1.json'), 'utf8'));
+  r.git('checkout', '-q', '-b', 'side', reviewed);
+  r.write('.sdlc/records/TRU-9/verify-1.json', JSON.stringify({ ...verify, note: 'the copy I want' }));
+  r.git('add', '.sdlc');
+  spawnSync('git', ['commit', '-qm', 'old', '--date', '2000-01-01T00:00:00'], { cwd: r.dir, env: { ...process.env, GIT_COMMITTER_DATE: '2000-01-01T00:00:00' } });
+  r.git('checkout', '-q', 'fix/x');
+  spawnSync('git', ['merge', '-q', '--no-edit', '-X', 'theirs', 'side'], { cwd: r.dir });
+  const { record } = r.run();
+  assert.match(readFileSync(join(r.dir, '.sdlc/records/TRU-9/verify-1.json'), 'utf8'), /the copy I want/);
+  assert.ok(failing(record).includes('records_append_only'));
+});
+
+test("an unreadable config still gets an owner-needed record", () => {
+  const r = repo();
+  const broken = join(r.dir, '..', 'broken-config.json');
+  writeFileSync(broken, '{ not json');
+  const { code, record } = r.run({ SDLC_CONFIG: broken });
+  assert.equal(code, 1);
+  assert.ok(failing(record).includes('base_config'));
 });
 
 test("code changed after review in any byte needs the owner", () => {

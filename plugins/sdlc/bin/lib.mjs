@@ -18,11 +18,20 @@ export function projectRoot() {
 // hook still runs its generic checks, and every gate refuses to judge.
 export const CONFIG_PATH = process.env.SDLC_CONFIG || join(projectRoot(), '.sdlc/config.json');
 export const configured = existsSync(CONFIG_PATH);
-export const config = configured ? JSON.parse(readFileSync(CONFIG_PATH, 'utf8')) : {};
+// A config that can't be read judges nothing: `config` is empty and every
+// gate refuses, naming why.
+let readError = null;
+function readConfig() {
+  if (!configured) return {};
+  try { return JSON.parse(readFileSync(CONFIG_PATH, 'utf8')); } catch (e) { readError = e.message; return {}; }
+}
+export const config = readConfig();
+export const configError = readError;
 
 // Call first in a gate's main(): a gate run with no config would pass
 // things the project's rules fail.
 export function requireConfig() {
+  if (configError) { console.error(`Can't read the SDLC config at ${CONFIG_PATH}: ${configError}`); process.exit(2); }
   if (configured) return;
   console.error(`No SDLC config at ${CONFIG_PATH}. Each project keeps one in .sdlc/config.json; see the agentic-sdlc README.`);
   process.exit(2);

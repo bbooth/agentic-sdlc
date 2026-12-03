@@ -18,7 +18,7 @@ import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { config, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record } from './lib.mjs';
+import { config, configError, diffChanges, emit, isTest, matchesAny, parseArgs, patterns, record } from './lib.mjs';
 import { latest, recordChecks, ticketsIn } from './check-pr.mjs';
 import { rebuilt } from './check-rollout.mjs';
 
@@ -57,7 +57,8 @@ const MERGE_RECORD = /^\.sdlc\/records\/[^/]+\/merge-\d+\.json$/;
 // What a gate writes under .sdlc/records/; anything else there is unreviewed.
 const GATE_RECORD = /^\.sdlc\/records\/[^/]+\/[a-z_]+-\d+\.json$/;
 const OWNER_LABELS = ['breaking-ok', 'no-ticket'];
-const STAGES = ['verify', 'adversarial_review'];
+// The Build gate passes with minor findings open, so its count too.
+const STAGES = ['build', 'verify', 'adversarial_review'];
 
 // Only a finding marked fixed or dismissed is closed.
 const isOpen = (f) => !['fixed', 'dismissed'].includes(String(f.status ?? '').toLowerCase());
@@ -178,18 +179,22 @@ const atBase = (base, path) => {
 };
 
 // Gate record files the branch changed: any not simply added against the
-// base, and any whose content at HEAD isn't what the commit that first
-// added it wrote. Comparing blobs sees an edit wherever it was made,
-// including inside a merge commit on either side.
+// base, and any that has had more than one content on the branch.
+// Comparing blobs sees an edit wherever it was made, including inside a
+// merge commit on either side.
 function recordEditsSince(mergeBase) {
   const vsBase = git(['-c', 'core.quotePath=false', 'diff', '-z', '--no-renames', '--name-status', mergeBase, 'HEAD', '--', '.sdlc/records']).split('\0').filter(Boolean);
+  const commits = line(['rev-list', `${mergeBase}..HEAD`]).split('\n').filter(Boolean);
+  const blob = (rev, path) => spawnSync('git', ['rev-parse', '--verify', '-q', `${rev}:${path}`], { encoding: 'utf8' }).stdout.trim();
   const edits = [];
   for (let i = 0; i + 1 < vsBase.length; i += 2) {
     const [status, path] = [vsBase[i], vsBase[i + 1]];
     if (status !== 'A') { edits.push(path); continue; }
-    const adds = line(['log', '--full-history', '--no-renames', '--diff-filter=A', '--reverse', '--format=%H', `${mergeBase}..HEAD`, '--', path]).split('\n').filter(Boolean);
-    const blob = (rev) => spawnSync('git', ['rev-parse', `${rev}:${path}`], { encoding: 'utf8' }).stdout.trim();
-    if (adds.length === 0 || blob(adds[0]) !== blob('HEAD')) edits.push(path);
+    // A gate writes a record once, so every commit on the branch that has
+    // it has the same content. Any other copy, on any side of any merge
+    // and whatever its date, means it was edited.
+    const copies = new Set(commits.map((c) => blob(c, path)).filter(Boolean));
+    if (copies.size !== 1) edits.push(path);
   }
   return edits;
 }
@@ -247,7 +252,8 @@ function main(argv) {
     if (!pr.base?.ref) problem('base_is_pr_base', 'pr.json names no base branch');
     else if (base !== `origin/${pr.base.ref}`) problem('base_is_pr_base', `Judged against ${base}, but the PR targets ${pr.base.ref}`);
     const baseConfig = atBase(base, '.sdlc/config.json');
-    if (!process.env.SDLC_CONFIG) problem('base_config', 'SDLC_CONFIG isn\'t set to the base branch\'s .sdlc/config.json');
+    if (configError) problem('base_config', `SDLC_CONFIG can't be read: ${configError}`);
+    else if (!process.env.SDLC_CONFIG) problem('base_config', 'SDLC_CONFIG isn\'t set to the base branch\'s .sdlc/config.json');
     else if (!baseConfig || JSON.stringify(JSON.parse(baseConfig)) !== JSON.stringify(config)) problem('base_config', `SDLC_CONFIG isn't ${base}'s .sdlc/config.json`);
 
     const tickets = ticketsIn(changes.map((c) => c.file));
