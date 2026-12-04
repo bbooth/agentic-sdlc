@@ -44,8 +44,8 @@ own settings.
 ## Using it in a project
 
 The `onboard-project` skill does all of this in one PR: turn the plugin
-on for yourself (`/plugin install sdlc --marketplace bbooth/agentic-sdlc`)
-and ask Claude to onboard the repo. By hand:
+on for yourself (`/plugin marketplace add bbooth/agentic-sdlc`, then
+`/plugin install sdlc@agentic-sdlc`) and ask Claude to onboard the repo. By hand:
 
 1. Add `.sdlc/config.json`, and `.sdlc/rollout.json` if the project
    deploys with Argo Rollouts (see `plugins/sdlc/config.md`).
@@ -62,7 +62,8 @@ and ask Claude to onboard the repo. By hand:
    ```
 
    Or install it for yourself only:
-   `/plugin install sdlc --marketplace bbooth/agentic-sdlc`.
+   `/plugin marketplace add bbooth/agentic-sdlc`, then
+   `/plugin install sdlc@agentic-sdlc`.
 3. Call the PR review gate on every pull request: copy
    `plugins/sdlc/templates/workflows/pr-review.yaml` to
    `.github/workflows/`, and make `pr-review` a required check on `main`.
