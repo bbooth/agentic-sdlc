@@ -91,4 +91,5 @@ booking and a small one for a Rust project.
 ```sh
 npm test                 # the gate checks' tests, against the booking example
 npm run check:examples   # the spec and plan examples pass their gates
+go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7   # lint the workflows
 ```
