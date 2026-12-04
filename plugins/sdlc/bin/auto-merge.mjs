@@ -40,8 +40,11 @@ const LINEAR = env.LINEAR_API_URL || 'https://api.linear.app/graphql';
 export const WAITING_LABEL = 'Waiting on owner';
 // Only the decision's own comment carries this, on the PR.
 const NO_APP = "The merge App couldn't merge: ";
+// GitHub didn't answer the merge and the PR didn't show it merged: a
+// re-run looks again (the merge names the commit, so it can't merge more).
+const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge yet: ';
 // Status 0 was how earlier versions wrote the same failure.
-const APP_FAILED = new RegExp(`^(${NO_APP}|GitHub refused the merge \\(0\\): )`);
+const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 
 const log = (...a) => console.log(...a);
@@ -345,7 +348,7 @@ async function mergeHead(pr, head) {
     // No answer (a timeout, a reset): GitHub may have merged all the same.
     const now = await gh(`/pulls/${pr.number}`, { allowFail: true }).catch(() => null);
     if (now?.json?.merged && now.json.head?.sha === head) return { ok: true, status: 200, json: { merged: true, sha: now.json.merge_commit_sha } };
-    return { ok: false, status: -1, json: { message: `No answer from GitHub to the merge: ${e.message}` } };
+    return { ok: false, status: -1, json: { message: e.message } };
   }
 }
 
@@ -376,7 +379,7 @@ export async function finish(out, answerPath) {
     if (merged) inputs.merge_commit = merge.json.sha;
     record = mergeRecord({
       ticket: record.ticket, round: record.round, inputs, findings: record.findings,
-      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : merge.status === 0 ? `${NO_APP}${merge.json.message}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}` }],
+      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : merge.status === 0 ? `${NO_APP}${merge.json.message}` : merge.status === -1 ? `${NO_ANSWER}${merge.json.message}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}` }],
     });
   }
 

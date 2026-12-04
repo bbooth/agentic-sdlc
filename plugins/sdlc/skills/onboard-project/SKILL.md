@@ -139,7 +139,9 @@ owner merges the result. Everything goes in one PR.
       `SDLC_MERGE_APP_ID` variable and the `LINEAR_API_KEY` secret, and
       create the `sdlc-auto-merge` Environment, limited to the default
       branch, with the `SDLC_MERGE_APP_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`
-      secrets, never as repository secrets (README "Auto-merge");
+      secrets, never as repository secrets, and close the default
+      branch to agents: the owner's review required, no agent bypass,
+      no "merge your own PRs" rule in `CLAUDE.md` (README "Auto-merge");
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
     Don't merge it: the owner does.

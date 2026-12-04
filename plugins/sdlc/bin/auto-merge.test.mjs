@@ -102,9 +102,9 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === '/repos/o/r/pulls/1/merge' && req.method === 'PUT') {
         const asked = JSON.parse(body);
         seen.merges.push({ ...asked, auth: req.headers.authorization });
-        if (mergeStatus === 'reset') {
-          // Merged, but the answer never arrives.
-          Object.assign(pr, { merged: true, state: 'closed', merge_commit_sha: 'feedfacefeedfacefeedfacefeedfacefeedface' });
+        if (mergeStatus === 'reset' || mergeStatus === 'lost') {
+          // The answer never arrives; with 'reset' GitHub merged anyway.
+          if (mergeStatus === 'reset') Object.assign(pr, { merged: true, state: 'closed', merge_commit_sha: 'feedfacefeedfacefeedfacefeedfacefeedface' });
           return req.socket.destroy();
         }
         if (mergeStatus !== 200) return send(mergeStatus, { message: 'Head branch was modified. Review and try the merge again.' });
@@ -426,4 +426,13 @@ test("a PR comment that fails still leaves the record on the ticket, and the run
   assert.ok(seen.linear.some((q) => q.query.includes('commentCreate') && /^### Gate: Merge decision \(pass\)/.test(q.variables.input.body)));
   assert.equal(fin.code, 1);
   assert.match(fin.stdout, /Couldn't post the record on PR #1/);
+});
+
+test('a merge GitHub never answered, with the PR still open, is recorded as no answer and decided again', async () => {
+  const { fin, seen } = await scenario({ mergeStatus: 'lost' });
+  const detail = recordIn(seen.prComments[0]).checks.find((c) => c.name === 'merged').detail;
+  assert.match(detail, /^No answer from GitHub to the merge, and the PR shows no merge yet: /);
+  assert.match(seen.prComments[0], /final=false -->/);
+  assert.equal(seen.labels.length, 0);
+  assert.equal(fin.code, 1);
 });

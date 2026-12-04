@@ -109,16 +109,25 @@ To opt a repo in:
 2. In the repo's settings: the variable `SDLC_MERGE_APP_ID` (the App's
    ID) and the secret `LINEAR_API_KEY` (reads the ticket's gate comments
    and posts the record and the ask). Then, under Environments, create
-   `sdlc-auto-merge`, set its deployment branches to the default branch
-   only, and give it the secrets `SDLC_MERGE_APP_KEY` (a private key of
-   the App) and `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`,
-   for the assessor). Don't keep those two as repository secrets: a
-   workflow on any branch can read those, and the App's token merges
-   anything. A run by hand works only from the default branch.
-3. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
+   `sdlc-auto-merge`. Under its deployment branches pick "Selected
+   branches and tags" and add the default branch's name alone ("Protected
+   branches only" would let every protected branch in). Give it the
+   secrets `SDLC_MERGE_APP_KEY` (a private key of the App) and
+   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, for the
+   assessor). Don't keep those two as repository secrets: a workflow on
+   any branch can read those, and the App's token merges anything. A run
+   by hand works only from the default branch. A private repo needs a
+   paid GitHub plan for Environments with branch rules.
+3. Close the default branch to everyone but the owner and the merge App:
+   a branch rule that needs the owner's review, with no bypass for the
+   agents' accounts, and no standing permission for agents to merge
+   their own PRs (take any such rule out of the repo's `CLAUDE.md`).
+   Anyone who can put a workflow on the default branch can read the
+   Environment's secrets, so this is what keeps the key with the job.
+4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
    that runs on the repo's PRs under `workflows`.
-4. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json`. It takes
+5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json`. It takes
    effect once that is on the base branch.
 
 To switch it off at once, with no PR, set the repo variable
