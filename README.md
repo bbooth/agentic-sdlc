@@ -26,8 +26,10 @@ own settings.
   - `hooks/hooks.json`: runs `bin/on-edit.mjs` before and after every
     Edit and Write.
   - `bin/`: the gate checks, one per stage (`check-spec.mjs` …
-    `check-outcome.mjs`), `approve.mjs` for the owner's decisions, and
-    `on-edit.mjs`, the edit hook. Plain Node 22, with no dependencies.
+    `check-outcome.mjs`), `approve.mjs` for the owner's decisions,
+    `check-merge.mjs` and `auto-merge.mjs`, which decide whether a
+    ticket's PR merges without the owner, and `on-edit.mjs`, the edit
+    hook. Plain Node 22, with no dependencies.
   - `constitution.md`: the standing rules every pipeline agent reads.
   - `templates/`: the shape of a spec and a plan, each with a worked
     example.
