@@ -1,0 +1,62 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-64",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-04T04:45:51.456Z",
+  "inputs": {
+    "branch": "docs/tru-64-readme-merge-scripts",
+    "commit": "34931d9",
+    "verify_record": ".sdlc/records/TRU-64/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-64/verify-1.json says pass at 7c6005e"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 7c6005e"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 34931d9"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 34931d9"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Nothing here needs a scoped review"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "0 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 0 minor carried to the PR"
+    }
+  ],
+  "findings": [],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
