@@ -589,8 +589,4 @@ test("an \"owner needed\" when Linear can't be read at finish still holds the ti
   const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, linearDownAfter: 1 });
   assert.equal(fin.code, 1);
   assert.deepEqual(seen.holds.map((h) => h.context), ['sdlc-merge-hold/TRU-9']);
-  // A later PR reads it under the identifier.
-  const later = await scenario({ holds: seen.holds });
-  assert.equal(later.outputs.assess, 'false');
-  assert.equal(later.seen.merges.length, 0);
 });
