@@ -92,7 +92,9 @@ no gate comment for), and the risk assessor (`agents/risk-assessor.md`),
 which never saw the work being built, answers "low risk". Anything else
 asks the owner on the ticket with the `Waiting on owner` label. Every
 decision is a `merge` gate record, commented on the PR and the ticket,
-with the merge commit after a merge.
+with the merge commit after a merge. Once a change is left to the owner,
+it stays with the owner: a new commit that leaves the change as it was,
+such as an empty commit or a merge of base, doesn't reopen it.
 
 To opt a repo in:
 

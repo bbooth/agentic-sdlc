@@ -357,11 +357,15 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   const named = records.adversarial_review?.inputs?.commit;
   const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
   if (reviewed) inputs.reviewed_commit = reviewed;
+  // Which change this is, whatever commit carries it: an earlier decision
+  // on the same change still holds after an empty commit or a merge of base.
+  const change = exactChange(base, 'HEAD');
+  if (change) inputs.change = change;
   const rolloutText = atBase(base, '.sdlc/rollout.json');
   return {
     pr, base, head, ticket, changes, records, problems, inputs,
     rollout: rolloutText ? JSON.parse(rolloutText) : null,
-    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') })
+    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change })
       : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
     recordEdits: recordEditsSince(mergeBase),
   };

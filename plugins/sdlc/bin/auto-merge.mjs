@@ -117,11 +117,15 @@ export function priorDecisions(comments) {
       const m = body.match(MARKER);
       if (!m) return null;
       let final = m[2] === 'true';
+      let ownerNeeded = false;
+      let change = null;
       try {
         const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
         if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
+        ownerNeeded = final && record.result !== 'pass';
+        if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
       } catch { /* no readable record: keep the marker's word */ }
-      return { head: m[1], final };
+      return { head: m[1], final, ownerNeeded, change };
     })
     .filter(Boolean);
 }
@@ -139,6 +143,14 @@ export function isFinal(record) {
   const failed = bad.map((c) => c.name);
   if (!failed.includes('checks_green')) return failed.length > 0;
   return failed.some((n) => !['checks_green', 'assessed_low_risk'].includes(n));
+}
+
+// Once a change was left to the owner, a new commit that leaves the change
+// as it was (an empty commit, a merge of base elsewhere) doesn't reopen it.
+export function leftToOwner(prior, change) {
+  const asked = change ? prior.find((d) => d.ownerNeeded && d.change === change) : null;
+  if (asked) return { name: 'not_left_to_owner', pass: false, detail: `The owner was asked about this same change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
+  return { name: 'not_left_to_owner', pass: true, detail: change ? 'No earlier decision left this change to the owner' : 'No change fingerprint, so no earlier decision can match it' };
 }
 
 // The record on the PR: GitHub renders <details>, not Linear's +++.
@@ -211,7 +223,7 @@ async function context(out) {
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
-  return { pr, head, checks: checksAtHead(checks), round: prior.length + 1 };
+  return { pr, head, prior, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -229,11 +241,12 @@ async function decide(ctxIn, assessment) {
   let ctx;
   try { ctx = gather(pr); } catch (e) { return { record: unjudged(`Couldn't judge the PR: ${e.message.split('\n')[0]}`, { round, inputs: { pr: `#${pr.number}`, commit: ctxIn.head } }) }; }
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
-  const record = judge(ctx, {
+  let record = judge(ctx, {
     round, checks, assessment,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change)] });
   return { ctx, ticket, record };
 }
 
@@ -317,9 +330,14 @@ async function mergeHead(pr, head) {
 
 export async function finish(out, answerPath) {
   const c = await context(out);
-  if (c.skip) { summary(c.skip); return 0; }
   let prepared = null;
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
+  if (c.skip) {
+    // Nothing is recorded: the run that ends the wait decides afresh.
+    const asked = prepared?.assess ? `; the assessor's answer about ${String(prepared.head).slice(0, 7)} is set aside, and the next run asks again` : '';
+    summary(`${c.skip}${asked}`);
+    return 0;
+  }
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
   // The answer counts only when prepare asked for one, about what it showed
