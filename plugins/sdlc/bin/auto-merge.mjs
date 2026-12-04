@@ -93,7 +93,7 @@ export async function ticketFromLinear(id) {
   let after = null;
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
-      id identifier title description url team { id }
+      id identifier title description url team { id } labels { nodes { name } }
       parent { identifier title description }
       comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
     issue = data.issue;
@@ -140,17 +140,23 @@ export function priorDecisions(comments) {
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
-  const failed = bad.map((c) => c.name);
-  if (!failed.includes('checks_green')) return failed.length > 0;
-  return failed.some((n) => !['checks_green', 'assessed_low_risk'].includes(n));
+  // Only a missing answer is retried; the assessor's "owner needed" stands.
+  const failed = bad.filter((c) => !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
+  if (!bad.some((c) => c.name === 'checks_green')) return bad.length > 0;
+  return failed.some((n) => n !== 'checks_green');
 }
 
-// Once a change was left to the owner, a new commit that leaves the change
-// as it was (an empty commit, a merge of base elsewhere) doesn't reopen it.
-export function leftToOwner(prior, change) {
-  const asked = change ? prior.find((d) => d.ownerNeeded && d.change === change) : null;
-  if (asked) return { name: 'not_left_to_owner', pass: false, detail: `The owner was asked about this same change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
-  return { name: 'not_left_to_owner', pass: true, detail: change ? 'No earlier decision left this change to the owner' : 'No change fingerprint, so no earlier decision can match it' };
+// Once the owner is asked, the owner decides. On the ticket, its Waiting on
+// owner label holds every PR for it until the owner takes it off. On the
+// PR, an earlier decision holds a new commit that leaves the change as it
+// was (an empty commit, a merge of base elsewhere); one from before
+// records named their change holds the whole PR.
+export function leftToOwner(prior, change, ticket) {
+  const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
+  if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner; it merges by hand, or once the owner takes the ${WAITING_LABEL} label off` };
+  const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
+  if (asked) return { name: 'not_left_to_owner', pass: false, detail: `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
+  return { name: 'not_left_to_owner', pass: true, detail: 'No earlier decision left this change to the owner' };
 }
 
 // The record on the PR: GitHub renders <details>, not Linear's +++.
@@ -162,8 +168,7 @@ export function prComment(record, head, render = comment) {
 // The ask on the ticket when the owner has to merge.
 export function ownerAsk(record, pr) {
   const failed = record.checks.filter((c) => !c.pass);
-  const retry = isFinal(record) ? [] : ['', 'This decision isn\'t final: once that is fixed, the next Auto-merge run at this commit decides again and may merge it.'];
-  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), ...retry].join('\n');
+  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`)].join('\n');
 }
 
 const git = (args, opts = {}) => {
@@ -209,7 +214,7 @@ async function context(out) {
   const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
   const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses: status?.statuses ?? [] };
   const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x) => x.state === 'pending').map((x) => x.context)];
-  if (pending.length) return { skip: `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` };
+  const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
 
   // The head GitHub has for the PR, never the branch as it is by now.
   const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
@@ -223,7 +228,7 @@ async function context(out) {
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
-  return { pr, head, prior, checks: checksAtHead(checks), round: prior.length + 1 };
+  return { pr, head, prior, waiting, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -246,7 +251,7 @@ async function decide(ctxIn, assessment) {
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
-  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change)] });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket)] });
   return { ctx, ticket, record };
 }
 
@@ -275,6 +280,7 @@ function materials(dir, { ctx, ticket, pr }) {
 
 export async function prepare(out) {
   const c = await context(out);
+  if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
@@ -330,19 +336,21 @@ async function mergeHead(pr, head) {
 
 export async function finish(out, answerPath) {
   const c = await context(out);
+  if (c.skip) { summary(c.skip); return 0; }
   let prepared = null;
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
-  if (c.skip) {
-    // Nothing is recorded: the run that ends the wait decides afresh.
-    const asked = prepared?.assess ? `; the assessor's answer about ${String(prepared.head).slice(0, 7)} is set aside, and the next run asks again` : '';
-    summary(`${c.skip}${asked}`);
-    return 0;
-  }
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
   // The answer counts only when prepare asked for one, about what it showed
   // the assessor, and nothing newer.
   if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
+  // A check started while the assessor read: "owner needed" is recorded
+  // all the same, so re-running a check can't ask again; any other answer
+  // waits for the run that ends the wait.
+  if (c.waiting && !(answer && answer.decision !== 'low risk')) {
+    summary(`${c.waiting}${prepared?.assess ? `; the assessor's answer about ${String(prepared.head).slice(0, 7)} is set aside, and the next run asks again` : ''}`);
+    return 0;
+  }
 
   let { ctx, ticket, record } = await decide(c, answer);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }
@@ -361,7 +369,9 @@ export async function finish(out, answerPath) {
   if (ticket) {
     try {
       await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: comment(record) } });
-      if (record.result !== 'pass') {
+      // A decision a re-run can still change (a failed check, an App that
+      // couldn't merge) is recorded but doesn't hold the ticket.
+      if (record.result !== 'pass' && isFinal(record)) {
         await addWaitingLabel(ticket);
         await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: ownerAsk(record, c.pr) } });
       }
