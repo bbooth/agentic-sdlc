@@ -427,13 +427,15 @@ export async function finish(out, answerPath) {
   // The App couldn't merge: the run shows red, since nothing asks the owner.
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // Hold first, so nothing failing after it leaves the change open.
-  const holdId = String(ticket?.id ?? '').toUpperCase();
+  // The ticket's name from its records when Linear can't be read now; it's
+  // read under that name too.
+  const holdId = String(ticket?.id ?? record.ticket ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     try {
       // A few tries: until the hold is posted, only comments hold the change.
       for (let i = 0; ; i++) {
         try {
-          await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket.identifier}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
+          await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
           break;
         } catch (e) {
           if (i >= 2) throw e;
