@@ -1,0 +1,39 @@
+# The pipeline auto-merging its own low-risk ticket PRs. Pinned, not ./,
+# so a PR can't change the job that decides it. The pin is TRU-58's branch
+# until that merges, for its end-to-end test; then main.
+#
+# agentic-sdlc deploys nothing, so no canary watches what ships: any PR
+# that changes the plugin or the reusable workflows needs the owner. Only
+# ticket PRs that ship nothing (docs) can merge on their own. Switch it off
+# with the repo variable SDLC_AUTO_MERGE=off.
+name: Auto-merge
+on:
+  workflow_run:
+    workflows: [CI, PR review gate]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      branch: { description: The branch of the PR to decide, required: true }
+# One decision at a time per PR branch, by hand or not.
+concurrency:
+  group: auto-merge-${{ inputs.branch || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+jobs:
+  auto-merge:
+    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@9e9a377d1ac66533d9dac5fd87c941ca7cdba248
+    permissions:
+      contents: read
+      checks: read
+      statuses: read
+      pull-requests: write
+      issues: write
+    with:
+      sdlc-ref: 9e9a377d1ac66533d9dac5fd87c941ca7cdba248
+      runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+      branch: ${{ inputs.branch }}
+      switch: ${{ vars.SDLC_AUTO_MERGE }}
+      merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
+    secrets:
+      merge-app-key: ${{ secrets.SDLC_MERGE_APP_KEY }}
+      claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      linear-api-key: ${{ secrets.LINEAR_API_KEY }}
