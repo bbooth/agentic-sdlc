@@ -135,10 +135,11 @@ owner merges the result. Everything goes in one PR.
       for the app's cluster) and set the runner, if there's a rollout
       watch;
     - create the `no-ticket` label, and `breaking-ok` if CI reads it;
-    - for auto-merge, install the merge GitHub App on the repo and add
-      the `SDLC_MERGE_APP_ID` variable and the `SDLC_MERGE_APP_KEY`,
-      `CLAUDE_CODE_OAUTH_TOKEN` and `LINEAR_API_KEY` secrets (README
-      "Auto-merge");
+    - for auto-merge, install the merge GitHub App on the repo, add the
+      `SDLC_MERGE_APP_ID` variable and the `LINEAR_API_KEY` secret, and
+      create the `sdlc-auto-merge` Environment, limited to the default
+      branch, with the `SDLC_MERGE_APP_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`
+      secrets, never as repository secrets (README "Auto-merge");
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
     Don't merge it: the owner does.

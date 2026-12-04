@@ -6,8 +6,11 @@
 #
 # Settings (README "Auto-merge"): repo variables SDLC_MERGE_APP_ID and
 # SDLC_AUTO_MERGE (the kill switch: unset or "on" leaves it on, any other
-# value such as "off" turns it off), secrets
-# SDLC_MERGE_APP_KEY, CLAUDE_CODE_OAUTH_TOKEN and LINEAR_API_KEY.
+# value such as "off" turns it off), the repo secret LINEAR_API_KEY, and
+# the Environment sdlc-auto-merge, limited to the default branch, holding
+# the secrets SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN. Keep those
+# two out of the repo's secrets: any branch's workflow can read those.
+# A run by hand works only from the default branch.
 name: Auto-merge
 on:
   workflow_run:
@@ -35,6 +38,4 @@ jobs:
       switch: ${{ vars.SDLC_AUTO_MERGE }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
     secrets:
-      merge-app-key: ${{ secrets.SDLC_MERGE_APP_KEY }}
-      claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       linear-api-key: ${{ secrets.LINEAR_API_KEY }}

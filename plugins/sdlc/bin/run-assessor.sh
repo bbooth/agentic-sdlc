@@ -19,7 +19,7 @@ fi
 tmp=$(mktemp -d)
 claude=${CLAUDE_BIN:-}
 if [ -z "$claude" ]; then
-  if ! npm install --silent --no-audit --no-fund --prefix "$tmp/claude" "@anthropic-ai/claude-code@${VERSION:?}"; then
+  if ! timeout 300 npm install --silent --no-audit --no-fund --prefix "$tmp/claude" "@anthropic-ai/claude-code@${VERSION:?}"; then
     echo "Couldn't install Claude Code $VERSION: the owner merges."
     exit 0
   fi

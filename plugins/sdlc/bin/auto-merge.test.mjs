@@ -60,7 +60,7 @@ function project() {
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], comments = [], publicKey, linearDown = false }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false }) {
   const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0 };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
   const server = createServer((req, res) => {
@@ -85,7 +85,11 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
       if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && url.searchParams.get('state') === 'open' ? [{ number: 1 }] : []);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'GET') return send(200, page === 1 ? comments : []);
-      if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') { seen.prComments.push(JSON.parse(body).body); return send(201, {}); }
+      if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') {
+        if (prCommentStatus !== 201) return send(prCommentStatus, { message: 'Server Error' });
+        seen.prComments.push(JSON.parse(body).body);
+        return send(201, {});
+      }
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs` && page === 1) seen.checkReads = (seen.checkReads ?? 0) + 1;
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) return send(200, { check_runs: page === 1 ? (typeof checkRuns === 'function' ? checkRuns(seen.checkReads) : checkRuns) : [] });
       if (url.pathname === `/repos/o/r/commits/${head}/status`) return send(200, { statuses: [] });
@@ -98,6 +102,11 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === '/repos/o/r/pulls/1/merge' && req.method === 'PUT') {
         const asked = JSON.parse(body);
         seen.merges.push({ ...asked, auth: req.headers.authorization });
+        if (mergeStatus === 'reset') {
+          // Merged, but the answer never arrives.
+          Object.assign(pr, { merged: true, state: 'closed', merge_commit_sha: 'feedfacefeedfacefeedfacefeedfacefeedface' });
+          return req.socket.destroy();
+        }
         if (mergeStatus !== 200) return send(mergeStatus, { message: 'Head branch was modified. Review and try the merge again.' });
         return send(200, { merged: true, sha: 'feedfacefeedfacefeedfacefeedfacefeedface' });
       }
@@ -118,10 +127,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, comments, posted: postedOver, prepared, linearDown, branch } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -235,7 +244,9 @@ test('a push after the decision: GitHub refuses the merge and the owner is asked
 });
 
 test("a merge the App couldn't attempt doesn't hold the ticket, and a re-run at that head decides again", async () => {
-  const { seen } = await scenario({ tokenStatus: 422 });
+  const { seen, fin } = await scenario({ tokenStatus: 422 });
+  // Nothing asks the owner, so the run shows red.
+  assert.equal(fin.code, 1);
   assert.equal(seen.merges.length, 0);
   const record = recordIn(seen.prComments[0]);
   assert.equal(record.result, 'fail');
@@ -397,4 +408,22 @@ test("a ticket Linear couldn't serve is recorded but not final, and holds nothin
   const unread = { name: 'records_posted', pass: false, detail: "TRU-9's gate comments couldn't be read" };
   assert.equal(isFinal({ checks: [unread, { name: 'assessed_low_risk', pass: false, detail: 'No usable answer from the risk assessor' }] }), false);
   assert.equal(isFinal({ checks: [unread, { name: 'size', pass: false, detail: 'big' }] }), true);
+});
+
+test('a merge GitHub made without answering is still recorded, with its merge commit', async () => {
+  const { fin, seen } = await scenario({ mergeStatus: 'reset' });
+  assert.equal(seen.merges.length, 1);
+  const record = recordIn(seen.prComments[0]);
+  assert.equal(record.result, 'pass');
+  assert.equal(record.inputs.merge_commit, 'feedfacefeedfacefeedfacefeedfacefeedface');
+  assert.equal(fin.code, 0, fin.stderr);
+});
+
+test("a PR comment that fails still leaves the record on the ticket, and the run shows red", async () => {
+  const { fin, seen } = await scenario({ prCommentStatus: 500 });
+  assert.equal(seen.merges.length, 1);
+  assert.equal(seen.prComments.length, 0);
+  assert.ok(seen.linear.some((q) => q.query.includes('commentCreate') && /^### Gate: Merge decision \(pass\)/.test(q.variables.input.body)));
+  assert.equal(fin.code, 1);
+  assert.match(fin.stdout, /Couldn't post the record on PR #1/);
 });

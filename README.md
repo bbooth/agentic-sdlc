@@ -107,10 +107,14 @@ To opt a repo in:
    Merges made with its token start the push workflows, such as the
    rollout watch; merges made with `GITHUB_TOKEN` don't.
 2. In the repo's settings: the variable `SDLC_MERGE_APP_ID` (the App's
-   ID), and the secrets `SDLC_MERGE_APP_KEY` (a private key of the App),
-   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, for the
-   assessor) and `LINEAR_API_KEY` (reads the ticket's gate comments and
-   posts the record and the ask).
+   ID) and the secret `LINEAR_API_KEY` (reads the ticket's gate comments
+   and posts the record and the ask). Then, under Environments, create
+   `sdlc-auto-merge`, set its deployment branches to the default branch
+   only, and give it the secrets `SDLC_MERGE_APP_KEY` (a private key of
+   the App) and `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`,
+   for the assessor). Don't keep those two as repository secrets: a
+   workflow on any branch can read those, and the App's token merges
+   anything. A run by hand works only from the default branch.
 3. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
    that runs on the repo's PRs under `workflows`.

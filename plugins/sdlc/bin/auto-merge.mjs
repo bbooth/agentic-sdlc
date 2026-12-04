@@ -144,7 +144,8 @@ export function isFinal(record) {
   const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
   // The assessor isn't asked then either, so its missing answer doesn't count.
   if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
-  // Only a missing answer is retried; the assessor's "owner needed" stands.
+  // With a failed check, a missing answer is retried (the assessor wasn't
+  // asked); with every check green it's final. "Owner needed" stands.
   const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
   if (!bad.some((c) => c.name === 'checks_green')) return bad.some((c) => !unread(c));
   return failed.some((n) => n !== 'checks_green');
@@ -334,11 +335,18 @@ export async function appToken({ appId, key }) {
 async function mergeHead(pr, head) {
   let token;
   try {
-    if (!env.MERGE_APP_ID || !env.MERGE_APP_KEY) throw new Error('The merge App isn\'t set up (repo variable SDLC_MERGE_APP_ID, secret SDLC_MERGE_APP_KEY)');
+    if (!env.MERGE_APP_ID || !env.MERGE_APP_KEY) throw new Error('The merge App isn\'t set up (repo variable SDLC_MERGE_APP_ID, secret SDLC_MERGE_APP_KEY in the sdlc-auto-merge Environment)');
     token = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY });
   } catch (e) { return { ok: false, status: 0, json: { message: e.message } }; }
   // GitHub refuses it if the head has moved past the commit judged.
-  return http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
+  try {
+    return await http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
+  } catch (e) {
+    // No answer (a timeout, a reset): GitHub may have merged all the same.
+    const now = await gh(`/pulls/${pr.number}`, { allowFail: true }).catch(() => null);
+    if (now?.json?.merged && now.json.head?.sha === head) return { ok: true, status: 200, json: { merged: true, sha: now.json.merge_commit_sha } };
+    return { ok: false, status: -1, json: { message: `No answer from GitHub to the merge: ${e.message}` } };
+  }
 }
 
 export async function finish(out, answerPath) {
@@ -372,7 +380,15 @@ export async function finish(out, answerPath) {
     });
   }
 
-  await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', body: { body: prComment(record, c.head) } });
+  // The App couldn't merge: the run shows red, since nothing asks the owner.
+  if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
+  // Each place gets the record even if the other one fails.
+  try {
+    await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', body: { body: prComment(record, c.head) } });
+  } catch (e) {
+    summary(`Couldn't post the record on PR #${c.pr.number}: ${e.message}`);
+    process.exitCode = 1;
+  }
   if (ticket) {
     try {
       await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: comment(record) } });
