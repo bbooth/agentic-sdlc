@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   auto-merge:
-    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@db02476d0a02885b688708ca2f6a7216009da3db
+    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@fccc075d36f8c70c1dfe923731ba14605338fb70
     permissions:
       contents: read
       checks: read
@@ -28,7 +28,7 @@ jobs:
       pull-requests: write
       issues: write
     with:
-      sdlc-ref: db02476d0a02885b688708ca2f6a7216009da3db
+      sdlc-ref: fccc075d36f8c70c1dfe923731ba14605338fb70
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
       branch: ${{ inputs.branch }}
       switch: ${{ vars.SDLC_AUTO_MERGE }}
