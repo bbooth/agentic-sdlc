@@ -94,11 +94,13 @@ asks the owner on the ticket with the `Waiting on owner` label. Every
 decision is a `merge` gate record, commented on the PR and the ticket,
 with the merge commit after a merge. Once the owner is asked, the owner
 decides: the job holds the ticket with a commit status
-(`sdlc-merge-hold/<ticket>`) on the default branch's first commit, and
-from then on none of the ticket's PRs merges on its own, whatever change
-or PR comes next. Nobody can delete a status and only the job posts as
-`github-actions[bot]`, so taking the label off or deleting the job's
-comments doesn't lift it: the owner merges those PRs. Only a decision a
+(`sdlc-merge-hold/<ticket>`, from `github-actions[bot]`) on the first
+commit of the PR's base branch, the default branch's for the PRs it
+merges, and from then on none of the ticket's PRs merges on its own,
+whatever change or PR comes next. A status can be added but never
+deleted or changed, and the hold counts whatever its state, so taking
+the label off or deleting the job's comments doesn't lift it: the owner
+merges those PRs. Only a decision a
 re-run can change (a check that failed, a ticket Linear couldn't serve,
 a merge App that couldn't merge) is recorded without asking.
 

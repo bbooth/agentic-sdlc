@@ -48,9 +48,10 @@ const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge
 const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 // A ticket left to the owner is held by a commit status the job posts on
-// the base branch's first commit. Nobody can delete a status, and only
-// the job's GITHUB_TOKEN posts as this bot, so the hold outlives the
-// label and comments that anyone working on the ticket can remove.
+// the base branch's first commit. Nobody can delete or change a status,
+// only add one; a hold counts whatever its state, and only this bot's
+// count. So the hold outlives the label and comments anyone working on
+// the ticket can remove.
 export const HOLD_CONTEXT = 'sdlc-merge-hold/';
 const BOT = 'github-actions[bot]';
 
@@ -142,7 +143,9 @@ export function priorDecisions(comments) {
       try {
         const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
         if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
-        ownerNeeded = final && record.result !== 'pass';
+        // A decision whose hold couldn't be posted is decided again, but
+        // still holds its change until the hold is posted.
+        ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
         if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
       } catch { /* no readable record: keep the marker's word */ }
       return { head: m[1], final, ownerNeeded, change };
@@ -159,6 +162,8 @@ export function priorDecisions(comments) {
 // GitHub itself refused (a conflict, a moved head) stays final.
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
+  // The hold failed to post: a re-run posts it, so the owner isn't told yet.
+  if (bad.some((c) => c.name === 'held')) return false;
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
   // A ticket Linear couldn't serve is tried again, like a failed check.
   const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
@@ -176,7 +181,7 @@ export function holdsFrom(statuses) {
   const held = new Map();
   for (const s of statuses) {
     if (s.creator?.login !== BOT || !String(s.context).startsWith(HOLD_CONTEXT)) continue;
-    const id = String(s.context).slice(HOLD_CONTEXT.length);
+    const id = String(s.context).slice(HOLD_CONTEXT.length).toUpperCase();
     if (!held.has(id)) held.set(id, s);
   }
   return held;
@@ -190,7 +195,7 @@ export function holdsFrom(statuses) {
 // elsewhere); one from before records named their change holds the
 // whole PR.
 export function leftToOwner(prior, change, ticket, holds = new Map()) {
-  const hold = ticket && holds.get(ticket.identifier);
+  const hold = ticket && holds.get(String(ticket.identifier).toUpperCase());
   if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
@@ -268,7 +273,8 @@ async function context(out) {
   const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
   // The base branch's first commit, which no PR can change, carries the holds.
-  const anchor = git(['rev-list', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n').sort()[0];
+  // Along first parents alone, so a merge of unrelated history can't move it.
+  const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
   const holds = holdsFrom(await allStatuses(anchor));
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
@@ -422,15 +428,19 @@ export async function finish(out, answerPath) {
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // A final "owner needed" holds the ticket first, so nothing that fails
   // after it can leave the change open to another try.
-  const toOwner = record.result !== 'pass' && isFinal(record);
-  if (toOwner && record.ticket && !c.holds.has(record.ticket)) {
+  const holdId = String(record.ticket ?? '').toUpperCase();
+  if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     try {
-      await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${record.ticket}`, target_url: c.pr.html_url, description: `PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
+      await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
     } catch (e) {
-      summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
+      // Not final, so the next run at this head posts it; until then the
+      // PR comment holds the change. No ask: it would promise a hold.
+      summary(`Couldn't hold ${holdId} for the owner: ${e.message}`);
       process.exitCode = 1;
+      record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${holdId} for the owner: ${e.message.slice(0, 200)}` }] });
     }
   }
+  const toOwner = record.result !== 'pass' && isFinal(record);
   // Each place gets the record even if the other one fails.
   try {
     await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', body: { body: prComment(record, c.head) } });

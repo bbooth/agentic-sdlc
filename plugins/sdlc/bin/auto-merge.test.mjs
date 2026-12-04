@@ -60,8 +60,8 @@ function project() {
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false }) {
-  const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0, holds: [] };
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200 }) {
+  const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0, holds: [], order: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
   const server = createServer((req, res) => {
     let body = '';
@@ -75,6 +75,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (!/^application\/(json|graphql-response\+json)\b/.test(String(req.headers.accept))) return send(406, { errors: [{ message: 'Not Acceptable' }] });
         const { query, variables } = JSON.parse(body);
         seen.linear.push({ query, variables });
+        if (/commentCreate|issueAddLabel/.test(query)) seen.order.push(/Waiting on owner:/.test(JSON.stringify(variables)) ? 'ask' : /issueAddLabel/.test(query) ? 'label' : 'ticket record');
         if (linearDown) return send(503, { errors: [{ message: 'down' }] });
         if (query.includes('issue(id')) return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: { identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
         if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: labelsMissing ? [] : [{ id: 'waiting', team: { id: 'team' } }] } } });
@@ -88,6 +89,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') {
         if (prCommentStatus !== 201) return send(prCommentStatus, { message: 'Server Error' });
         seen.prComments.push(JSON.parse(body).body);
+        seen.order.push('PR record');
         return send(201, {});
       }
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs` && page === 1) seen.checkReads = (seen.checkReads ?? 0) + 1;
@@ -95,9 +97,9 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === `/repos/o/r/commits/${head}/status`) return send(200, { statuses: [] });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
-      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; return send(200, page === 1 ? [...seen.holds, ...holds].reverse() : []); }
+      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); return send(200, page === 1 ? [...seen.holds, ...holds].reverse() : []); }
       const anchorPost = url.pathname.match(/^\/repos\/o\/r\/statuses\/([0-9a-f]{40})$/);
-      if (anchorPost && req.method === 'POST') { seen.holds.push({ ...JSON.parse(body), sha: anchorPost[1], creator: { login: 'github-actions[bot]', type: 'Bot' } }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST') { if (holdPostStatus !== 201) return send(holdPostStatus, { message: 'Resource not accessible by integration' }); seen.order.push('hold'); seen.holds.push({ ...JSON.parse(body), sha: anchorPost[1], creator: { login: 'github-actions[bot]', type: 'Bot' } }); return send(201, {}); }
       if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
       if (url.pathname === '/app/installations/7/access_tokens' && req.method === 'POST') {
         if (!jwtOk(req, publicKey)) return send(401, {});
@@ -132,10 +134,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -449,6 +451,7 @@ test("an \"owner needed\" holds the ticket with a status on the base branch's fi
   assert.equal(seen.holds.length, 1);
   assert.deepEqual([seen.holds[0].sha, seen.holds[0].context, seen.holds[0].state, seen.holds[0].target_url], [rootOf(p), 'sdlc-merge-hold/TRU-9', 'failure', 'https://github.example/o/r/pull/1']);
   assert.match(seen.holds[0].description, /^PR #1 at [0-9a-f]{7}, run 99$/);
+  assert.deepEqual(seen.order, ['hold', 'PR record', 'ticket record', 'ask', 'label']);
   // Decisions a re-run can change hold nothing, and a merge holds nothing.
   for (const over of [{ tokenStatus: 422 }, {}]) assert.equal((await scenario(over)).seen.holds.length, 0, JSON.stringify(over));
 });
@@ -487,4 +490,35 @@ test('the ask reaches the ticket even when its label can\'t be added, and the ru
 test('a merge refused for a required review names the bypass the merge App needs', async () => {
   const { seen } = await scenario({ mergeStatus: 405 });
   assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'merged').detail, /^GitHub refused the merge \(405\): .*the merge App must be allowed to bypass it: README "Auto-merge" step 3\)$/);
+});
+
+test("a hold that can't be posted leaves the decision open: no ask, the run is red, and the next run holds the change and posts it", async () => {
+  const bot = { type: 'Bot', login: 'github-actions[bot]' };
+  const first = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, holdPostStatus: 403 });
+  assert.equal(first.fin.code, 1);
+  assert.deepEqual([first.seen.holds.length, first.seen.labels.length], [0, 0]);
+  assert.ok(!first.seen.linear.some((l) => /Waiting on owner:/.test(JSON.stringify(l))));
+  assert.match(first.seen.prComments[0], /final=false -->/);
+  assert.match(recordIn(first.seen.prComments[0]).checks.find((c) => c.name === 'held').detail, /^Couldn't hold TRU-9 for the owner: GitHub POST/);
+  // The next run, at another commit with the same change, doesn't ask the assessor again and holds the ticket.
+  const again = await scenario({ comments: [{ user: bot, body: first.seen.prComments[0].replaceAll(first.p.head, 'c'.repeat(40)) }] });
+  assert.equal(again.outputs.assess, 'false');
+  assert.equal(again.seen.merges.length, 0);
+  assert.equal(again.seen.holds.length, 1);
+  assert.match(again.seen.prComments[0], /final=true -->/);
+});
+
+test("holds that can't be read stop the run before anything is decided", async () => {
+  const { prep, fin, outputs, seen } = await scenario({ holdReadStatus: 500 });
+  assert.equal(prep.code, 2);
+  assert.equal(outputs.act, undefined);
+  assert.equal(fin, null);
+  assert.deepEqual([seen.merges, seen.prComments], [[], []]);
+});
+
+test('a hold is matched on the ticket whatever its case', async () => {
+  const hold = { context: 'sdlc-merge-hold/tru-9', state: 'success', description: 'PR #4', creator: { login: 'github-actions[bot]', type: 'Bot' } };
+  const { seen } = await scenario({ holds: [hold] });
+  assert.equal(seen.merges.length, 0);
+  assert.equal(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, false);
 });
