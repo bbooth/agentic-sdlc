@@ -93,19 +93,15 @@ which never saw the work being built, answers "low risk". Anything else
 asks the owner on the ticket with the `Waiting on owner` label. Every
 decision is a `merge` gate record, commented on the PR and the ticket,
 with the merge commit after a merge. Once the owner is asked, the owner
-decides: the job holds the ticket with a commit status on the first
-commit of the PR's base branch (the default branch, for the PRs it
-merges), with the context `sdlc-merge-hold/<the Linear issue's id>`, an
-id that moving the issue to another team doesn't change. From then on
-none of the ticket's PRs merges on its own, whatever change or PR comes
-next. A status can be added but never deleted or changed, and any status
-on that context holds the ticket, whoever posted it and whatever its
-state, so taking the label off or deleting the job's comments doesn't
-lift it: the owner merges those PRs. A PR whose records aren't under the
-ticket's own Linear identifier (`.sdlc/records/TRU-58/`, not its UUID)
-goes to the owner. Only a decision a
-re-run can change (a check that failed, a ticket Linear couldn't serve,
-a merge App that couldn't merge) is recorded without asking.
+decides: the job holds the ticket with a commit status
+`sdlc-merge-hold/<Linear issue id>` on the base branch's first commit,
+and none of its PRs merges on its own again. A status can't be deleted
+or changed, and any status on that context holds, whoever posted it, so
+taking the label off or deleting comments doesn't lift it. Records not
+under the ticket's own identifier (`.sdlc/records/TRU-58/`) go to the
+owner. Only a decision a re-run can change (a check that failed, a
+ticket Linear couldn't serve, a merge App that couldn't merge) is
+recorded without asking.
 
 To opt a repo in:
 

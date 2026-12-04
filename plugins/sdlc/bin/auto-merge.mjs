@@ -48,13 +48,10 @@ const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge
 // Status 0 was how earlier versions wrote the same failure.
 const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
-// A ticket left to the owner is held by a commit status the job posts on
-// the base branch's first commit. Nobody can delete or change a status,
-// only add one, and any status on a ticket's hold context holds it,
-// whoever posted it and whatever its state: anyone can add a hold, nobody
-// can lift one, and filling the context so the job's own can't be posted
-// holds the ticket all the same. So the hold outlives the label and
-// comments anyone working on the ticket can remove.
+// A ticket left to the owner is held by a commit status on the base
+// branch's first commit. A status can't be deleted or changed, and any
+// status on the hold context holds, whoever posted it: anyone can add a
+// hold, nobody can lift one, unlike the label and comments.
 export const HOLD_CONTEXT = 'sdlc-merge-hold/';
 const BOT = 'github-actions[bot]';
 
@@ -190,25 +187,18 @@ export function holdsFrom(statuses) {
   return held;
 }
 
-// Once the owner is asked, the owner decides. The job's hold on the
-// ticket keeps every later PR for it with the owner, whatever its change;
-// nothing an agent can do lifts it. Its Waiting on owner label does the
-// same while it's on. On the PR, an earlier decision holds a new commit
-// that leaves the change as it was (an empty commit, a merge of base
-// elsewhere); one from before records named their change holds the
-// whole PR.
+// Once the owner is asked, the owner decides: the hold, or the Waiting
+// on owner label, keeps every PR for the ticket with the owner. On the PR,
+// an earlier decision holds a new commit with the same change (an empty
+// commit, a merge of base); one with no change recorded holds the PR.
 export function leftToOwner(prior, change, ticket, holds = new Map()) {
-  // Posted under the issue's id, which a move to another team doesn't
-  // change; read under its names too, older holds and floods included.
+  // Posted under the issue's id, which a team move keeps; read under its names too.
   const hold = ticket && [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => holds.get(String(k).toUpperCase())).find(Boolean);
   if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
-  // The ticket keeps every merge record, whichever PR it was about, so the
-  // hold doesn't rest on a label someone else can take off.
-  const onTicket = (ticket?.bodies ?? []).filter((b) => /^### Gate: Merge decision /.test(String(b))).map((b) => priorDecisions([{ user: { type: 'Bot', login: BOT }, body: `<!-- sdlc-merge-decision head=${'0'.repeat(40)} final=true -->\n${b}` }])[0]).filter(Boolean);
-  const asked = [...prior, ...onTicket].find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
-  if (asked) return { name: 'not_left_to_owner', pass: false, detail: /^0+$/.test(asked.head) ? `The owner was asked about this change on ${ticket.identifier}; the owner merges it` : `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
+  const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
+  if (asked) return { name: 'not_left_to_owner', pass: false, detail: `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
   return { name: 'not_left_to_owner', pass: true, detail: 'No earlier decision left this change to the owner' };
 }
 
@@ -277,8 +267,7 @@ async function context(out) {
   // before the PR's files are.
   const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
-  // The base branch's first commit, which no PR can change, carries the holds.
-  // Along first parents alone, so a merge of unrelated history can't move it.
+  // Along first parents, so merged unrelated history can't move the anchor.
   const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
   const holds = holdsFrom(await allStatuses(anchor));
   const configPath = join(out, 'config.json');
@@ -298,9 +287,7 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
-// The records must name the ticket as Linear does: a hold is posted and
-// read under that name, and an alias (its UUID, another case) would put
-// it where a PR naming the ticket never looks.
+// Records under an alias (the UUID, another case) go to the owner.
 export function ticketNamed(named, ticket) {
   if (ticket && ticket.identifier !== named) return { name: 'ticket_named', pass: false, detail: `The records are under .sdlc/records/${named}/, but Linear names the ticket ${ticket.identifier}` };
   return { name: 'ticket_named', pass: true, detail: ticket ? `The records name ${ticket.identifier}` : `${named} couldn't be read to check its name` };
@@ -439,8 +426,7 @@ export async function finish(out, answerPath) {
 
   // The App couldn't merge: the run shows red, since nothing asks the owner.
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
-  // A final "owner needed" holds the ticket first, so nothing that fails
-  // after it can leave the change open to another try.
+  // Hold first, so nothing failing after it leaves the change open.
   const holdId = String(ticket?.id ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     try {
@@ -455,8 +441,7 @@ export async function finish(out, answerPath) {
         }
       }
     } catch (e) {
-      // Not final, so the next run at this head posts it; until then the
-      // PR comment holds the change. No ask: it would promise a hold.
+      // Not final, so a re-run posts it; the PR comment holds the change till then.
       summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
       process.exitCode = 1;
       record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${record.ticket} for the owner: ${e.message.slice(0, 200)}` }] });

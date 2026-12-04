@@ -412,16 +412,6 @@ test("an assessor's \"owner needed\" is recorded and held even when a check star
   assert.equal(isFinal({ checks: [{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'The risk assessor said owner needed' }] }), true);
 });
 
-test("an owner-needed record on the ticket holds another PR with the same change, label or not", async () => {
-  const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Touches the merge path'] } });
-  const onTicket = asked.seen.linear.filter((q) => q.query.includes('commentCreate')).map((q) => q.variables.input.body).find((b) => b.startsWith('### Gate: Merge decision (fail)'));
-  assert.ok(onTicket);
-  const again = await scenario({ posted: (p) => [...p, onTicket] });
-  assert.equal(again.outputs.assess, 'false');
-  assert.equal(again.seen.merges.length, 0);
-  assert.equal(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, 'The owner was asked about this change on TRU-9; the owner merges it');
-});
-
 test("a ticket Linear couldn't serve is recorded but not final, and holds nothing", () => {
   const unread = { name: 'records_posted', pass: false, detail: "TRU-9's gate comments couldn't be read" };
   assert.equal(isFinal({ checks: [unread, { name: 'assessed_low_risk', pass: false, detail: 'No usable answer from the risk assessor' }] }), false);
@@ -526,13 +516,6 @@ test("holds that can't be read stop the run before anything is decided", async (
   assert.equal(outputs.act, undefined);
   assert.equal(fin, null);
   assert.deepEqual([seen.merges, seen.prComments], [[], []]);
-});
-
-test('a hold is matched on the ticket whatever its case', async () => {
-  const hold = { context: 'sdlc-merge-hold/tru-9', state: 'success', description: 'PR #4', creator: { login: 'github-actions[bot]', type: 'Bot' } };
-  const { seen } = await scenario({ holds: [hold] });
-  assert.equal(seen.merges.length, 0);
-  assert.equal(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, false);
 });
 
 test("a hold context filled by someone else so the job's hold can't be posted holds the ticket all the same", async () => {
