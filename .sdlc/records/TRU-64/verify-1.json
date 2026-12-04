@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-64",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-04T04:45:49.732Z",
+  "inputs": {
+    "branch": "docs/tru-64-readme-merge-scripts",
+    "commit": "7c6005e",
+    "build_record": ".sdlc/records/TRU-64/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-64/build-1.json says pass at 71b11b7"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 71b11b7"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 7c6005e"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 7c6005e"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "12 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "10 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern='^a low-risk ticket PR with every check green squash merges its head and posts the record$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern='^a pending check holds the decision: nothing is judged, posted or merged$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes passed: node --test --test-name-pattern='^a failing check asks the owner on the ticket, and can be decided again once it passes$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked passed: node --test --test-name-pattern='^a push after the decision: GitHub refuses the merge and the owner is asked$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge passed: node --test --test-name-pattern='^a pending or failing check at the head holds the merge$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern=\"^a decision about any commit but the PR's head merges nothing$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern='^a low-risk ticket PR with every check green squash merges its head and posts the record$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit passed: node --test --test-name-pattern='^the script passes a small reviewed change and names the full head commit$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the gate comments on the ticket are read from their headings and inputs passed: node --test --test-name-pattern='^the gate comments on the ticket are read from their headings and inputs$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record with no matching comment on the ticket needs the owner passed: node --test --test-name-pattern='^a gate record with no matching comment on the ticket needs the owner$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 findings, none blocking and open"
+    }
+  ],
+  "findings": [],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: pass 1, fail 0",
+    "AC-7 inspection npm test (full suite) at 7c6005e: tests 146, pass 146, fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the gate comments on the ticket are read from their headings and inputs: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:a gate record with no matching comment on the ticket needs the owner: pass 1, fail 0",
+    "AC-8 inspection git diff origin/main...7c6005e: The diff touches only README.md (+4/-2) and .sdlc/records/TRU-64/build-1.json. In the README's Layout bin/ bullet, 'on-edit.mjs, the edit hook' is reflowed and 'check-merge.mjs and auto-merge.mjs, which decide whether a ticket's PR merges without the owner' is inserted. Both files exist in plugins/sdlc/bin/, and their header comments agree: check-merge.mjs is the merge decision (low risk or owner needed) and auto-merge.mjs runs the job that merges or asks the owner. The sentence reads correctly."
+  ]
+}
