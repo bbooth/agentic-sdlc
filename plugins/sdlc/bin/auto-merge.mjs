@@ -117,7 +117,7 @@ export async function ticketFromLinear(id) {
   let after = null;
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
-      id identifier title description url team { id } labels { nodes { name } }
+      id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
       parent { identifier title description }
       comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
     issue = data.issue;
@@ -198,7 +198,9 @@ export function holdsFrom(statuses) {
 // elsewhere); one from before records named their change holds the
 // whole PR.
 export function leftToOwner(prior, change, ticket, holds = new Map()) {
-  const hold = ticket && holds.get(String(ticket.identifier).toUpperCase());
+  // Posted under the issue's id, which a move to another team doesn't
+  // change; read under its names too, older holds and floods included.
+  const hold = ticket && [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => holds.get(String(k).toUpperCase())).find(Boolean);
   if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
@@ -439,13 +441,13 @@ export async function finish(out, answerPath) {
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // A final "owner needed" holds the ticket first, so nothing that fails
   // after it can leave the change open to another try.
-  const holdId = String(ticket?.identifier ?? record.ticket ?? '').toUpperCase();
+  const holdId = String(ticket?.id ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     try {
       // A few tries: until the hold is posted, only comments hold the change.
       for (let i = 0; ; i++) {
         try {
-          await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
+          await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket.identifier}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
           break;
         } catch (e) {
           if (i >= 2) throw e;
@@ -455,9 +457,9 @@ export async function finish(out, answerPath) {
     } catch (e) {
       // Not final, so the next run at this head posts it; until then the
       // PR comment holds the change. No ask: it would promise a hold.
-      summary(`Couldn't hold ${holdId} for the owner: ${e.message}`);
+      summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
       process.exitCode = 1;
-      record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${holdId} for the owner: ${e.message.slice(0, 200)}` }] });
+      record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${record.ticket} for the owner: ${e.message.slice(0, 200)}` }] });
     }
   }
   const toOwner = record.result !== 'pass' && isFinal(record);
