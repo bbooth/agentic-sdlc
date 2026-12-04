@@ -68,6 +68,8 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, comments = [], p
       const url = new URL(req.url, 'http://x');
       const page = Number(url.searchParams.get('page') ?? 1);
       if (url.pathname === '/graphql') {
+        // As Linear does: only JSON media types.
+        if (!/^application\/(json|graphql-response\+json)\b/.test(String(req.headers.accept))) return send(406, { errors: [{ message: 'Not Acceptable' }] });
         const { query, variables } = JSON.parse(body);
         seen.linear.push({ query, variables });
         if (linearDown) return send(503, { errors: [{ message: 'down' }] });

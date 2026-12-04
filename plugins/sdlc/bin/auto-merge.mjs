@@ -45,10 +45,10 @@ const log = (...a) => console.log(...a);
 const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); log(text); };
 const output = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); };
 
-async function http(url, { method = 'GET', token, body, auth = 'Bearer' } = {}) {
+async function http(url, { method = 'GET', token, body, auth = 'Bearer', accept = 'application/vnd.github+json' } = {}) {
   const res = await fetch(url, {
     method,
-    headers: { Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'sdlc-auto-merge', ...(token ? { Authorization: auth ? `${auth} ${token}` : token } : {}) },
+    headers: { Accept: accept, 'Content-Type': 'application/json', 'User-Agent': 'sdlc-auto-merge', ...(token ? { Authorization: auth ? `${auth} ${token}` : token } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
@@ -77,7 +77,8 @@ async function pages(path, key) {
 
 async function linear(query, variables) {
   if (!env.LINEAR_API_KEY) throw new Error('LINEAR_API_KEY isn\'t set');
-  const r = await http(LINEAR, { method: 'POST', token: env.LINEAR_API_KEY, auth: '', body: { query, variables } });
+  // Linear answers 406 to GitHub's media type.
+  const r = await http(LINEAR, { method: 'POST', token: env.LINEAR_API_KEY, auth: '', accept: 'application/json', body: { query, variables } });
   if (!r.ok || r.json?.errors) throw new Error(`Linear: ${r.status} ${JSON.stringify(r.json?.errors ?? r.text).slice(0, 200)}`);
   return r.json.data;
 }
