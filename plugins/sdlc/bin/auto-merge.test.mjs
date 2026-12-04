@@ -119,7 +119,7 @@ const run = (cwd, env, args) => new Promise((resolve) => {
 async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, comments, posted: postedOver, prepared, linearDown, branch } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -358,7 +358,7 @@ test('a ticket waiting on the owner holds a new PR for it, and the assessor is n
   assert.equal(outputs.assess, 'false');
   assert.equal(seen.merges.length, 0);
   const check = recordIn(seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner');
-  assert.deepEqual([check.pass, check.detail], [false, 'TRU-9 is waiting on the owner; it merges by hand, or once the owner takes the Waiting on owner label off']);
+  assert.deepEqual([check.pass, check.detail], [false, 'TRU-9 is waiting on the owner (Waiting on owner); the owner merges its PRs']);
 });
 
 test('an owner-needed decision from before records named their change holds the whole PR', async () => {
@@ -379,4 +379,20 @@ test("an assessor's \"owner needed\" is recorded and held even when a check star
   assert.match(record.checks.find((c) => c.name === 'assessed_low_risk').detail, /^The risk assessor said owner needed/);
   assert.equal(seen.labels.length, 1);
   assert.equal(isFinal({ checks: [{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'The risk assessor said owner needed' }] }), true);
+});
+
+test("an owner-needed record on the ticket holds another PR with the same change, label or not", async () => {
+  const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Touches the merge path'] } });
+  const onTicket = asked.seen.linear.filter((q) => q.query.includes('commentCreate')).map((q) => q.variables.input.body).find((b) => b.startsWith('### Gate: Merge decision (fail)'));
+  assert.ok(onTicket);
+  const again = await scenario({ posted: (p) => [...p, onTicket] });
+  assert.equal(again.outputs.assess, 'false');
+  assert.equal(again.seen.merges.length, 0);
+  assert.equal(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, 'The owner was asked about this change on TRU-9; the owner merges it');
+});
+
+test("a ticket Linear couldn't serve is recorded but not final, and holds nothing", () => {
+  const unread = { name: 'records_posted', pass: false, detail: "TRU-9's gate comments couldn't be read" };
+  assert.equal(isFinal({ checks: [unread, { name: 'assessed_low_risk', pass: false, detail: 'No usable answer from the risk assessor' }] }), false);
+  assert.equal(isFinal({ checks: [unread, { name: 'size', pass: false, detail: 'big' }] }), true);
 });

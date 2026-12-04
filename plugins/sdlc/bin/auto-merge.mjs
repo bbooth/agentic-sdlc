@@ -140,9 +140,13 @@ export function priorDecisions(comments) {
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
+  // A ticket Linear couldn't serve is tried again, like a failed check.
+  const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
+  // The assessor isn't asked then either, so its missing answer doesn't count.
+  if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
   // Only a missing answer is retried; the assessor's "owner needed" stands.
-  const failed = bad.filter((c) => !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
-  if (!bad.some((c) => c.name === 'checks_green')) return bad.length > 0;
+  const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
+  if (!bad.some((c) => c.name === 'checks_green')) return bad.some((c) => !unread(c));
   return failed.some((n) => n !== 'checks_green');
 }
 
@@ -153,9 +157,12 @@ export function isFinal(record) {
 // records named their change holds the whole PR.
 export function leftToOwner(prior, change, ticket) {
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
-  if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner; it merges by hand, or once the owner takes the ${WAITING_LABEL} label off` };
-  const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
-  if (asked) return { name: 'not_left_to_owner', pass: false, detail: `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
+  if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
+  // The ticket keeps every merge record, whichever PR it was about, so the
+  // hold doesn't rest on a label someone else can take off.
+  const onTicket = (ticket?.bodies ?? []).filter((b) => /^### Gate: Merge decision /.test(String(b))).map((b) => priorDecisions([{ user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${'0'.repeat(40)} final=true -->\n${b}` }])[0]).filter(Boolean);
+  const asked = [...prior, ...onTicket].find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
+  if (asked) return { name: 'not_left_to_owner', pass: false, detail: /^0+$/.test(asked.head) ? `The owner was asked about this change on ${ticket.identifier}; the owner merges it` : `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
   return { name: 'not_left_to_owner', pass: true, detail: 'No earlier decision left this change to the owner' };
 }
 

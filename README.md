@@ -94,10 +94,10 @@ asks the owner on the ticket with the `Waiting on owner` label. Every
 decision is a `merge` gate record, commented on the PR and the ticket,
 with the merge commit after a merge. Once the owner is asked, the owner
 decides: while the ticket has the `Waiting on owner` label, none of its
-PRs merges on its own, and on the PR a new commit that leaves the change
-as it was (an empty commit, a merge of base) doesn't reopen it. Only a
-decision a re-run can change (a check that failed, a merge App that
-couldn't merge) is recorded without asking.
+PRs merges on its own, and no PR carrying a change the owner was asked
+about does, whatever commit or PR it comes in. Only a decision a re-run
+can change (a check that failed, a ticket Linear couldn't serve, a merge
+App that couldn't merge) is recorded without asking.
 
 To opt a repo in:
 
