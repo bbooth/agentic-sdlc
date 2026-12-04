@@ -12,6 +12,7 @@ const BIN = dirname(fileURLToPath(import.meta.url));
 const BOOKING = join(BIN, '../examples/booking/config.json');
 process.env.SDLC_CONFIG = BOOKING;
 const { isFinal, ownerAsk, priorDecisions, prComment } = await import('./auto-merge.mjs');
+const { mergeRecord } = await import('./check-merge.mjs');
 const { STAGE_TITLES, comment } = await import('./lib.mjs');
 
 // A project with its origin: main, and a ticket's branch whose records the
@@ -58,7 +59,7 @@ function project() {
 
 // GitHub's and Linear's APIs, as far as the job uses them.
 function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, comments = [], publicKey, linearDown = false }) {
-  const seen = { prComments: [], linear: [], merges: [], labels: [] };
+  const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0 };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
   const server = createServer((req, res) => {
     let body = '';
@@ -88,6 +89,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
       if (url.pathname === '/app/installations/7/access_tokens' && req.method === 'POST') {
         if (!jwtOk(req, publicKey)) return send(401, {});
+        seen.tokens += 1;
         return tokenStatus === 201 ? send(201, { token: 'app-token' }) : send(tokenStatus, { message: 'The permissions requested are not granted to this installation.' });
       }
       if (url.pathname === '/repos/o/r/pulls/1/merge' && req.method === 'PUT') {
@@ -243,6 +245,7 @@ test('an installation without the write grants is named before a token is asked 
   const { seen } = await scenario({ installPerms: { contents: 'write', pull_requests: 'read' } });
   const detail = recordIn(seen.prComments[0]).checks.find((c) => c.name === 'merged').detail;
   assert.match(detail, /^The merge App couldn't merge: The merge App's installation 7 lacks write access to pull_requests:/);
+  assert.deepEqual([seen.tokens, seen.merges.length], [0, 0]);
   assert.match(seen.prComments[0], /final=false -->/);
 });
 
@@ -252,6 +255,11 @@ test('a decision an earlier version marked final is retried when its record says
   const h = 'b'.repeat(40);
   assert.deepEqual(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }]), [{ head: h, final: false }]);
   assert.deepEqual(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }]), [{ head: h, final: true }]);
+  // A real comment, as prComment writes it, with the marker an older version wrote.
+  const old = mergeRecord({ ticket: 'TRU-9', inputs: { pr: '#1', head: h }, checks: [{ name: 'ci', pass: true, detail: 'ok' }, { name: 'merged', pass: false, detail: "GitHub refused the merge (0): The merge App's token was refused (422): not granted" }] });
+  const real = prComment(old, h, comment).replace('final=false', 'final=true');
+  assert.match(real, /final=true -->/);
+  assert.deepEqual(priorDecisions([{ user: bot, body: real }]), [{ head: h, final: false }]);
   // End to end: the job decides that head again and merges it.
   const retry = await scenario({ comments: (head) => [{ user: bot, body: body(head, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }] });
   assert.equal(retry.seen.merges.length, 1);
