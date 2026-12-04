@@ -39,6 +39,7 @@ const env = process.env;
 const LINEAR = env.LINEAR_API_URL || 'https://api.linear.app/graphql';
 export const WAITING_LABEL = 'Waiting on owner';
 // Only the decision's own comment carries this, on the PR.
+const NO_APP = "The merge App couldn't merge: ";
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 
 const log = (...a) => console.log(...a);
@@ -115,12 +116,14 @@ export function priorDecisions(comments) {
 // A decision that failed only because a check failed is made again once a
 // re-run turns it green; any other is final for that head commit.
 // The assessor isn't asked while a check fails, so its missing answer
-// doesn't make that decision final either. Nor does a merge GitHub
-// refused after every rule passed: once the App's access is fixed, a
-// re-run merges it.
+// doesn't make that decision final either. Nor does a merge that every
+// rule allowed but the merge App couldn't attempt (not set up, or its
+// token refused): once the App is fixed, a re-run merges it. A merge
+// GitHub itself refused (a conflict, a moved head) stays final.
 export function isFinal(record) {
-  const failed = record.checks.filter((c) => !c.pass).map((c) => c.name);
-  if (failed.length === 1 && failed[0] === 'merged') return false;
+  const bad = record.checks.filter((c) => !c.pass);
+  if (bad.length === 1 && bad[0].name === 'merged' && String(bad[0].detail).startsWith(NO_APP)) return false;
+  const failed = bad.map((c) => c.name);
   if (!failed.includes('checks_green')) return failed.length > 0;
   return failed.some((n) => !['checks_green', 'assessed_low_risk'].includes(n));
 }
@@ -134,7 +137,8 @@ export function prComment(record, head, render = comment) {
 // The ask on the ticket when the owner has to merge.
 export function ownerAsk(record, pr) {
   const failed = record.checks.filter((c) => !c.pass);
-  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`)].join('\n');
+  const retry = isFinal(record) ? [] : ['', 'This decision isn\'t final: once that is fixed, the next Auto-merge run at this commit decides again and may merge it.'];
+  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), ...retry].join('\n');
 }
 
 const git = (args, opts = {}) => {
@@ -315,7 +319,7 @@ export async function finish(out, answerPath) {
     if (merged) inputs.merge_commit = merge.json.sha;
     record = mergeRecord({
       ticket: record.ticket, round: record.round, inputs, findings: record.findings,
-      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}` }],
+      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : merge.status === 0 ? `${NO_APP}${merge.json.message}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}` }],
     });
   }
 
