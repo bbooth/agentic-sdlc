@@ -103,13 +103,19 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
     if (r.status !== 'completed') pending.push(r.name);
     else if (!['success', 'neutral', 'skipped'].includes(r.conclusion)) failing.push(`${r.name} (${r.conclusion})`);
   }
-  const seen = new Set();
+  // Every status, newest first: a later success can't hide a failure,
+  // since anyone with statuses write can post one over it.
+  const latest = new Map();
+  const failed = new Set();
   for (const s of statuses) {
-    if (seen.has(s.context)) continue;
-    seen.add(s.context);
+    if (!latest.has(s.context)) latest.set(s.context, s.state);
+    if (s.state === 'failure' || s.state === 'error') failed.add(s.context);
+  }
+  for (const [ctx, state] of latest) {
     count++;
-    if (s.state === 'pending') pending.push(s.context);
-    else if (s.state !== 'success') failing.push(`${s.context} (${s.state})`);
+    if (failed.has(ctx)) failing.push(`${ctx} (failed at this commit)`);
+    else if (state === 'pending') pending.push(ctx);
+    else if (state !== 'success') failing.push(`${ctx} (${state})`);
   }
   return { count, pending, failing };
 }

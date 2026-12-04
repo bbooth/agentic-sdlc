@@ -157,6 +157,8 @@ export function priorDecisions(comments) {
 // or a merge the App couldn't attempt; a merge GitHub refused is final.
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
+  // Off for now, or not yet opted in: decided once it's on.
+  if (bad.some((c) => c.name === 'opted_in' || c.name === 'switched_on')) return false;
   // The hold failed to post: a re-run posts it, so the owner isn't told yet.
   if (bad.some((c) => c.name === 'held')) return false;
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
@@ -248,10 +250,10 @@ async function context(out) {
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
   const runs = await pages(`/commits/${head}/check-runs`, 'check_runs');
-  const { json: status } = await gh(`/commits/${head}/status`);
+  const statuses = await allStatuses(head);
   const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
-  const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses: status?.statuses ?? [] };
-  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x) => x.state === 'pending').map((x) => x.context)];
+  const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };
+  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
   const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
 
   // The head GitHub has for the PR, never the branch as it is by now.
@@ -331,6 +333,8 @@ export async function prepare(out) {
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
+  const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
+  if (off) { summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); return 0; }
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
   const assess = Boolean(ctx?.ticket && ticket) && left.length === 1 && left[0] === 'assessed_low_risk';
   if (assess) materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });

@@ -238,9 +238,9 @@ test('a pending or failing check at the head holds the merge', () => {
     assert.deepEqual(failed(checks), ['checks_green'], conclusion);
     assert.match(checks.find((c) => c.name === 'checks_green').detail, new RegExp(`Failing at the head: ci \\(${conclusion}\\)`));
   }
-  // Statuses come newest first: an old failure a re-run fixed doesn't count.
-  assert.deepEqual(checksAtHead({ statuses: [{ context: 'ext', state: 'success' }, { context: 'ext', state: 'failure' }] }), { count: 1, pending: [], failing: [] });
-  assert.equal(checksAtHead({ statuses: [{ context: 'ext', state: 'error' }] }).failing[0], 'ext (error)');
+  // Any failure at the head counts: anyone can post a success over it.
+  assert.deepEqual(checksAtHead({ statuses: [{ context: 'ext', state: 'success' }, { context: 'ext', state: 'failure' }] }), { count: 1, pending: [], failing: ['ext (failed at this commit)'] });
+  assert.equal(checksAtHead({ statuses: [{ context: 'ext', state: 'error' }] }).failing[0], 'ext (failed at this commit)');
   // The job's own run isn't waited on; no checks at all, or none read, isn't green.
   assert.equal(checksAtHead({ checkRuns: [run('auto-merge', 'in_progress')], ignore: (r) => r.name === 'auto-merge' }).pending.length, 0);
   assert.deepEqual(failed(mergeChecks(ok({ checks: checksAtHead({}) }))), ['checks_green']);
