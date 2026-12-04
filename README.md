@@ -61,8 +61,9 @@ on for yourself (`/plugin marketplace add bbooth/agentic-sdlc`, then
    }
    ```
 
-   Or install it for yourself only: `/plugin marketplace add
-   bbooth/agentic-sdlc`, then `/plugin install sdlc@agentic-sdlc`.
+   Or install it for yourself only:
+   `/plugin marketplace add bbooth/agentic-sdlc`, then
+   `/plugin install sdlc@agentic-sdlc`.
 3. Call the PR review gate on every pull request: copy
    `plugins/sdlc/templates/workflows/pr-review.yaml` to
    `.github/workflows/`, and make `pr-review` a required check on `main`.
