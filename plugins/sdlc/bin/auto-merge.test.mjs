@@ -57,7 +57,7 @@ function project() {
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, comments = [], publicKey, linearDown = false }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, comments = [], publicKey, linearDown = false }) {
   const seen = { prComments: [], linear: [], merges: [], labels: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
   const server = createServer((req, res) => {
@@ -85,7 +85,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') { seen.prComments.push(JSON.parse(body).body); return send(201, {}); }
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) return send(200, { check_runs: page === 1 ? checkRuns : [] });
       if (url.pathname === `/repos/o/r/commits/${head}/status`) return send(200, { statuses: [] });
-      if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7 });
+      if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
       if (url.pathname === '/app/installations/7/access_tokens' && req.method === 'POST') {
         if (!jwtOk(req, publicKey)) return send(401, {});
         return tokenStatus === 201 ? send(201, { token: 'app-token' }) : send(tokenStatus, { message: 'The permissions requested are not granted to this installation.' });
@@ -113,10 +113,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, comments, posted: postedOver, prepared, linearDown, branch } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, comments, posted: postedOver, prepared, linearDown, branch } = {}) {
   const p = project();
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, tokenStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
+  const api = await fakeApis({ head: p.head, posted: postedOver ?? p.posted, checkRuns, mergeStatus, tokenStatus, installPerms, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -237,6 +237,24 @@ test("a merge the App couldn't attempt asks the owner, and a re-run at that head
   assert.match(seen.prComments[0], /final=false -->/);
   assert.equal(seen.labels.length, 1);
   assert.ok(seen.linear.some((l) => /This decision isn't final/.test(JSON.stringify(l))));
+});
+
+test('an installation without the write grants is named before a token is asked for', async () => {
+  const { seen } = await scenario({ installPerms: { contents: 'write', pull_requests: 'read' } });
+  const detail = recordIn(seen.prComments[0]).checks.find((c) => c.name === 'merged').detail;
+  assert.match(detail, /^The merge App couldn't merge: The merge App's installation 7 lacks write access to pull_requests:/);
+  assert.match(seen.prComments[0], /final=false -->/);
+});
+
+test('a decision an earlier version marked final is retried when its record says the App failed', async () => {
+  const bot = { type: 'Bot', login: 'github-actions[bot]' };
+  const body = (head, detail) => `<!-- sdlc-merge-decision head=${head} final=true -->\n### Gate\n\n\`\`\`json\n${JSON.stringify({ result: 'fail', checks: [{ name: 'ci', pass: true }, { name: 'merged', pass: false, detail }] })}\n\`\`\``;
+  const h = 'b'.repeat(40);
+  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }]), [{ head: h, final: false }]);
+  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }]), [{ head: h, final: true }]);
+  // End to end: the job decides that head again and merges it.
+  const retry = await scenario({ comments: (head) => [{ user: bot, body: body(head, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }] });
+  assert.equal(retry.seen.merges.length, 1);
 });
 
 test("when the ticket can't be read the PR still gets its record and the job fails", async () => {

@@ -40,6 +40,8 @@ const LINEAR = env.LINEAR_API_URL || 'https://api.linear.app/graphql';
 export const WAITING_LABEL = 'Waiting on owner';
 // Only the decision's own comment carries this, on the PR.
 const NO_APP = "The merge App couldn't merge: ";
+// Status 0 was how earlier versions wrote the same failure.
+const APP_FAILED = new RegExp(`^(${NO_APP}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 
 const log = (...a) => console.log(...a);
@@ -104,13 +106,24 @@ export async function ticketFromLinear(id) {
 }
 
 // Earlier decisions on this PR, from the comments the job itself posted
-// with GITHUB_TOKEN.
+// with GITHUB_TOKEN. Finality is judged again from the record each one
+// holds, so a decision an older version called final can be retried
+// when today's rules say it may.
 export function priorDecisions(comments) {
   return comments
     .filter((c) => c.user?.type === 'Bot' && c.user?.login === 'github-actions[bot]')
-    .map((c) => String(c.body).match(MARKER))
-    .filter(Boolean)
-    .map((m) => ({ head: m[1], final: m[2] === 'true' }));
+    .map((c) => {
+      const body = String(c.body);
+      const m = body.match(MARKER);
+      if (!m) return null;
+      let final = m[2] === 'true';
+      try {
+        const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
+        if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
+      } catch { /* no readable record: keep the marker's word */ }
+      return { head: m[1], final };
+    })
+    .filter(Boolean);
 }
 
 // A decision that failed only because a check failed is made again once a
@@ -122,7 +135,7 @@ export function priorDecisions(comments) {
 // GitHub itself refused (a conflict, a moved head) stays final.
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
-  if (bad.length === 1 && bad[0].name === 'merged' && String(bad[0].detail).startsWith(NO_APP)) return false;
+  if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
   const failed = bad.map((c) => c.name);
   if (!failed.includes('checks_green')) return failed.length > 0;
   return failed.some((n) => !['checks_green', 'assessed_low_risk'].includes(n));
@@ -281,6 +294,9 @@ export async function appToken({ appId, key }) {
   const jwt = `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(key, 'base64url')}`;
   const inst = await http(repoPath('/installation'), { token: jwt });
   if (!inst.ok) throw new Error(`The merge App isn't installed on ${env.GITHUB_REPOSITORY} (${inst.status})`);
+  // Name a missing grant instead of GitHub's generic 422.
+  const missing = ['contents', 'pull_requests'].filter((p) => inst.json.permissions?.[p] !== 'write');
+  if (missing.length) throw new Error(`The merge App's installation ${inst.json.id} lacks write access to ${missing.join(' and ')}: add it in the App's settings, then accept it on the installation`);
   const tok = await http(`${env.GITHUB_API_URL}/app/installations/${inst.json.id}/access_tokens`, {
     method: 'POST', token: jwt,
     body: { repositories: [env.GITHUB_REPOSITORY.split('/')[1]], permissions: { contents: 'write', pull_requests: 'write' } },
