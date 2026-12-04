@@ -93,11 +93,14 @@ which never saw the work being built, answers "low risk". Anything else
 asks the owner on the ticket with the `Waiting on owner` label. Every
 decision is a `merge` gate record, commented on the PR and the ticket,
 with the merge commit after a merge. Once the owner is asked, the owner
-decides: while the ticket has the `Waiting on owner` label, none of its
-PRs merges on its own, and no PR carrying a change the owner was asked
-about does, whatever commit or PR it comes in. Only a decision a re-run
-can change (a check that failed, a ticket Linear couldn't serve, a merge
-App that couldn't merge) is recorded without asking.
+decides: the job holds the ticket with a commit status
+(`sdlc-merge-hold/<ticket>`) on the default branch's first commit, and
+from then on none of the ticket's PRs merges on its own, whatever change
+or PR comes next. Nobody can delete a status and only the job posts as
+`github-actions[bot]`, so taking the label off or deleting the job's
+comments doesn't lift it: the owner merges those PRs. Only a decision a
+re-run can change (a check that failed, a ticket Linear couldn't serve,
+a merge App that couldn't merge) is recorded without asking.
 
 To opt a repo in:
 
@@ -122,6 +125,11 @@ To opt a repo in:
    a branch rule that needs the owner's review, with no bypass for the
    agents' accounts, and no standing permission for agents to merge
    their own PRs (take any such rule out of the repo's `CLAUDE.md`).
+   Add the merge App as the rule's one bypass: in a ruleset, under
+   "Bypass list", add the App; with classic branch protection, under
+   "Require a pull request before merging", add it to "Allow specified
+   actors to bypass required pull requests". Without it GitHub refuses
+   every merge the App makes (405), and each PR goes to the owner.
    Anyone who can put a workflow on the default branch can read the
    Environment's secrets, so this is what keeps the key with the job.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
@@ -130,9 +138,11 @@ To opt a repo in:
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json`. It takes
    effect once that is on the base branch.
 
-To switch it off at once, with no PR, set the repo variable
-`SDLC_AUTO_MERGE` to `off`. Unset or `on` leaves it on; any other value
-turns it off.
+To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to
+`off`. Unset or `on` leaves it on; any other value turns it off. A run
+reads it when it starts, so it stops every run that starts after; a run
+already going (the assessor can take up to 20 minutes) or queued may
+still merge. To stop those too, cancel them under Actions > Auto-merge.
 
 ## What a project keeps
 

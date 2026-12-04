@@ -64,11 +64,12 @@ on:
         description: A Linear API key that reads the ticket's gate comments and posts the record
         required: false
 
-# GITHUB_TOKEN only reads and comments; the merge uses the App's token.
+# GITHUB_TOKEN reads, comments and posts the hold status; the merge uses
+# the App's token.
 permissions:
   contents: read
   checks: read
-  statuses: read
+  statuses: write
   pull-requests: write
   issues: write
 

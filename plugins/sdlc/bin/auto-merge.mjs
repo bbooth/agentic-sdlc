@@ -12,10 +12,11 @@
 // assessor reads to <dir>/assess and says assess=true. `finish` judges
 // again from scratch with the answer, merges the head commit on "low
 // risk", and posts the record on the PR and the ticket; on "owner needed"
-// it asks the owner on the ticket with the `Waiting on owner` label.
+// it holds the ticket for good and asks the owner on it with the
+// `Waiting on owner` label.
 //
 // Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_RUN_ID,
-// GITHUB_OUTPUT, GH_TOKEN (reads and comments), MERGE_APP_ID and
+// GITHUB_OUTPUT, GH_TOKEN (reads, comments and the hold status), MERGE_APP_ID and
 // MERGE_APP_KEY (finish only: the owner's GitHub App that merges),
 // LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
 // branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
@@ -46,6 +47,12 @@ const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge
 // Status 0 was how earlier versions wrote the same failure.
 const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
+// A ticket left to the owner is held by a commit status the job posts on
+// the base branch's first commit. Nobody can delete a status, and only
+// the job's GITHUB_TOKEN posts as this bot, so the hold outlives the
+// label and comments that anyone working on the ticket can remove.
+export const HOLD_CONTEXT = 'sdlc-merge-hold/';
+const BOT = 'github-actions[bot]';
 
 const log = (...a) => console.log(...a);
 const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); log(text); };
@@ -69,6 +76,16 @@ async function gh(path, opts = {}) {
   const r = await http(repoPath(path), { token: env.GH_TOKEN, ...opts });
   if (!r.ok && !opts.allowFail) throw new Error(`GitHub ${opts.method ?? 'GET'} ${path}: ${r.status} ${r.text.slice(0, 200)}`);
   return r;
+}
+// Every status on a commit, or an error: a hold that can't be read holds.
+async function allStatuses(sha) {
+  const all = [];
+  for (let page = 1; page <= 100; page++) {
+    const { json } = await gh(`/commits/${sha}/statuses?per_page=100&page=${page}`);
+    all.push(...(json ?? []));
+    if ((json ?? []).length < 100) return all;
+  }
+  throw new Error(`Too many statuses on ${sha} to read the holds`);
 }
 async function pages(path, key) {
   const all = [];
@@ -114,7 +131,7 @@ export async function ticketFromLinear(id) {
 // when today's rules say it may.
 export function priorDecisions(comments) {
   return comments
-    .filter((c) => c.user?.type === 'Bot' && c.user?.login === 'github-actions[bot]')
+    .filter((c) => c.user?.type === 'Bot' && c.user?.login === BOT)
     .map((c) => {
       const body = String(c.body);
       const m = body.match(MARKER);
@@ -154,17 +171,32 @@ export function isFinal(record) {
   return failed.some((n) => n !== 'checks_green');
 }
 
-// Once the owner is asked, the owner decides. On the ticket, its Waiting on
-// owner label holds every PR for it until the owner takes it off. On the
-// PR, an earlier decision holds a new commit that leaves the change as it
-// was (an empty commit, a merge of base elsewhere); one from before
-// records named their change holds the whole PR.
-export function leftToOwner(prior, change, ticket) {
+// The holds the job posted, by ticket, from the anchor's statuses.
+export function holdsFrom(statuses) {
+  const held = new Map();
+  for (const s of statuses) {
+    if (s.creator?.login !== BOT || !String(s.context).startsWith(HOLD_CONTEXT)) continue;
+    const id = String(s.context).slice(HOLD_CONTEXT.length);
+    if (!held.has(id)) held.set(id, s);
+  }
+  return held;
+}
+
+// Once the owner is asked, the owner decides. The job's hold on the
+// ticket keeps every later PR for it with the owner, whatever its change;
+// nothing an agent can do lifts it. Its Waiting on owner label does the
+// same while it's on. On the PR, an earlier decision holds a new commit
+// that leaves the change as it was (an empty commit, a merge of base
+// elsewhere); one from before records named their change holds the
+// whole PR.
+export function leftToOwner(prior, change, ticket, holds = new Map()) {
+  const hold = ticket && holds.get(ticket.identifier);
+  if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
   // The ticket keeps every merge record, whichever PR it was about, so the
   // hold doesn't rest on a label someone else can take off.
-  const onTicket = (ticket?.bodies ?? []).filter((b) => /^### Gate: Merge decision /.test(String(b))).map((b) => priorDecisions([{ user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${'0'.repeat(40)} final=true -->\n${b}` }])[0]).filter(Boolean);
+  const onTicket = (ticket?.bodies ?? []).filter((b) => /^### Gate: Merge decision /.test(String(b))).map((b) => priorDecisions([{ user: { type: 'Bot', login: BOT }, body: `<!-- sdlc-merge-decision head=${'0'.repeat(40)} final=true -->\n${b}` }])[0]).filter(Boolean);
   const asked = [...prior, ...onTicket].find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
   if (asked) return { name: 'not_left_to_owner', pass: false, detail: /^0+$/.test(asked.head) ? `The owner was asked about this change on ${ticket.identifier}; the owner merges it` : `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
   return { name: 'not_left_to_owner', pass: true, detail: 'No earlier decision left this change to the owner' };
@@ -179,7 +211,7 @@ export function prComment(record, head, render = comment) {
 // The ask on the ticket when the owner has to merge.
 export function ownerAsk(record, pr) {
   const failed = record.checks.filter((c) => !c.pass);
-  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`)].join('\n');
+  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), '', `From now on you merge every PR for ${record.ticket}: auto-merge won't decide it again.`].join('\n');
 }
 
 const git = (args, opts = {}) => {
@@ -235,11 +267,14 @@ async function context(out) {
   // before the PR's files are.
   const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
+  // The base branch's first commit, which no PR can change, carries the holds.
+  const anchor = git(['rev-list', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n').sort()[0];
+  const holds = holdsFrom(await allStatuses(anchor));
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
-  return { pr, head, prior, waiting, checks: checksAtHead(checks), round: prior.length + 1 };
+  return { pr, head, prior, waiting, anchor, holds, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -262,7 +297,7 @@ async function decide(ctxIn, assessment) {
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
-  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket)] });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record };
 }
 
@@ -379,12 +414,23 @@ export async function finish(out, answerPath) {
     if (merged) inputs.merge_commit = merge.json.sha;
     record = mergeRecord({
       ticket: record.ticket, round: record.round, inputs, findings: record.findings,
-      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : merge.status === 0 ? `${NO_APP}${merge.json.message}` : merge.status === -1 ? `${NO_ANSWER}${merge.json.message}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}` }],
+      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : merge.status === 0 ? `${NO_APP}${merge.json.message}` : merge.status === -1 ? `${NO_ANSWER}${merge.json.message}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}${merge.status === 405 ? ' (if a review is required, the merge App must be allowed to bypass it: README "Auto-merge" step 3)' : ''}` }],
     });
   }
 
   // The App couldn't merge: the run shows red, since nothing asks the owner.
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
+  // A final "owner needed" holds the ticket first, so nothing that fails
+  // after it can leave the change open to another try.
+  const toOwner = record.result !== 'pass' && isFinal(record);
+  if (toOwner && record.ticket && !c.holds.has(record.ticket)) {
+    try {
+      await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${record.ticket}`, target_url: c.pr.html_url, description: `PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
+    } catch (e) {
+      summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
+      process.exitCode = 1;
+    }
+  }
   // Each place gets the record even if the other one fails.
   try {
     await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', body: { body: prComment(record, c.head) } });
@@ -397,9 +443,9 @@ export async function finish(out, answerPath) {
       await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: comment(record) } });
       // A decision a re-run can still change (a failed check, an App that
       // couldn't merge) is recorded but doesn't hold the ticket.
-      if (record.result !== 'pass' && isFinal(record)) {
-        await addWaitingLabel(ticket);
+      if (toOwner) {
         await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: ownerAsk(record, c.pr) } });
+        await addWaitingLabel(ticket);
       }
     } catch (e) {
       // The PR comment already holds the record; say what didn't reach the ticket.
