@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 3,
+  "result": "fail",
+  "recorded_at": "2026-12-04T07:14:00.933Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "550d0a1",
+    "verify_record": ".sdlc/records/TRU-58/verify-7.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-7.json says pass at 531d813"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 531d813"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 550d0a1"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 550d0a1"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "10 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "5 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "5 stand: [security] plugins/sdlc/bin/auto-merge.mjs:430: the hold status (and the PR comment at :447, the only other GitHub record of an 'owner needed' answer) is written with GH_TOKEN, while the merge at :382 uses the App's token. GITHUB_TOKEN's REST limit is 1,000 requests an hour per repository, and every workflow in the repo shares it. Sequence: the agent pushes a workflow on any branch that keeps calling the API with its GITHUB_TOKEN, timed to the 'Decide and merge' step (step status is visible through GET /actions/runs/{id}/jobs), or that burns the remaining budget down to the few reads context() makes during the up to 15-minute assessor step. On 'low risk', the App token is unaffected and the PR merges. On 'owner needed', all three hold POSTs fail (the retries wait 5 s and 10 s, well short of the hourly reset) and so does the PR comment. The record has a failed 'held' check, so isFinal() is false: no ask, no Waiting on owner label, and the Linear comment is never read back as a hold. If the burst lands earlier, context() throws and the answer is dropped. Either way nothing holds the change, and after the reset a re-run or a dispatch asks the assessor again, until it says 'lo"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:430: the hold status (and the PR comment at :447, the only other GitHub record of an 'owner needed' answer) is written with GH_TOKEN, while the merge at :382 uses the App's token. GITHUB_TOKEN's REST limit is 1,000 requests an hour per repository, and every workflow in the repo shares it. Sequence: the agent pushes a workflow on any branch that keeps calling the API with its GITHUB_TOKEN, timed to the 'Decide and merge' step (step status is visible through GET /actions/runs/{id}/jobs), or that burns the remaining budget down to the few reads context() makes during the up to 15-minute assessor step. On 'low risk', the App token is unaffected and the PR merges. On 'owner needed', all three hold POSTs fail (the retries wait 5 s and 10 s, well short of the hourly reset) and so does the PR comment. The record has a failed 'held' check, so isFinal() is false: no ask, no Waiting on owner label, and the Linear comment is never read back as a hold. If the burst lands earlier, context() throws and the answer is dropped. Either way nothing holds the change, and after the reset a re-run or a dispatch asks the assessor again, until it says 'low risk'. Agents can open this path for themselves, which TRU-50 rules out. Fix: post the hold, and read holds, with a token agents can't spend, such as the merge App's token with statuses: write. Alternatively, record that the assessor was asked (for example, a pending hold on the change) before asking it, and treat an answer that was never recorded as 'owner needed'.",
+      "status": "open",
+      "scope": "security",
+      "reason": "The premise holds: GitHub's REST rate-limit docs say \"The rate limit for GITHUB_TOKEN is 1,000 requests per hour per repository\". The hold POST (:430) and the PR comment (:447) both use gh(), which sends env.GH_TOKEN. leftToOwner (:189-197) reads only anchor holds, the Linear label and this PR's bot comments. The Linear record with the failed 'held' check doesn't count, and isFinal (:161) makes it non-final. I reproduced it in a worktree copy of auto-merge.test.mjs. With an 'owner needed' answer, holdPostStatus 403 and prCommentStatus 403, finish exits 1 with 0 holds, 0 PR comments and 0 labels. The next run has nothing recorded, so it gives assess=true and, on 'low risk', merges (merges=1). The attack is easier than the finding says. finish's context() does its first GETs with GH_TOKEN too (:239-267), so burning the budget during the assessor step makes finish throw before anything is posted, and the answer is lost the same way. The job does widen what an agent can do: with the README's step-3 ruleset, the agent can't merge to main at all without it. Verify round 7 carried the same outcome as a minor marked 'not checked live whether an agent can force both GitHub writes to fail'; this gives a documented way.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:250: checks_green is judged from /commits/{head}/check-runs (default filter=latest) and the combined /status, which keep only the newest check run per name and the newest status per context. Any branch's workflow can create both on the PR head with GITHUB_TOKEN (checks: write, statuses: write). Sequence: CI's 'test' job, or the PR review gate, fails at head H. The agent's workflow on another branch POSTs /statuses/H {context: <failing context>, state: success}, or /check-runs {name: <failing job>, head_sha: H, conclusion: success}. Then it re-runs a CI job or dispatches Auto-merge. The failure is gone from what checksAtHead sees, and the App merges. Under the README's step 3 the App is the ruleset's bypass actor, so GitHub's own required checks don't stop it either. The status path is certain from GitHub's documented 'latest per context'. The check-run path depends on filter=latest deduplicating by name across check suites, which I didn't check live. Fix: read check runs with filter=all and count only those from the PR's own workflow runs (check_suite.app is GitHub Actions, and the workflow run's event is pull_request or push on the PR branch). Treat any failed run of a name, or any non-success status of a context, as failing unless a newer run comes from the same workflow.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Real, but smaller than claimed. The status path is real. context() reads the combined /status (:251), which keeps the newest status per context. checksAtHead (check-merge.mjs:96-114) counts any status except 'pending' or 'success' as failing and doesn't check who posted it. The agent's own repo-write credentials can POST /statuses/H directly, with no workflow needed. A ruleset bypass actor skips required checks, so nothing else stops the merge. That path only hides a failing commit status, though. Neither repo checked uses statuses for CI: agentic-sdlc's PR workflows post none, and lab-notebook main's combined status has total_count 0. An Actions job failure is a check run, which a forged status doesn't remove. The check-run path's premise looks false. A read-only GET of origin/main's /check-runs with the default filter=latest returned three 'auto-merge / auto-merge' runs from three different check suites (127843543407, 127843468170, 127835817965), so latest doesn't deduplicate by name across suites. It may still deduplicate within a suite, and I couldn't tell which suite a GITHUB_TOKEN-created run joins. So that path is unproven rather than refuted. Exposure today is any onboarded repo whose checks include a commit status.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:424: holds are keyed only by the Linear issue (and leftToOwner's change match at :195 reads only this PR's own comments), so an 'owner needed' answer doesn't follow the change. Sequence: TRU-X is held. The agent creates TRU-Y with its Linear access, opens a new branch from main with byte-identical code, and runs the gates under .sdlc/records/TRU-Y/. records_posted checks only comment bodies on TRU-Y, which the same key can post. With a new PR, there are no prior decisions and no hold under TRU-Y's id, so the assessor is asked again from scratch. The README says that once the owner is asked, the owner decides, but here the same change gets another try. Fix: also post and read a hold keyed on inputs.change (sdlc-merge-hold/change-<sha256>) on the anchor.",
+      "status": "open",
+      "scope": "security",
+      "reason": "holdId (:424) is the issue id or the records' ticket name, and holdsFrom/leftToOwner (:175-197) look up holds only under the ticket's id and identifiers. The change match at :195 reads prior decisions from this PR's comments only (context() :246-247). check-merge's STAGES (:64) are build, verify and adversarial_review, all agent-run, and records_posted needs only gate comments the agent can post with its Linear key. No owner spec-approval record is required, so a new ticket with byte-identical code gets a fresh assessment. That is AC-6. The suggested fix, a hold keyed on inputs.change, only stops byte-identical resubmissions: a one-line edit changes the hash. So it narrows the re-roll rather than closing it. Verify round 7 carried the same issue as a minor.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:392: still open from verify-7. Between the assessor step and finish's context(), the agent can push to the branch, make the PR a draft, post a forged github-actions[bot] 'final=true' comment at the head (any branch workflow's GITHUB_TOKEN has issues: write), or cancel the run (actions: write). Any of these makes finish skip without posting a hold or a record, and the next run asks the assessor again. On its own this discards 'low risk' answers too, so it doesn't select for 'low risk' like the rate-limit path above does, but it's another way to re-ask.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:170: isFinal treats a failed `switched_on` or `opted_in` check as a final owner-needed decision, so finish (:425-459) posts the permanent `sdlc-merge-hold/<issue id>` status, the 'Waiting on owner:' ask and the label. I checked this with node: isFinal on [switched_on fail, assessed_low_risk 'No usable answer'] returns true, and the same for opted_in. Sequence: the owner sets SDLC_AUTO_MERGE=off, the documented kill switch (README 'To switch it off with no PR'). Every ticket PR whose CI finishes while it is off gets act=true from prepare (:339), because only the assessor is skipped. finish then holds that ticket for good, and setting the switch back to on releases nothing. Onboarding does the same: README Auto-merge steps 4 and 5, and the template's comment at templates/workflows/auto-merge.yaml:4-5 ('It does nothing until ... enabled: true'), let the workflow run before the config is enabled. In that window, or in any repo that installs the workflow and leaves autoMerge off (onboard-project SKILL.md step 8 says to leave it off), every ticket gets a permanent hold, an ask and the label. The owner sees an ask on every ticket and can't clear the holds. A switched-off or not-opted-in decision should skip without a record, or at least without a hold or an ask.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Reproduced. With SDLC_AUTO_MERGE=off and everything else green, prepare outputs act=true and assess=false. context() has no early skip for the switch or opt-in; it skips only when there's no config.json on the base (:264). finish records failed [switched_on, assessed_low_risk]. isFinal drops the unasked assessor and returns true at :170. The run posts the hold sdlc-merge-hold/UUID-9, one ask and one label, and marks the PR comment final=true. A next run with the switch back on and that hold present gives assess=false and merges=0. The README says nobody can lift a hold, and no release is documented. opted_in follows the same isFinal path. README steps 4 and 5 (install the workflow, then enable it on the base) leave a window, and onboard-project step 8 allows the workflow with autoMerge off. The owner can still merge those PRs by hand, so nothing unsafe merges. The cost is a spurious ask on every in-flight ticket and a permanent loss of auto-merge for those tickets after each use of the kill switch, which is likely in normal operation.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:425: some failures that pass in time still post the permanent hold, and nothing documents how to release one or even list them. (1) The assessor can't answer: CLAUDE_CODE_OAUTH_TOKEN has expired or isn't in the Environment, the API is down, the pinned Claude Code version is retired, or the 900s timeout hits. run-assessor.sh exits 0, and check-merge.mjs:231 records 'No usable answer from the risk assessor', which isFinal makes final (checked: true). (2) The merge PUT returns a 5xx, or 409 when the head moved between context() and the PUT. http() doesn't throw on these, so the record says 'GitHub refused the merge (502)' and that is final (checked: true). In both cases the ticket is held forever. The README Auto-merge section says only that a status 'can't be deleted or changed'. It gives no way to see which tickets are held or why (for example the `gh api repos/{repo}/commits/<root>/statuses` read), and no way out once the cause is fixed. With a broken assessor this hits every ticket that reaches assessment, and every run stays green. Either treat these as non-final (like NO_APP and an unread Linear), or give the owner a documented release, such as a later status on the context that holdsFrom reads as released and that only the owner can post.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Reproduced. (2) mergeStatus 502 posts the hold and the label and marks the comment final=true. The APP_FAILED regex at :49 exempts only NO_APP, NO_ANSWER and status 0, not 5xx. The existing test 'a push after the decision' asserts 409 is final with the label. (1) run-assessor.sh exits 0 on a missing token, a failed install or a timeout. readAssessment returns null, and with green checks isFinal returns true at :170. The existing test 'an \"owner needed\" answer...' with answer:null asserts labels=1. The README calls the hold unliftable and documents no way to list or release holds. Partly by design: the README says only App, check and Linear failures are retried. Nothing unsafe merges, since the owner merges by hand. But a GitHub 5xx or an assessor outage, like an expired OAuth token, permanently takes every affected ticket off auto-merge with no recovery path. That is likely over time and costly for the owner.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:39: this is still open from round 2. The assessor's exit status and cause (missing token, install failure, timeout, error result) go only to the step summary, and the run is green. The record's assessed_low_risk detail is the generic 'No usable answer from the risk assessor', and neither the PR comment nor the ticket comment links to the run (the run id appears only in the hold's description). A broken assessor looks the same as an ordinary owner-needed decision.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:421: this is still open from round 2. When the App can't merge (NO_APP or NO_ANSWER), or Linear can't be read (records_posted unread), the decision isn't final. The ticket gets no ask and no label, the only red signal is a workflow_run on the default branch rather than a check on the PR, and no later event retries. The PR waits unseen by the board's Needs you list until someone re-runs it by hand.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:385: this is still open from round 2. After a merge PUT gets no answer, the job reads the PR once. If GitHub merged but that read fails or lags, the record says 'no merge yet' and is red. A re-run then skips with 'isn't open' (:240), so the PR's last record says it didn't merge and has no merge_commit.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/auto-merge.yaml:68: this is still open from round 2. The 30-minute job limit covers the checkout, the paging, up to 5 minutes of npm install and the assessor's 15 minutes. A cancel or timeout during the assessor skips 'Decide and merge', so neither the PR nor the ticket gets a record and no event retries. Also, only finish logs the structured `sdlc-merge-decision` line (auto-merge.mjs:469), with no duration. Skips, waits and thrown errors log none, and nothing turns these lines into the rate, error and duration metric the constitution's Observability rule asks for.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
