@@ -222,6 +222,8 @@ test('a push after the decision: GitHub refuses the merge and the owner is asked
   assert.match(record.checks.find((c) => c.name === 'merged').detail, /GitHub refused the merge \(409\): Head branch was modified/);
   assert.equal(record.inputs.merge_commit, undefined);
   assert.equal(seen.labels.length, 1);
+  // Not final: a re-run at the same head decides again.
+  assert.match(seen.prComments[0], /final=false -->/);
 });
 
 test("when the ticket can't be read the PR still gets its record and the job fails", async () => {
@@ -273,6 +275,8 @@ test('earlier decisions are read only from bot comments, and only failed checks 
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false }])), false);
   assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false }])), true);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'size', pass: false }])), true);
+  assert.equal(isFinal(rec([{ name: 'merged', pass: false }])), false);
+  assert.equal(isFinal(rec([{ name: 'size', pass: false }, { name: 'merged', pass: false }])), true);
   assert.match(prComment({ ...rec([{ name: 'size', pass: false, detail: 'big' }]), stage: 'merge', round: 1, inputs: { pr: '#1' }, agent: { name: 'check-merge', kind: 'deterministic' }, decision: 'Owner needed: size' }, head, comment), /final=true -->\n### Gate: Merge decision \(fail\)[\s\S]*<details><summary>Gate record<\/summary>[\s\S]*<\/details>/);
   assert.match(ownerAsk(rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo$/);
 });

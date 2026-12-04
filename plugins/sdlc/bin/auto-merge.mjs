@@ -115,9 +115,12 @@ export function priorDecisions(comments) {
 // A decision that failed only because a check failed is made again once a
 // re-run turns it green; any other is final for that head commit.
 // The assessor isn't asked while a check fails, so its missing answer
-// doesn't make that decision final either.
+// doesn't make that decision final either. Nor does a merge GitHub
+// refused after every rule passed: once the App's access is fixed, a
+// re-run merges it.
 export function isFinal(record) {
   const failed = record.checks.filter((c) => !c.pass).map((c) => c.name);
+  if (failed.length === 1 && failed[0] === 'merged') return false;
   if (!failed.includes('checks_green')) return failed.length > 0;
   return failed.some((n) => !['checks_green', 'assessed_low_risk'].includes(n));
 }
