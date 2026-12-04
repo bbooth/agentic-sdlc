@@ -126,10 +126,8 @@ export async function ticketFromLinear(id) {
   return { ...issue, bodies };
 }
 
-// Earlier decisions on this PR, from the comments the job itself posted
-// with GITHUB_TOKEN. Finality is judged again from the record each one
-// holds, so a decision an older version called final can be retried
-// when today's rules say it may.
+// Earlier decisions on this PR, from the job's own comments, with
+// finality judged again from each record by today's rules.
 export function priorDecisions(comments) {
   return comments
     .filter((c) => c.user?.type === 'Bot' && c.user?.login === BOT)
@@ -155,11 +153,8 @@ export function priorDecisions(comments) {
 
 // A decision that failed only because a check failed is made again once a
 // re-run turns it green; any other is final for that head commit.
-// The assessor isn't asked while a check fails, so its missing answer
-// doesn't make that decision final either. Nor does a merge that every
-// rule allowed but the merge App couldn't attempt (not set up, or its
-// token refused): once the App is fixed, a re-run merges it. A merge
-// GitHub itself refused (a conflict, a moved head) stays final.
+// Nor is a missing answer while a check fails (the assessor wasn't asked),
+// or a merge the App couldn't attempt; a merge GitHub refused is final.
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
   // The hold failed to post: a re-run posts it, so the owner isn't told yet.
@@ -400,12 +395,10 @@ export async function finish(out, answerPath) {
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
-  // The answer counts only when prepare asked for one, about what it showed
-  // the assessor, and nothing newer.
+  // The answer counts only if prepare asked for it, at this head.
   if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
-  // A check started while the assessor read: "owner needed" is recorded
-  // all the same, so re-running a check can't ask again; any other answer
-  // waits for the run that ends the wait.
+  // A check started meanwhile: "owner needed" is still recorded, so a
+  // re-run check can't ask again; another answer waits.
   if (c.waiting && !(answer && answer.decision !== 'low risk')) {
     summary(`${c.waiting}${prepared?.assess ? `; the assessor's answer about ${String(prepared.head).slice(0, 7)} is set aside, and the next run asks again` : ''}`);
     return 0;
@@ -427,8 +420,7 @@ export async function finish(out, answerPath) {
   // The App couldn't merge: the run shows red, since nothing asks the owner.
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // Hold first, so nothing failing after it leaves the change open.
-  // The ticket's name from its records when Linear can't be read now; it's
-  // read under that name too.
+  // Linear unread: the records' name, which holds are read under too.
   const holdId = String(ticket?.id ?? record.ticket ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     try {
