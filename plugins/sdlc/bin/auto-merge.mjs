@@ -19,7 +19,8 @@
 // GITHUB_OUTPUT, GH_TOKEN (reads, comments and the hold status), MERGE_APP_ID and
 // MERGE_APP_KEY (finish only: the owner's GitHub App that merges),
 // LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
-// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
+// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch),
+// SDLC_HOLD_RETRY_MS (tests: the wait between tries to post a hold).
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -49,9 +50,11 @@ const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 // A ticket left to the owner is held by a commit status the job posts on
 // the base branch's first commit. Nobody can delete or change a status,
-// only add one; a hold counts whatever its state, and only this bot's
-// count. So the hold outlives the label and comments anyone working on
-// the ticket can remove.
+// only add one, and any status on a ticket's hold context holds it,
+// whoever posted it and whatever its state: anyone can add a hold, nobody
+// can lift one, and filling the context so the job's own can't be posted
+// holds the ticket all the same. So the hold outlives the label and
+// comments anyone working on the ticket can remove.
 export const HOLD_CONTEXT = 'sdlc-merge-hold/';
 const BOT = 'github-actions[bot]';
 
@@ -176,11 +179,11 @@ export function isFinal(record) {
   return failed.some((n) => n !== 'checks_green');
 }
 
-// The holds the job posted, by ticket, from the anchor's statuses.
+// The holds on the anchor, by ticket.
 export function holdsFrom(statuses) {
   const held = new Map();
   for (const s of statuses) {
-    if (s.creator?.login !== BOT || !String(s.context).startsWith(HOLD_CONTEXT)) continue;
+    if (!String(s.context).startsWith(HOLD_CONTEXT)) continue;
     const id = String(s.context).slice(HOLD_CONTEXT.length).toUpperCase();
     if (!held.has(id)) held.set(id, s);
   }
@@ -293,6 +296,14 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
+// The records must name the ticket as Linear does: a hold is posted and
+// read under that name, and an alias (its UUID, another case) would put
+// it where a PR naming the ticket never looks.
+export function ticketNamed(named, ticket) {
+  if (ticket && ticket.identifier !== named) return { name: 'ticket_named', pass: false, detail: `The records are under .sdlc/records/${named}/, but Linear names the ticket ${ticket.identifier}` };
+  return { name: 'ticket_named', pass: true, detail: ticket ? `The records name ${ticket.identifier}` : `${named} couldn't be read to check its name` };
+}
+
 async function decide(ctxIn, assessment) {
   const { pr, checks, round } = ctxIn;
   let ctx;
@@ -303,7 +314,7 @@ async function decide(ctxIn, assessment) {
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
-  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record };
 }
 
@@ -428,10 +439,19 @@ export async function finish(out, answerPath) {
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // A final "owner needed" holds the ticket first, so nothing that fails
   // after it can leave the change open to another try.
-  const holdId = String(record.ticket ?? '').toUpperCase();
+  const holdId = String(ticket?.identifier ?? record.ticket ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     try {
-      await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
+      // A few tries: until the hold is posted, only comments hold the change.
+      for (let i = 0; ; i++) {
+        try {
+          await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
+          break;
+        } catch (e) {
+          if (i >= 2) throw e;
+          await new Promise((r) => setTimeout(r, Number(env.SDLC_HOLD_RETRY_MS ?? 5000) * (i + 1)));
+        }
+      }
     } catch (e) {
       // Not final, so the next run at this head posts it; until then the
       // PR comment holds the change. No ask: it would promise a hold.

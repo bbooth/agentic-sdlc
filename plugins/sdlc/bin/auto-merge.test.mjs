@@ -18,7 +18,7 @@ const { STAGE_TITLES, comment } = await import('./lib.mjs');
 // A project with its origin: main, and a ticket's branch whose records the
 // gates wrote and posted.
 let projectCount = 0;
-function project() {
+function project({ recordsDir = 'TRU-9', otherRoot = false } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'auto-merge-'));
   const work = join(root, 'work');
   const git = (cwd, ...args) => {
@@ -36,6 +36,16 @@ function project() {
   write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } }));
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'base');
+  if (otherRoot) {
+    // Unrelated history merged into main, newer than main's own first commit.
+    git(work, 'checkout', '-q', '--orphan', 'imported');
+    git(work, 'rm', '-rq', '--cached', '.');
+    writeFileSync(join(work, 'imported.txt'), 'x\n');
+    git(work, 'add', 'imported.txt');
+    spawnSync('git', ['commit', '-qm', 'imported'], { cwd: work, env: { ...process.env, GIT_AUTHOR_DATE: '2030-01-01T00:00:00Z', GIT_COMMITTER_DATE: '2030-01-01T00:00:00Z' } });
+    git(work, 'checkout', '-qf', 'main');
+    git(work, 'merge', '-q', '--no-edit', '--allow-unrelated-histories', 'imported');
+  }
   git(work, 'checkout', '-qb', 'fix/tru-9');
   write('services/identity/a.go', 'package a\n\nfunc A() int { return 1 }\n');
   write('services/identity/a_test.go', 'package a\n');
@@ -44,7 +54,7 @@ function project() {
   const reviewed = git(work, 'rev-parse', '--short', 'HEAD');
   const posted = [];
   for (const stage of ['build', 'verify', 'adversarial_review']) {
-    write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit: reviewed }, findings: [] }));
+    write(`.sdlc/records/${recordsDir}/${stage}-1.json`, JSON.stringify({ stage, ticket: recordsDir, round: 1, result: 'pass', inputs: { commit: reviewed }, findings: [] }));
     posted.push(`### Gate: ${STAGE_TITLES[stage]} (pass) · round 1\n- Inputs: branch fix/tru-9, commit ${reviewed}`);
   }
   git(work, 'add', '.sdlc');
@@ -97,7 +107,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === `/repos/o/r/commits/${head}/status`) return send(200, { statuses: [] });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
-      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); return send(200, page === 1 ? [...seen.holds, ...holds].reverse() : []); }
+      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...seen.holds, ...holds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
       const anchorPost = url.pathname.match(/^\/repos\/o\/r\/statuses\/([0-9a-f]{40})$/);
       if (anchorPost && req.method === 'POST') { if (holdPostStatus !== 201) return send(holdPostStatus, { message: 'Resource not accessible by integration' }); seen.order.push('hold'); seen.holds.push({ ...JSON.parse(body), sha: anchorPost[1], creator: { login: 'github-actions[bot]', type: 'Bot' } }); return send(201, {}); }
       if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
@@ -134,8 +144,8 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus } = {}) {
-  const p = project();
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot } = {}) {
+  const p = project({ recordsDir, otherRoot });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus });
   const out = join(p.root, 'merge');
@@ -143,7 +153,7 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   writeFileSync(ghOut, '');
   const event = join(p.root, 'event.json');
   writeFileSync(event, JSON.stringify({ repository: { id: 1 }, workflow_run: { head_sha: p.head, pull_requests: [{ number: 1, base: { repo: { id: 1 } } }] } }));
-  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', ...(branch ? { BRANCH: branch } : {}) };
+  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', SDLC_HOLD_RETRY_MS: '1', ...(branch ? { BRANCH: branch } : {}) };
   const prep = await run(p.checkout, env, ['prepare', '--out', out]);
   const outputs = Object.fromEntries(readFileSync(ghOut, 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
   let fin = null;
@@ -466,17 +476,18 @@ test('a held ticket stays with the owner for any change on any PR, with its labe
   // Already held: no second hold, but the owner is asked about this PR.
   assert.equal(seen.holds.length, 0);
   assert.ok(seen.linear.some((l) => /Waiting on owner: merge PR #1/.test(JSON.stringify(l))));
-  // Only the job's own status on that context holds.
-  for (const other of [{ ...hold, creator: { login: 'bbooth', type: 'User' } }, { ...hold, context: 'sdlc-merge-hold/TRU-10' }, { ...hold, context: 'ci' }]) {
+  // Anyone's status on that context holds; another ticket's or context's doesn't.
+  assert.equal((await scenario({ holds: [{ ...hold, state: 'success', creator: { login: 'bbooth', type: 'User' } }] })).seen.merges.length, 0);
+  for (const other of [{ ...hold, context: 'sdlc-merge-hold/TRU-10' }, { ...hold, context: 'ci' }]) {
     const free = await scenario({ holds: [other] });
     assert.equal(free.seen.merges.length, 1, JSON.stringify(other));
   }
 });
 
-test('holds are read by ticket from the bot\'s statuses alone', () => {
+test('holds are read by ticket from every status on their context, whoever posted it', () => {
   const bot = { login: 'github-actions[bot]' };
-  const held = holdsFrom([{ context: 'sdlc-merge-hold/TRU-9', creator: bot, description: 'new' }, { context: 'sdlc-merge-hold/TRU-9', creator: bot, description: 'old' }, { context: 'sdlc-merge-hold/TRU-3', creator: { login: 'someone' } }]);
-  assert.deepEqual([...held.keys()], ['TRU-9']);
+  const held = holdsFrom([{ context: 'sdlc-merge-hold/TRU-9', creator: bot, description: 'new' }, { context: 'sdlc-merge-hold/TRU-9', creator: bot, description: 'old' }, { context: 'sdlc-merge-hold/tru-3', creator: { login: 'someone' } }, { context: 'ci', creator: bot }]);
+  assert.deepEqual([...held.keys()], ['TRU-9', 'TRU-3']);
   assert.equal(held.get('TRU-9').description, 'new');
 });
 
@@ -521,4 +532,42 @@ test('a hold is matched on the ticket whatever its case', async () => {
   const { seen } = await scenario({ holds: [hold] });
   assert.equal(seen.merges.length, 0);
   assert.equal(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, false);
+});
+
+test("a hold context filled by someone else so the job's hold can't be posted holds the ticket all the same", async () => {
+  const flood = Array.from({ length: 1000 }, (_, i) => ({ context: 'sdlc-merge-hold/TRU-9', state: 'success', description: `filler ${i}`, creator: { login: 'bbooth', type: 'User' } }));
+  const { outputs, seen } = await scenario({ holds: flood, holdPostStatus: 422 });
+  assert.equal(outputs.assess, 'false');
+  assert.equal(seen.merges.length, 0);
+  assert.equal(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, false);
+  assert.match(seen.prComments[0], /final=true -->/);
+});
+
+test('a hold past the first page of statuses is still read', async () => {
+  const others = Array.from({ length: 150 }, (_, i) => ({ context: `ci/${i}`, state: 'success', creator: { login: 'github-actions[bot]', type: 'Bot' } }));
+  const hold = { context: 'sdlc-merge-hold/TRU-9', state: 'failure', description: 'PR #4', creator: { login: 'github-actions[bot]', type: 'Bot' } };
+  // Listed newest first, so the older hold is on page 2.
+  const { seen } = await scenario({ holds: [hold, ...others] });
+  assert.equal(seen.merges.length, 0);
+  assert.equal(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, false);
+});
+
+test('records under another name for the ticket go to the owner, and the hold is posted under the name Linear gives', async () => {
+  for (const recordsDir of ['c696637b-fa96-421d-b117-d78e3cf91973', 'tru-9']) {
+    const { outputs, seen } = await scenario({ recordsDir });
+    assert.equal(outputs.assess, 'false', recordsDir);
+    assert.equal(seen.merges.length, 0, recordsDir);
+    const check = recordIn(seen.prComments[0]).checks.find((c) => c.name === 'ticket_named');
+    assert.deepEqual([check.pass, check.detail], [false, `The records are under .sdlc/records/${recordsDir}/, but Linear names the ticket TRU-9`]);
+    assert.deepEqual(seen.holds.map((h) => h.context), ['sdlc-merge-hold/TRU-9'], recordsDir);
+  }
+});
+
+test("the anchor is main's first commit along first parents, whatever history was merged in", async () => {
+  const { p, seen } = await scenario({ otherRoot: true });
+  const first = spawnSync('git', ['rev-list', '--first-parent', '--max-parents=0', 'origin/main'], { cwd: p.checkout, encoding: 'utf8' }).stdout.trim();
+  const roots = spawnSync('git', ['rev-list', '--max-parents=0', 'origin/main'], { cwd: p.checkout, encoding: 'utf8' }).stdout.trim().split('\n');
+  assert.equal(roots.length, 2);
+  assert.notEqual(roots[0], first, 'the merged root lists first, so the test tells the two apart');
+  assert.equal(seen.anchorRead, first);
 });

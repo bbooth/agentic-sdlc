@@ -98,9 +98,11 @@ decides: the job holds the ticket with a commit status
 commit of the PR's base branch, the default branch's for the PRs it
 merges, and from then on none of the ticket's PRs merges on its own,
 whatever change or PR comes next. A status can be added but never
-deleted or changed, and the hold counts whatever its state, so taking
-the label off or deleting the job's comments doesn't lift it: the owner
-merges those PRs. Only a decision a
+deleted or changed, and any status on that context holds the ticket,
+whoever posted it and whatever its state, so taking the label off or
+deleting the job's comments doesn't lift it: the owner merges those PRs.
+A PR whose records aren't under the ticket's own Linear identifier
+(`.sdlc/records/TRU-58/`, not its UUID) goes to the owner. Only a decision a
 re-run can change (a check that failed, a ticket Linear couldn't serve,
 a merge App that couldn't merge) is recorded without asking.
 
