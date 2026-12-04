@@ -140,10 +140,8 @@ To opt a repo in:
    effect once that is on the base branch.
 
 To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to
-`off`. Unset or `on` leaves it on; any other value turns it off. A run
-reads it when it starts, so it stops every run that starts after; a run
-already going (the assessor can take up to 20 minutes) or queued may
-still merge. To stop those too, cancel them under Actions > Auto-merge.
+`off` (unset or `on` is on). Runs read it when they start: cancel any
+already going or queued under Actions > Auto-merge.
 
 ## What a project keeps
 
