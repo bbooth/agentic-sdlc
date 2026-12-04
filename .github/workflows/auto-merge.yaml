@@ -1,17 +1,10 @@
 name: Auto-merge
 
-# The ticket pipeline's merge decision, for a project that opted in with
-# `autoMerge.enabled` in its .sdlc/config.json. A project calls it from a
-# workflow on workflow_run, as each of its PR workflows completes (see
-# the README and templates/workflows/auto-merge.yaml). Once every check at
-# a ticket PR's head is green it runs the rules (check-merge.mjs), then the
-# risk assessor, then squash merges that exact commit with the owner's
-# GitHub App, and posts the record on the PR and the ticket. Anything else
-# asks the owner on the ticket (`Waiting on owner`).
-#
-# Everything that judges comes from agentic-sdlc at `sdlc-ref` and the
-# project's base branch, never from the PR: the gate scripts, the
-# assessor's instructions and the config.
+# The ticket pipeline's merge decision (README "Auto-merge"), called on
+# workflow_run as each PR workflow completes. Once every check at a ticket
+# PR's head is green: the rules, the risk assessor, then a squash merge of
+# that commit with the owner's App, or an ask on the ticket. What judges
+# comes from agentic-sdlc at `sdlc-ref` and the base branch, never the PR.
 on:
   workflow_call:
     inputs:
@@ -46,14 +39,10 @@ on:
         description: The Environment holding SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN, limited to the default branch
         type: string
         default: sdlc-auto-merge
-    # The merge App's key and the Claude token are never passed in: they
-    # live in the Environment, which only the default branch's runs can
-    # use, so a workflow or a dispatch from any other branch can't read
-    # them and merge around the rules.
+    # The App key and the Claude token live in the Environment, which only
+    # the default branch's runs can use, so no other branch can read them.
     secrets:
-      # Declared so the job can name them; a caller passes neither. With
-      # `environment:` on the job, GitHub uses the Environment's secret of
-      # the same name.
+      # Declared so the job can name them; the Environment supplies them.
       SDLC_MERGE_APP_KEY:
         description: Don't pass it; it comes from the Environment
         required: false
@@ -87,11 +76,8 @@ jobs:
       run:
         working-directory: project
     steps:
-      # The default branch; the job checks out the PR's head itself, by the
-      # commit GitHub has for it. No token is left in the checkout. The
-      # scripts and the assessor's instructions run from the agentic-sdlc
-      # checkout beside it, and OUT is outside it too, so nothing in the PR
-      # judges the PR.
+      # The job checks out the PR's head itself; the scripts run from the
+      # agentic-sdlc checkout beside it, and OUT is outside it too.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
