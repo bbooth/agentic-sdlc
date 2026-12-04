@@ -11,6 +11,7 @@
     { "name": "plugin", "cwd": ".", "when": ["^plugins/", "^package\\.json$"], "commands": ["npm test", "npm run check:examples"] },
     { "name": "workflows", "cwd": ".", "when": ["^\\.github/workflows/"], "tool": "go", "commands": ["go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"] }
   ],
+  "autoMerge": { "enabled": true },
   "onEdit": [],
   "evidence": { "e2e": [], "browser": [] },
   "reviewScopes": [
