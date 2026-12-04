@@ -17,6 +17,7 @@ const { STAGE_TITLES, comment } = await import('./lib.mjs');
 
 // A project with its origin: main, and a ticket's branch whose records the
 // gates wrote and posted.
+let projectCount = 0;
 function project() {
   const root = mkdtempSync(join(tmpdir(), 'auto-merge-'));
   const work = join(root, 'work');
@@ -47,7 +48,8 @@ function project() {
     posted.push(`### Gate: ${STAGE_TITLES[stage]} (pass) · round 1\n- Inputs: branch fix/tru-9, commit ${reviewed}`);
   }
   git(work, 'add', '.sdlc');
-  git(work, 'commit', '-qm', 'records');
+  // A head of its own each time, even for the same change in the same second.
+  git(work, 'commit', '-qm', `records ${++projectCount}`);
   const head = git(work, 'rev-parse', 'HEAD');
   const origin = join(root, 'origin.git');
   git(root, 'clone', '-q', '--bare', work, origin);
