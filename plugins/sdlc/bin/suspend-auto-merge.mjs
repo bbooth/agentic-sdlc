@@ -31,9 +31,10 @@ export const autoMerged = (pr) => Boolean(pr?.merged) && pr.merged_by?.type === 
 
 // The issue, named where no token can take it back.
 async function mark(pr, number) {
+  const shallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).stdout.trim() !== 'false';
   const root = spawnSync('git', ['rev-list', '--first-parent', '--max-parents=0', pr.merge_commit_sha], { encoding: 'utf8' });
-  const anchor = root.status === 0 ? root.stdout.trim().split('\n')[0] : '';
-  if (!anchor) throw new Error(`Opened #${number}, but couldn't find ${String(pr.merge_commit_sha).slice(0, 7)}'s first commit to mark it: fetch the repo and run this again`);
+  const anchor = root.status === 0 && !shallow ? root.stdout.trim().split('\n')[0] : '';
+  if (!anchor) throw new Error(`Opened #${number}, but couldn't find ${String(pr.merge_commit_sha).slice(0, 7)}'s first commit to mark it: run this again in a full clone`);
   const r = await gh(`/statuses/${anchor}`, { method: 'POST', body: { state: 'failure', context: `${STATUS_PREFIX}${number}`, description: `Auto-merge suspended until the owner closes #${number}` } });
   if (!r.ok) throw new Error(`Opened #${number}, but couldn't mark it on ${anchor.slice(0, 7)} (${r.status})`);
 }

@@ -107,7 +107,8 @@ While an issue labelled `sdlc-auto-merge-suspended` (or named by a
 `sdlc-auto-merge-suspended/<N>` status on that first commit) is open, or
 was closed by anyone but the user who owns the repo, every ticket goes to
 the owner and stays held; in a repo an organization owns, any person's
-close counts. A suspension list that can't be read decides nothing.
+close counts. A suspension list that can't be read, or a mark naming no
+issue, decides nothing until the owner looks.
 
 To opt a repo in:
 

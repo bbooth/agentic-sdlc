@@ -625,11 +625,15 @@ test('a commit status that failed at the head fails the checks, whatever was pos
   assert.equal((await scenario({ headStatuses: [st('success'), st('pending')] })).seen.merges.length, 1);
 });
 
-test('switched off: nothing is decided, posted, held or asked', async () => {
+test('switched off: nothing is decided, posted or held; the owner is asked once', async () => {
   const { prep, outputs, seen } = await scenario({ switchValue: 'off' });
   assert.match(prep.stdout, /nothing decided, auto-merge is switched off/);
   assert.deepEqual(outputs, { act: 'false', assess: 'false' });
-  assert.deepEqual([seen.prComments, seen.holds, seen.labels, seen.merges], [[], [], [], []]);
+  assert.deepEqual([seen.prComments, seen.holds, seen.merges, seen.labels.length], [[], [], [], 1]);
+  const ask = seen.linear.find((l) => /commentCreate/.test(l.query)).variables.input.body;
+  assert.equal(ask, 'Waiting on owner: merge PR #1 (https://github.example/o/r/pull/1)\n\nauto-merge is switched off.');
+  const again = await scenario({ switchValue: 'off', posted: (p) => [...p, ask] });
+  assert.ok(!again.seen.linear.some((l) => /commentCreate/.test(l.query)));
   assert.equal(isFinal({ checks: [{ name: 'switched_on', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'x' }] }), false);
 });
 

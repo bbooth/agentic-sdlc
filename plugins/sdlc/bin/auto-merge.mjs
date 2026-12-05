@@ -340,7 +340,16 @@ export async function prepare(out) {
   process.exitCode = 0;
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
-  if (off) { summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); return 0; }
+  if (off) {
+    summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false');
+    // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
+    const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
+    if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
+      const body = `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.`;
+      try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
+    }
+    return 0;
+  }
   const unread = record.checks.find((x) => !x.pass && x.name === 'not_suspended' && / couldn't be read$/.test(x.detail));
   if (unread) { summary(`PR #${c.pr.number}: nothing decided, ${unread.detail}; re-run the job`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1; return 0; }
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
