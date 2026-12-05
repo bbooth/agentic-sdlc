@@ -37,10 +37,10 @@ own settings.
     against, and a small Rust one.
   - `templates/workflows/`: the CI callers a project copies.
 
-- `.github/workflows/pr-review.yaml`, `rollout-watch.yaml` and
-  `auto-merge.yaml`: reusable workflows for the PR review gate, the
-  rollout watch and the merge decision, which projects call from their
-  own CI.
+- `.github/workflows/pr-review.yaml` and `rollout-watch.yaml`: reusable
+  workflows for the PR review gate and the rollout watch, which projects
+  call from their own CI.
+- `.github/workflows/auto-merge.yaml`: the reusable merge decision.
 
 ## Using it in a project
 
