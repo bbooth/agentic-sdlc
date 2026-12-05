@@ -126,6 +126,9 @@ To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to
 `off` (unset or `on` is on). Runs read it when they start: cancel any
 already going or queued under Actions > Auto-merge.
 
+Callers from before the Environment: drop `merge-app-key` and `claude-token`,
+add `actions: read` and `statuses: write`, and move both secrets as in step 2.
+
 ## What a project keeps
 
 A project's own settings live under its `.sdlc/`. The plugin's

@@ -133,7 +133,7 @@ owner merges the result. Everything goes in one PR.
       for the app's cluster) and set the runner, if there's a rollout
       watch;
     - create the `no-ticket` label, and `breaking-ok` if CI reads it;
-    - for auto-merge, README "Auto-merge" steps 1 to 3: the merge App,
+    - for auto-merge, README "Auto-merge" steps 1 to 3 and 5: the merge App,
       the secrets and Environment, and the two rulesets;
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.

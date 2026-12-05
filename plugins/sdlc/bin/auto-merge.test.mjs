@@ -112,7 +112,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       }
       if (url.pathname === `/repos/o/r/commits/${head}/statuses`) return send(200, headStatuses.slice((page - 1) * 100, page * 100));
       const jobsOf = url.pathname.match(/^\/repos\/o\/r\/actions\/runs\/(\d+)\/jobs$/);
-      if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
+      if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ ...checkRuns.find((r) => r.id === id), id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
       if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...seen.holds, ...holds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }

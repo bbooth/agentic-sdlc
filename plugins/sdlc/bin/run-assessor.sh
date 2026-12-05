@@ -13,7 +13,7 @@ dir=$1 agent=$2 answer=$3
 # Only this run's answer can count.
 rm -f "$answer"
 if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-  echo "No claude-token secret: the assessor can't run, so the owner merges."
+  echo "No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment: the assessor can't run, so the owner merges."
   exit 0
 fi
 tmp=$(mktemp -d)

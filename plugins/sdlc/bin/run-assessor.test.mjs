@@ -50,7 +50,7 @@ test('with no token, or no claude to run, there is no answer and the step still 
   writeFileSync(s.answer, 'a stale answer');
   const r = s.run({});
   assert.equal(r.status, 0);
-  assert.match(r.stdout, /No claude-token secret/);
+  assert.match(r.stdout, /No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment/);
   assert.ok(!existsSync(s.answer));
   writeFileSync(s.answer, 'a stale answer');
   const broken = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok', CLAUDE_BIN: join(s.root, 'missing') });

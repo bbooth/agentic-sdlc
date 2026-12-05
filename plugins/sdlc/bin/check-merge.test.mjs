@@ -239,9 +239,9 @@ test('a pending or failing check at the head holds the merge', () => {
     assert.match(checks.find((c) => c.name === 'checks_green').detail, new RegExp(`Failing at the head: ci \\(${conclusion}\\)`));
   }
   // A re-run replaces an attempt in its own workflow run; a success anywhere else hides nothing.
-  const at = (id, workflowRun, name, conclusion) => ({ id, workflowRun, name, status: 'completed', conclusion });
+  const at = (id, workflowRun, name, conclusion) => ({ id, workflowRun, details_url: `run/${workflowRun}`, name, status: 'completed', conclusion });
   assert.deepEqual(checksAtHead({ checkRuns: [at(2, 7, 'ci', 'success'), at(1, 7, 'ci', 'failure'), at(3, 8, 'gate', 'cancelled'), at(4, 8, 'gate', 'success')] }).failing, []);
-  assert.deepEqual(checksAtHead({ checkRuns: [at(1, 7, 'ci', 'failure'), at(2, undefined, 'ci', 'success'), at(3, 8, 'gate', 'success'), at(4, 8, 'gate', 'cancelled')] }).failing, ['ci (failure)', 'gate (cancelled)']);
+  assert.deepEqual(checksAtHead({ checkRuns: [at(1, 7, 'ci', 'failure'), at(2, undefined, 'ci', 'success'), at(3, 8, 'gate', 'success'), at(4, 8, 'gate', 'cancelled')] }).failing, ['ci (failure; re-run run/7 to clear it)', 'gate (cancelled; re-run run/8 to clear it)']);
   // Any failure at the head counts: anyone can post a success over it.
   assert.deepEqual(checksAtHead({ statuses: [{ context: 'ext', state: 'success' }, { context: 'ext', state: 'failure' }] }), { count: 1, pending: [], failing: ['ext (failed at this commit)'] });
   assert.equal(checksAtHead({ statuses: [{ context: 'ext', state: 'error' }] }).failing[0], 'ext (failed at this commit)');
