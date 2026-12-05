@@ -1,6 +1,6 @@
 # The pipeline auto-merging its own low-risk ticket PRs. Pinned, not ./,
-# so a PR can't change the job that decides it. The pin is TRU-58's branch
-# until that merges, for its end-to-end test; then main.
+# so a PR can't change the job that decides it. Its secrets come from the
+# sdlc-auto-merge Environment (README "Auto-merge"), except the Linear key.
 #
 # agentic-sdlc deploys nothing, so no canary watches what ships: any PR
 # that changes the plugin or the reusable workflows needs the owner. Only
@@ -20,20 +20,19 @@ concurrency:
   cancel-in-progress: false
 jobs:
   auto-merge:
-    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@4db666aa5e7e65b966796133ab2377c9c6e8ef85
+    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@f3134072ee98e9e71a32087961c51bcec985616f
     permissions:
       contents: read
       checks: read
-      statuses: read
+      actions: read
+      statuses: write
       pull-requests: write
       issues: write
     with:
-      sdlc-ref: 4db666aa5e7e65b966796133ab2377c9c6e8ef85
+      sdlc-ref: f3134072ee98e9e71a32087961c51bcec985616f
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
       branch: ${{ inputs.branch }}
       switch: ${{ vars.SDLC_AUTO_MERGE }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
     secrets:
-      merge-app-key: ${{ secrets.SDLC_MERGE_APP_KEY }}
-      claude-token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       linear-api-key: ${{ secrets.LINEAR_API_KEY }}
