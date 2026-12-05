@@ -54,7 +54,7 @@ metrics. You run the stage; the `outcome-analyst` agent measures, and
    their words on the ticket. Mark it as an ask (`Waiting on owner`, see
    the constitution) until they do.
    For each task whose PR an app merged (the PR's `merged_by` is a Bot),
-   suspend auto-merge for its repo, from an up-to-date clone of it:
+   suspend auto-merge for its repo, from a full clone of it:
    `GH_TOKEN=$(gh auth token) GITHUB_REPOSITORY=<owner/repo> node <plugin>/bin/suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage outcome`.
    Say in the ask which PRs were auto-merged, and that auto-merge stays
    suspended until the owner closes the issue by hand.

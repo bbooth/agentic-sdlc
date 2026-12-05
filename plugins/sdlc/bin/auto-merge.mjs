@@ -345,8 +345,7 @@ export async function prepare(out) {
     // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
     const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
     if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
-      const body = `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.`;
-      try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
+      try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.` } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
     }
     return 0;
   }

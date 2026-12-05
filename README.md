@@ -76,12 +76,9 @@ and ask Claude to onboard the repo. By hand:
    each merge: copy `plugins/sdlc/templates/workflows/rollout-watch.yaml`,
    pinned the same way, with a runner that can reach the cluster and a
    read-only kubeconfig in the `ROLLOUT_WATCH_KUBECONFIG` secret. It finds the ticket from the records the merge added, waits for the
-   canary to finish, and comments the gate record on the merged PR. When
-   the rollout of a PR the Auto-merge job merged fails, it opens an issue
-   labelled `sdlc-auto-merge-suspended` and marks it with a commit status,
-   so the caller grants `issues: write` and `statuses: write` (the
-   template does). Auto-merge stays off for the repo
-   until the owner closes that issue by hand.
+   canary to finish, and comments the gate record on the merged PR. A
+   failed auto-merged release suspends auto-merge (below), so the caller
+   grants `issues: write` and `statuses: write`, as the template does.
 5. Optionally, let low-risk ticket PRs merge without the owner (see
    [Auto-merge](#auto-merge)).
 6. Run `spec-ticket` on the first piece of work.
@@ -103,12 +100,10 @@ Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 A failed or cancelled check counts until its own workflow run is re-run.
-While an issue labelled `sdlc-auto-merge-suspended` (or named by a
-`sdlc-auto-merge-suspended/<N>` status on that first commit) is open, or
-was closed by anyone but the user who owns the repo, every ticket goes to
-the owner and stays held; in a repo an organization owns, any person's
-close counts. A suspension list that can't be read, or a mark naming no
-issue, decides nothing until the owner looks.
+A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
+issue, named by a status on that first commit. Until the user who owns the
+repo (any person, if an organization does) closes it by hand, every ticket
+goes to the owner and stays held. An unreadable or dangling one decides nothing.
 
 To opt a repo in:
 

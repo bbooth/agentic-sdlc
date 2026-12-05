@@ -75,13 +75,11 @@ then too: `check-outcome.mjs` needs every task's Rollout to have passed.
    the options. Reverting, fixing forward and retrying are the owner's
    call and go through a new ticket or their say-so. Mark it as an ask
    (`Waiting on owner`, see the constitution) until they decide.
-   If the Auto-merge job merged the PR, the Rollout watch opened (or
-   commented on) the `sdlc-auto-merge-suspended` issue. If it didn't run
-   or failed, do that yourself from an up-to-date clone of the repo:
+   If an app merged the PR and the Rollout watch didn't suspend auto-merge,
+   do it from a full clone of the repo:
    `GH_TOKEN=$(gh auth token) GITHUB_REPOSITORY=<owner/repo> node <plugin>/bin/suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage rollout`.
-   Say in the ask that the PR was auto-merged and failed, and that
-   auto-merge is suspended for the repo until the owner closes that issue
-   by hand.
+   Say in the ask that auto-merge is suspended until the owner closes the
+   issue by hand.
 
 ## Rules
 
