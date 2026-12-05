@@ -145,10 +145,8 @@ export function priorDecisions(comments) {
     .filter(Boolean);
 }
 
-// A decision that failed only because a check failed is made again once a
-// re-run turns it green; any other is final for that head commit.
-// Nor is a missing answer while a check fails (the assessor wasn't asked),
-// or a merge the App couldn't attempt; a merge GitHub refused is final.
+// Final for the head commit, unless a re-run can change it: a failed check,
+// no answer while one failed, or a merge the App couldn't attempt.
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
   // Off for now, or not yet opted in: decided once it's on.
@@ -156,9 +154,8 @@ export function isFinal(record) {
   // The hold failed to post: a re-run posts it, so the owner isn't told yet.
   if (bad.some((c) => c.name === 'held')) return false;
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
-  // A ticket Linear couldn't serve is tried again, like a failed check.
+  // A ticket Linear couldn't serve is tried again; the assessor wasn't asked then.
   const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
-  // The assessor isn't asked then either, so its missing answer doesn't count.
   if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
   // A missing answer is retried after a failed check, final otherwise.
   const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
@@ -413,15 +410,13 @@ export async function finish(out, answerPath) {
 
   // The App couldn't merge: the run shows red, since nothing asks the owner.
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
-  // Hold first, so nothing failing after it leaves the change open.
-  // Linear unread: the records' name, which holds are read under too.
+  // Hold first, so nothing failing after it leaves the change open; Linear unread, under the records' name.
   const holdId = String(ticket?.id ?? record.ticket ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
     const body = { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) };
     // Three tries: until the hold is posted, only comments hold the change.
     const post = (i) => gh(`/statuses/${c.anchor}`, { method: 'POST', body }).catch(async (e) => { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, Number(env.SDLC_HOLD_RETRY_MS ?? 5000) * (i + 1))); return post(i + 1); });
     try { await post(0); } catch (e) {
-      // Not final, so a re-run posts it; the PR comment holds the change till then.
       summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
       process.exitCode = 1;
       record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${record.ticket} for the owner: ${e.message.slice(0, 200)}` }] });

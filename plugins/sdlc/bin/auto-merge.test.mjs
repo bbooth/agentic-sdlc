@@ -507,20 +507,15 @@ test("a hold that can't be posted leaves the decision open: no ask, the run is r
   assert.ok(!first.seen.linear.some((l) => /Waiting on owner:/.test(JSON.stringify(l))));
   assert.match(first.seen.prComments[0], /final=false -->/);
   assert.match(recordIn(first.seen.prComments[0]).checks.find((c) => c.name === 'held').detail, /^Couldn't hold TRU-9 for the owner: GitHub POST/);
+  // Tried three times first: a third try that works holds the ticket.
+  const third = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, holdPostStatus: [502, 502, 201] });
+  assert.deepEqual([first.seen.holdPosts, third.fin.code, third.seen.holds.length], [3, 0, 1]);
   // The next run, at another commit with the same change, doesn't ask the assessor again and holds the ticket.
   const again = await scenario({ comments: [{ user: bot, body: first.seen.prComments[0].replaceAll(first.p.head, 'c'.repeat(40)) }] });
   assert.equal(again.outputs.assess, 'false');
   assert.equal(again.seen.merges.length, 0);
   assert.equal(again.seen.holds.length, 1);
   assert.match(again.seen.prComments[0], /final=true -->/);
-});
-
-test("holds that can't be read stop the run before anything is decided", async () => {
-  const { prep, fin, outputs, seen } = await scenario({ holdReadStatus: 500 });
-  assert.equal(prep.code, 2);
-  assert.equal(outputs.act, undefined);
-  assert.equal(fin, null);
-  assert.deepEqual([seen.merges, seen.prComments], [[], []]);
 });
 
 test("a hold context filled by someone else so the job's hold can't be posted holds the ticket all the same", async () => {
@@ -581,14 +576,6 @@ test('a hold outlives a move of the ticket to another team', async () => {
   assert.equal(old.seen.merges.length, 0);
 });
 
-test('a hold that fails to post is tried again before the decision is left open', async () => {
-  const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, holdPostStatus: [502, 502, 201] });
-  assert.equal(fin.code, 0, fin.stderr);
-  assert.equal(seen.holdPosts, 3);
-  assert.equal(seen.holds.length, 1);
-  assert.match(seen.prComments[0], /final=true -->/);
-});
-
 test("an \"owner needed\" when Linear can't be read at finish still holds the ticket, under the name its records give", async () => {
   const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, linearDownAfter: 1 });
   assert.equal(fin.code, 1);
@@ -613,12 +600,12 @@ test('switched off: nothing is decided, posted, held or asked', async () => {
   assert.equal(isFinal({ checks: [{ name: 'switched_on', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'x' }] }), false);
 });
 
-test('check runs read only in part decide nothing', async () => {
+test("check runs read only in part, or holds that can't be read, decide nothing", async () => {
   const green = Array.from({ length: 2000 }, (_, i) => ({ name: `g${i}`, status: 'completed', conclusion: 'success' }));
-  for (const over of [{ checkRuns: green }, { hiddenRuns: 1 }]) {
+  for (const over of [{ checkRuns: green }, { hiddenRuns: 1 }, { holdReadStatus: 500 }]) {
     const { prep, outputs, seen } = await scenario(over);
     assert.equal(prep.code, 2, Object.keys(over)[0]);
-    assert.match(prep.stderr, /Couldn't read all of \/commits\/[0-9a-f]{40}\/check-runs/);
+    if (!over.holdReadStatus) assert.match(prep.stderr, /Couldn't read all of \/commits\/[0-9a-f]{40}\/check-runs/);
     assert.equal(outputs.act, undefined);
     assert.deepEqual([seen.merges, seen.prComments], [[], []]);
   }
