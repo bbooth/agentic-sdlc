@@ -6,18 +6,19 @@
 //   node bin/auto-merge.mjs prepare --out <dir>
 //   node bin/auto-merge.mjs finish --out <dir> [--assessment <answer.json>]
 //
-// `prepare` waits out pending checks, checks the head out and runs the
-// rules; when only the assessor's answer is missing it writes what the
-// assessor reads to <dir>/assess. `finish` judges again with the answer,
-// merges on "low risk", posts the record, and on "owner needed" holds the
-// ticket and asks the owner.
+// `prepare` finds the PR, waits out pending checks (it decides nothing
+// while any check at the head is running), checks the head out, and runs
+// the rules. When only the assessor's answer is missing it writes what the
+// assessor reads to <dir>/assess and says assess=true. `finish` judges
+// again from scratch with the answer, merges the head commit on "low
+// risk", and posts the record on the PR and the ticket; on "owner needed"
+// it asks the owner on the ticket with the `Waiting on owner` label.
 //
 // Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_RUN_ID,
-// GITHUB_OUTPUT, GH_TOKEN (reads, comments and the hold status), MERGE_APP_ID and
+// GITHUB_OUTPUT, GH_TOKEN (reads and comments), MERGE_APP_ID and
 // MERGE_APP_KEY (finish only: the owner's GitHub App that merges),
 // LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
-// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch),
-// SDLC_HOLD_RETRY_MS (tests: the wait between tries to post a hold).
+// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
