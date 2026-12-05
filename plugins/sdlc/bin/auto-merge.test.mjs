@@ -96,7 +96,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         return send(400, { errors: [{ message: 'unknown' }] });
       }
       if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
-      if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return issues === 'down' ? send(502, { message: 'Bad Gateway' }) : send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.map(({ closed_by, ...i }) => i) : []);
+      if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return issues === 'down' ? send(502, { message: 'Bad Gateway' }) : send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.filter((i) => !i.unlabelled).map(({ closed_by, ...i }) => i) : []);
       const one = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}`);
       if (one && req.method === 'GET') return send(200, one);
       if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && url.searchParams.get('state') === 'open' ? [{ number: 1 }] : []);
@@ -332,6 +332,10 @@ test('an open suspension issue, or one an app closed, makes the next PR owner ne
   // Closed by the owner by hand: it merges again.
   const { seen } = await scenario({ issues: [{ number: 5, state: 'closed', closed_by: { login: 'o', type: 'User' } }] });
   assert.equal(seen.merges.length, 1);
+  // Unlabelled by a branch's workflow: the anchor's mark still names it.
+  const relabelled = await scenario({ issues: [{ number: 5, state: 'open', unlabelled: true }], holds: [{ context: 'sdlc-auto-merge-suspended/5', state: 'failure' }] });
+  assert.deepEqual(relabelled.seen.merges, []);
+  assert.ok(recordIn(relabelled.seen.prComments[0]).checks.some((c) => c.name === 'not_suspended' && !c.pass && /#5/.test(c.detail)));
   // Unreadable: nothing decided or posted, and the failed job is re-run.
   const down = await scenario({ issues: 'down' });
   assert.deepEqual([down.seen.merges, down.seen.labels, down.seen.prComments, down.seen.holds], [[], [], [], []]);

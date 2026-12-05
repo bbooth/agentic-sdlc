@@ -55,13 +55,17 @@ say so and stop.
      A label can only be added once the PR exists, so the first CI run
      starts without it; adding it starts the run that counts.
    Link the PR on the ticket, set its status to In Review, and swap the
-   Stage label to **PR review**. Don't merge, ever. If the repo has an
-   Auto-merge workflow (`.github/workflows/auto-merge.yaml`), it decides
+   Stage label to **PR review**. Don't merge, ever. Auto-merge is on when
+   the repo has `.github/workflows/auto-merge.yaml`, the base branch's
+   `.sdlc/config.json` has `"autoMerge": { "enabled": true }`, and the
+   repo variable `SDLC_AUTO_MERGE` is unset or `on`
+   (`gh api repos/<owner>/<repo>/actions/variables/SDLC_AUTO_MERGE`; a
+   404 is unset, any other failure counts as off). Then the job decides
    once every check is green: it merges a low-risk PR, or posts its
    `merge` record and asks the owner on the ticket itself. Otherwise ask
    the owner now: the `Waiting on owner` label and a comment whose first
-   line is "Waiting on owner: merge PR #N", with the reason "auto-merge
-   is off for this repo".
+   line is "Waiting on owner: merge PR #N", with the reason (no workflow,
+   not opted in, or switched off).
    The `PR review` check on the PR is that stage's gate. If it fails on
    the description (ticket not named, no Test plan checklist, a finding
    missing from Open findings), fix the description; the check re-runs.

@@ -25,6 +25,7 @@ import { createSign } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { STATUS_PREFIX } from './suspend-auto-merge.mjs';
 
 // The rules read the project's config when they load, and the config is
 // the PR's base branch's: they load once context() has written it out.
@@ -249,14 +250,16 @@ async function context(out) {
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
   // Along first parents, so merged unrelated history can't move the anchor.
   const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
-  const holds = holdsFrom(await pages(`/commits/${anchor}/statuses`, null, 100));
+  const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
+  const holds = holdsFrom(marks);
+  const suspendedBy = [...new Set(marks.map((s) => String(s.context)).filter((c) => c.startsWith(STATUS_PREFIX)).map((c) => Number(c.slice(STATUS_PREFIX.length))))];
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
   // A head that told Actions to skip its workflows has nothing honest to judge.
   if (/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im.test(git(['log', '-1', '--format=%B', head]))) checks.statuses.push({ context: 'CI skipped by the head commit', state: 'failure' });
-  return { pr, head, prior, waiting, anchor, holds, checks: checksAtHead(checks), round: prior.length + 1 };
+  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -269,15 +272,16 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
-// The repo's suspension issues, with who closed each closed one; undefined
-// when they can't be read, which counts as suspended. There are few: one
-// per failed auto-merged release, read one at a time.
-async function suspensions() {
+// The repo's suspension issues, by label or by the anchor's marks (which a
+// relabel can't undo), with who closed each closed one; undefined when
+// they can't be read. There are few, read one at a time.
+async function suspensions(marked = []) {
   try {
-    const issues = (await pages(`/issues?state=all&labels=${SUSPENDED}`)).filter((i) => !i.pull_request);
+    const labelled = (await pages(`/issues?state=all&labels=${SUSPENDED}`)).filter((i) => !i.pull_request).map((i) => i.number);
     const out = [];
-    for (const i of issues) {
-      out.push({ number: i.number, state: i.state, closedBy: i.state === 'closed' ? ((await gh(`/issues/${i.number}`)).json.closed_by ?? null) : null });
+    for (const n of new Set([...labelled, ...marked])) {
+      const i = (await gh(`/issues/${n}`)).json;
+      out.push({ number: n, state: i.state, closedBy: i.state === 'closed' ? (i.closed_by ?? null) : null });
     }
     return out;
   } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); process.exitCode = 1; return undefined; }
@@ -296,7 +300,7 @@ async function decide(ctxIn, assessment) {
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
   let record = judge(ctx, {
     round, checks, assessment,
-    suspensions: await suspensions(),
+    suspensions: await suspensions(ctxIn.suspendedBy),
     repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,

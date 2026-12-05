@@ -78,8 +78,9 @@ and ask Claude to onboard the repo. By hand:
    read-only kubeconfig in the `ROLLOUT_WATCH_KUBECONFIG` secret. It finds the ticket from the records the merge added, waits for the
    canary to finish, and comments the gate record on the merged PR. When
    the rollout of a PR the Auto-merge job merged fails, it opens an issue
-   labelled `sdlc-auto-merge-suspended`, so the caller grants
-   `issues: write` (the template does). Auto-merge stays off for the repo
+   labelled `sdlc-auto-merge-suspended` and marks it with a commit status,
+   so the caller grants `issues: write` and `statuses: write` (the
+   template does). Auto-merge stays off for the repo
    until the owner closes that issue by hand.
 5. Optionally, let low-risk ticket PRs merge without the owner (see
    [Auto-merge](#auto-merge)).
@@ -102,9 +103,11 @@ Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 A failed or cancelled check counts until its own workflow run is re-run.
-While an issue labelled `sdlc-auto-merge-suspended` is open, or was closed
-by anyone but the user who owns the repo, every ticket goes to the owner
-and stays held; a suspension list that can't be read decides nothing.
+While an issue labelled `sdlc-auto-merge-suspended` (or named by a
+`sdlc-auto-merge-suspended/<N>` status on that first commit) is open, or
+was closed by anyone but the user who owns the repo, every ticket goes to
+the owner and stays held; in a repo an organization owns, any person's
+close counts. A suspension list that can't be read decides nothing.
 
 To opt a repo in:
 

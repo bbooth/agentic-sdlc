@@ -37,12 +37,13 @@ on:
         description: A read-only kubeconfig for the app's cluster
         required: false
 
-# issues: write opens the issue that suspends auto-merge after a failed
-# release the pipeline auto-merged.
+# issues: write and statuses: write open and mark the issue that suspends
+# auto-merge after a failed release the pipeline auto-merged.
 permissions:
   contents: read
   pull-requests: write
   issues: write
+  statuses: write
 
 jobs:
   rollout-watch:

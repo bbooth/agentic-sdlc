@@ -4,17 +4,21 @@
 //
 //   node bin/suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage rollout|outcome [--record <url>]
 //
-// A PR was auto-merged when the Auto-merge job's own comment on it (posted
-// with GITHUB_TOKEN) is a passing merge record. Then it opens an issue
-// labelled sdlc-auto-merge-suspended, or comments on the open one; every
-// later merge decision needs the owner until they close it by hand.
+// A PR was auto-merged when an app merged it: merged_by can't be edited,
+// unlike the job's comment. Then it opens an issue labelled
+// sdlc-auto-merge-suspended, or comments on the open one, and posts a
+// status naming it on the base branch's first commit (STATUS_PREFIX), which
+// no token can delete: every later merge decision needs the owner until
+// they close that issue by hand. Run it in a clone holding the merge commit.
 // Env: GITHUB_API_URL (default api.github.com), GITHUB_REPOSITORY, GH_TOKEN.
 // Exits 0 when nothing needed suspending or the issue is open, 1 when it
 // couldn't open one.
 
+import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 export const SUSPENDED = 'sdlc-auto-merge-suspended';
+export const STATUS_PREFIX = `${SUSPENDED}/`;
 const api = () => process.env.GITHUB_API_URL || 'https://api.github.com';
 
 async function gh(path, { method = 'GET', body } = {}) {
@@ -30,20 +34,22 @@ async function gh(path, { method = 'GET', body } = {}) {
   return { status: res.status, ok: res.ok, json };
 }
 
-// The Auto-merge job's passing record among a PR's comments.
-export const autoMerged = (comments) => comments.some((c) => c.user?.login === 'github-actions[bot]'
-  && /^<!-- sdlc-merge-decision head=[0-9a-f]{40} final=true -->\n### Gate: Merge decision \(pass\)/.test(String(c.body)));
+// Any app's merge counts: the merge App's, or one the owner didn't make.
+export const autoMerged = (pr) => Boolean(pr?.merged) && pr.merged_by?.type === 'Bot';
+
+// The issue, named where no token can take it back.
+async function mark(pr, number) {
+  const root = spawnSync('git', ['rev-list', '--first-parent', '--max-parents=0', pr.merge_commit_sha], { encoding: 'utf8' });
+  const anchor = root.status === 0 ? root.stdout.trim().split('\n')[0] : '';
+  if (!anchor) throw new Error(`Opened #${number}, but couldn't find ${String(pr.merge_commit_sha).slice(0, 7)}'s first commit to mark it: fetch the repo and run this again`);
+  const r = await gh(`/statuses/${anchor}`, { method: 'POST', body: { state: 'failure', context: `${STATUS_PREFIX}${number}`, description: `Auto-merge suspended until the owner closes #${number}` } });
+  if (!r.ok) throw new Error(`Opened #${number}, but couldn't mark it on ${anchor.slice(0, 7)} (${r.status})`);
+}
 
 export async function suspend({ pr, ticket, stage, record }) {
-  const comments = [];
-  for (let page = 1; page <= 20; page++) {
-    const r = await gh(`/issues/${pr}/comments?per_page=100&page=${page}`);
-    if (!r.ok) throw new Error(`Couldn't read PR #${pr}'s comments (${r.status})`);
-    comments.push(...r.json);
-    if (r.json.length < 100) break;
-    if (page === 20) throw new Error(`PR #${pr} has over 2,000 comments: couldn't read them all`);
-  }
-  if (!autoMerged(comments)) return { suspended: false, why: `PR #${pr} wasn't auto-merged: nothing to suspend` };
+  const got = await gh(`/pulls/${pr}`);
+  if (!got.ok) throw new Error(`Couldn't read PR #${pr} (${got.status})`);
+  if (!autoMerged(got.json)) return { suspended: false, why: `PR #${pr} wasn't auto-merged: nothing to suspend` };
 
   const what = `${ticket}'s ${stage === 'outcome' ? 'Outcome' : 'Rollout'} gate failed after PR #${pr} was auto-merged${record ? ` (${record})` : ''}.`;
   // Created once per repo; it may be there already.
@@ -55,6 +61,7 @@ export async function suspend({ pr, ticket, stage, record }) {
   if (existing) {
     const r = await gh(`/issues/${existing.number}/comments`, { method: 'POST', body: { body: what } });
     if (!r.ok) throw new Error(`Couldn't comment on #${existing.number} (${r.status})`);
+    await mark(got.json, existing.number);
     return { suspended: true, issue: existing.number, why: `Already suspended by #${existing.number}; added ${ticket}` };
   }
   const r = await gh('/issues', {
@@ -66,6 +73,7 @@ export async function suspend({ pr, ticket, stage, record }) {
     },
   });
   if (!r.ok) throw new Error(`Couldn't open the suspension issue (${r.status})`);
+  await mark(got.json, r.json.number);
   return { suspended: true, issue: r.json.number, why: `Suspended auto-merge: #${r.json.number}` };
 }
 
