@@ -6,14 +6,11 @@
 //   node bin/auto-merge.mjs prepare --out <dir>
 //   node bin/auto-merge.mjs finish --out <dir> [--assessment <answer.json>]
 //
-// `prepare` finds the PR, waits out pending checks (it decides nothing
-// while any check at the head is running), checks the head out, and runs
-// the rules. When only the assessor's answer is missing it writes what the
-// assessor reads to <dir>/assess and says assess=true. `finish` judges
-// again from scratch with the answer, merges the head commit on "low
-// risk", and posts the record on the PR and the ticket; on "owner needed"
-// it holds the ticket for good and asks the owner on it with the
-// `Waiting on owner` label.
+// `prepare` waits out pending checks, checks the head out and runs the
+// rules; when only the assessor's answer is missing it writes what the
+// assessor reads to <dir>/assess. `finish` judges again with the answer,
+// merges on "low risk", posts the record, and on "owner needed" holds the
+// ticket and asks the owner.
 //
 // Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_RUN_ID,
 // GITHUB_OUTPUT, GH_TOKEN (reads, comments and the hold status), MERGE_APP_ID and
@@ -427,18 +424,10 @@ export async function finish(out, answerPath) {
   // Linear unread: the records' name, which holds are read under too.
   const holdId = String(ticket?.id ?? record.ticket ?? '').toUpperCase();
   if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
-    try {
-      // A few tries: until the hold is posted, only comments hold the change.
-      for (let i = 0; ; i++) {
-        try {
-          await gh(`/statuses/${c.anchor}`, { method: 'POST', body: { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) } });
-          break;
-        } catch (e) {
-          if (i >= 2) throw e;
-          await new Promise((r) => setTimeout(r, Number(env.SDLC_HOLD_RETRY_MS ?? 5000) * (i + 1)));
-        }
-      }
-    } catch (e) {
+    const body = { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) };
+    // Three tries: until the hold is posted, only comments hold the change.
+    const post = (i) => gh(`/statuses/${c.anchor}`, { method: 'POST', body }).catch(async (e) => { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, Number(env.SDLC_HOLD_RETRY_MS ?? 5000) * (i + 1))); return post(i + 1); });
+    try { await post(0); } catch (e) {
       // Not final, so a re-run posts it; the PR comment holds the change till then.
       summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
       process.exitCode = 1;

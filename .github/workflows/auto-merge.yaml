@@ -39,10 +39,9 @@ on:
         description: The Environment holding SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN, limited to the default branch
         type: string
         default: sdlc-auto-merge
-    # The App key and the Claude token live in the Environment, which only
-    # the default branch's runs can use, so no other branch can read them.
+    # Declared so the job can name them; the Environment, which only the
+    # default branch's runs can use, supplies the first two.
     secrets:
-      # Declared so the job can name them; the Environment supplies them.
       SDLC_MERGE_APP_KEY:
         description: Don't pass it; it comes from the Environment
         required: false
@@ -53,8 +52,7 @@ on:
         description: A Linear API key that reads the ticket's gate comments and posts the record
         required: false
 
-# GITHUB_TOKEN reads, comments and posts the hold status; the merge uses
-# the App's token.
+# The merge uses the App's token.
 permissions:
   contents: read
   checks: read
