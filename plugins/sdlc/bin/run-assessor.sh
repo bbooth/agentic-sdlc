@@ -1,7 +1,5 @@
 #!/usr/bin/env bash
-# The risk assessor, as the Auto-merge workflow runs it:
-#
-#   run-assessor.sh <materials dir> <agent .md> <answer file>
+# The risk assessor, as Auto-merge runs it: run-assessor.sh <materials dir> <agent .md> <answer file>
 #
 # Run with the materials dir as its only readable place: Claude Code gets
 # Read, Grep and Glob and no allow rules, so a read outside it is denied.
