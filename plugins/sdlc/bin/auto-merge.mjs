@@ -254,6 +254,8 @@ async function context(out) {
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
+  // A head that told Actions to skip its workflows has nothing honest to judge.
+  if (/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im.test(git(['log', '-1', '--format=%B', head]))) checks.statuses.push({ context: 'CI skipped by the head commit', state: 'failure' });
   return { pr, head, prior, waiting, anchor, holds, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 

@@ -105,6 +105,7 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
     if (ignore(r)) continue;
     count++;
     if (r.status !== 'completed') pending.push(r.name);
+    else if (r.app?.slug === 'github-actions' && !r.workflowRun) failing.push(`${r.name} (made outside any workflow run's jobs)`);
     else if (!['success', 'neutral', 'skipped'].includes(r.conclusion)) failing.push(`${r.name} (${r.conclusion}${r.workflowRun ? `; re-run ${r.details_url} to clear it` : ''})`);
   }
   // Every status, newest first: a later success can't hide a failure,

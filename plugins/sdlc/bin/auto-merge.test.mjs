@@ -18,7 +18,7 @@ const { STAGE_TITLES, comment } = await import('./lib.mjs');
 // A project with its origin: main, and a ticket's branch whose records the
 // gates wrote and posted.
 let projectCount = 0;
-function project({ recordsDir = 'TRU-9', otherRoot = false } = {}) {
+function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'auto-merge-'));
   const work = join(root, 'work');
   const git = (cwd, ...args) => {
@@ -59,7 +59,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false } = {}) {
   }
   git(work, 'add', '.sdlc');
   // A head of its own each time, even for the same change in the same second.
-  git(work, 'commit', '-qm', `records ${++projectCount}`);
+  git(work, 'commit', '-qm', `records ${++projectCount}${headMessage}`);
   const head = git(work, 'rev-parse', 'HEAD');
   const origin = join(root, 'origin.git');
   git(root, 'clone', '-q', '--bare', work, origin);
@@ -152,8 +152,8 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs } = {}) {
-  const p = project({ recordsDir, otherRoot });
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage } = {}) {
+  const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs });
   const out = join(p.root, 'merge');
@@ -627,4 +627,11 @@ test('a re-run of the same job clears its failure; a run made through the API in
   const run = (id, conclusion) => ({ id, name: 'ci', status: 'completed', conclusion, details_url: `https://github.example/o/r/actions/runs/5/job/${id}` });
   assert.equal((await scenario({ checkRuns: [run(2, 'success'), run(1, 'failure')], jobs: { 5: [1, 2] } })).seen.merges.length, 1);
   assert.equal((await scenario({ checkRuns: [run(2, 'success'), run(1, 'failure')], jobs: { 5: [1] } })).seen.merges.length, 0);
+});
+
+test('a head that skips CI, or a GitHub Actions run no workflow run lists, fails the checks', async () => {
+  const skipped = await scenario({ headMessage: ' [skip ci]' });
+  assert.match(recordIn(skipped.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /CI skipped by the head commit/);
+  const forged = await scenario({ checkRuns: [{ id: 3, name: 'ci', status: 'completed', conclusion: 'success', app: { slug: 'github-actions' }, details_url: 'https://github.example/o/r/actions/runs/5/job/3' }] });
+  assert.match(recordIn(forged.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci \(made outside any workflow run's jobs\)/);
 });
