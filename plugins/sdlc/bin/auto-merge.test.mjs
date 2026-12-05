@@ -97,6 +97,8 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       }
       if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
       if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return issues === 'down' ? send(502, { message: 'Bad Gateway' }) : send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.filter((i) => !i.unlabelled).map(({ closed_by, ...i }) => i) : []);
+      const evs = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}/events`);
+      if (evs) return send(200, page > 1 ? [] : [{ event: 'closed', actor: evs.closed_by, commit_id: evs.commit_id ?? null }]);
       const one = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}`);
       if (one && req.method === 'GET') return send(200, one);
       if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && url.searchParams.get('state') === 'open' ? [{ number: 1 }] : []);
@@ -321,7 +323,7 @@ test("when the ticket can't be read the PR still gets its record and the job fai
 test('an open suspension issue, or one an app closed, makes the next PR owner needed', async () => {
   const bot = { login: 'github-actions[bot]', type: 'Bot' };
   const other = { login: 'mallory', type: 'User' };
-  for (const issues of [[{ number: 5, state: 'open' }], [{ number: 5, state: 'closed', closed_by: bot }], [{ number: 5, state: 'closed', closed_by: other }]]) {
+  for (const issues of [[{ number: 5, state: 'open' }], [{ number: 5, state: 'closed', closed_by: bot }], [{ number: 5, state: 'closed', closed_by: other }], [{ number: 5, state: 'closed', closed_by: { login: 'o', type: 'User' }, commit_id: 'c'.repeat(40) }]]) {
     const { seen, outputs } = await scenario({ issues });
     assert.equal(outputs.assess, 'false');
     assert.deepEqual(seen.merges, []);

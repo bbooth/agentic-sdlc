@@ -281,7 +281,9 @@ async function suspensions(marked = []) {
     const out = [];
     for (const n of new Set([...labelled, ...marked])) {
       const i = (await gh(`/issues/${n}`)).json;
-      out.push({ number: n, state: i.state, closedBy: i.state === 'closed' ? (i.closed_by ?? null) : null });
+      // The last close, unless a commit or PR ("Closes #N") made it: then no one's.
+      const last = i.state === 'closed' ? (await pages(`/issues/${n}/events`)).filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) : null;
+      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null });
     }
     return out;
   } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); process.exitCode = 1; return undefined; }

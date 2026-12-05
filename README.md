@@ -126,7 +126,9 @@ To opt a repo in:
    land a workflow on the default branch can read the Environment.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
-   that runs on the repo's PRs under `workflows`.
+   that runs on the repo's PRs under `workflows`. Move `rollout-watch.yaml`
+   to the same pin with `issues: write` and `statuses: write`, or a failed
+   release won't suspend auto-merge.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
 
