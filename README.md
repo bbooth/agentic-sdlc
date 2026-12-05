@@ -124,8 +124,8 @@ To opt a repo in:
 
 To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (unset
 or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
-Callers from before the Environment: drop `merge-app-key` and `claude-token`,
-add `actions: read` and `statuses: write`, and move both secrets as in step 2.
+Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
+`claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 
 ## What a project keeps
 

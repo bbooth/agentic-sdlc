@@ -90,9 +90,8 @@ export function readAssessment(text) {
   } catch { return null; }
 }
 
-// Every check on the head commit: each check run (only a re-run in its own
-// workflow run replaces one) and every commit status. `ignore` leaves out the
-// auto-merge job's own.
+// Every check on the head commit: each check run (only a re-run in its own workflow
+// run replaces one) and every commit status. `ignore` leaves out the job's own.
 export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false }) {
   const pending = [];
   const failing = [];

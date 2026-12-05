@@ -42,12 +42,8 @@ on:
     # Declared so the job can name them; the Environment, which only the
     # default branch's runs can use, supplies the first two.
     secrets:
-      SDLC_MERGE_APP_KEY:
-        description: Don't pass it; it comes from the Environment
-        required: false
-      CLAUDE_CODE_OAUTH_TOKEN:
-        description: Don't pass it; it comes from the Environment
-        required: false
+      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
+      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the Environment", required: false }
       linear-api-key:
         description: A Linear API key that reads the ticket's gate comments and posts the record
         required: false
@@ -98,8 +94,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           LINEAR_API_KEY: ${{ secrets.linear-api-key }}
         run: node "$GATE/auto-merge.mjs" prepare --out "$OUT"
-      # Only the Claude token is in this step, and the assessor reads only
-      # its own directory: the change, the ticket and the records.
+      # Only the Claude token is here; the assessor reads only its own directory.
       - name: Risk assessor
         if: steps.prepare.outputs.assess == 'true'
         working-directory: ${{ github.workspace }}/merge/assess
