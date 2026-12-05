@@ -1,0 +1,139 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-53",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-05T23:45:13.446Z",
+  "inputs": {
+    "branch": "feat/tru-53-suspend",
+    "commit": "da02470",
+    "verify_record": ".sdlc/records/TRU-53/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-53/verify-3.json says pass at 76263af"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 76263af"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at da02470"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read da02470"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": false,
+      "detail": "A finding is blocking or minor and starts with file:line: operability \"Holds per ticket (TRU-66): every ticket decided while suspen\"; operability \"Transient failures making holds final (TRU-66): related to f\""
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] plugins/sdlc/bin/auto-merge.mjs:284 with plugins/sdlc/bin/check-merge.mjs:175-176: a closing keyword lifts a suspension without the owner choosing to. The code reads only the issue's closed_by, and GitHub sets that to whoever merged a PR that closes the issue. The sequence: suspension #N is open, so every PR goes to the owner. An agent puts 'Closes #N' in its PR body or in any commit message on its branch. The owner merges that PR into the default branch, which they are now asked to do for every PR. GitHub closes #N with closed_by = the owner (type User, login = repoOwner), and byOwner() passes. not_suspended then passes on the next decision and auto-merge resumes. Neither the owner nor anyone else closed the issue by hand. 'Only the owner's close by hand lifts one' is checked by who closed the issue, not how. Fix: read how the issue was closed, for example the GraphQL ClosedEvent.closer (null when closed by hand, a Commit or PullRequest otherwise) or the last closed event's commit_id. Count only a close with no closer by the owner, made after the last reopen.; [operability] README.md:127: the opt-in steps say to copy auto-merge.yaml 'pinned like the others', bu"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:284 with plugins/sdlc/bin/check-merge.mjs:175-176: a closing keyword lifts a suspension without the owner choosing to. The code reads only the issue's closed_by, and GitHub sets that to whoever merged a PR that closes the issue. The sequence: suspension #N is open, so every PR goes to the owner. An agent puts 'Closes #N' in its PR body or in any commit message on its branch. The owner merges that PR into the default branch, which they are now asked to do for every PR. GitHub closes #N with closed_by = the owner (type User, login = repoOwner), and byOwner() passes. not_suspended then passes on the next decision and auto-merge resumes. Neither the owner nor anyone else closed the issue by hand. 'Only the owner's close by hand lifts one' is checked by who closed the issue, not how. Fix: read how the issue was closed, for example the GraphQL ClosedEvent.closer (null when closed by hand, a Commit or PullRequest otherwise) or the last closed event's commit_id. Count only a close with no closer by the owner, made after the last reopen.",
+      "status": "open",
+      "scope": "security",
+      "reason": "At e27c031, suspensions() (auto-merge.mjs:284) keeps only state and closed_by from GET /issues/{n}, and mergeChecks' byOwner (check-merge.mjs:175-177) passes on closedBy.type === 'User' with login === repoOwner. git grep across plugins/ and .github/ finds no read of state_reason, issue events, commit_id or a GraphQL closer, so nothing tells a hand close from a keyword close. On GitHub, merging a PR into the default branch whose body or commits say 'Closes #N' closes #N. The issue's 'closed' event has the merger as actor and the merge or closing commit as commit_id, and the REST closed_by comes from that actor. state_reason is 'completed' for both kinds of close, so it can't separate them. GraphQL ClosedEvent.closer is a Commit or PullRequest for a keyword close and null for a hand close, so the suggested fix is workable. The tests (check-merge.test.mjs:304-316, auto-merge.test.mjs:324-333) cover only who closed the issue, never how. I didn't check GitHub's behaviour live; this comes from its documented closing-keyword and issue-event semantics. This isn't one of the TRU-66 classes: no gate record or Linear comment is forged, and the close is a real GitHub event the owner set off without meaning to lift the suspension.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:103-106: build-3 recorded the owner-token close as documented, but the README covers only the org-owned case. In a user-owned repo, a skill run with GH_TOKEN=$(gh auth token) can run `gh issue close N`. closed_by is then the owner (User), so the suspension lifts. Only the constitution line added at plugins/sdlc/constitution.md:59-61 forbids it, and nothing can detect it. The README should say that the owner's close is trusted as the owner's token, not as the owner's hand.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/rollout-watch.yaml:104 (feeding the Suspend step at :166): the PR to suspend for is `.[0]` of commits/{sha}/pulls. If that list can also hold an open PR whose head is the merge commit, an agent could avoid the suspension. It would push a branch at main's new merge commit and open a PR from it before the watch runs. suspend() would then read that unmerged PR and exit 0 with 'wasn't auto-merged: nothing to suspend'. GitHub's docs say a commit on the default branch returns the merged PR that introduced it, and I couldn't confirm the order either way. Choosing the entry with merged_at set and merge_commit_sha == $commit would remove the doubt.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:398-400 (CI avoided, TRU-66): the squash merge sends no commit_title or commit_message. Under the repo's default squash message, the commit on main includes the PR's other commit messages. The skip-ci check at auto-merge.mjs:258 reads only the head commit, so an earlier commit saying '[skip ci]' reaches main. There, push workflows, the Rollout watch included, don't run for that merge, so its release is never watched or suspended on its own. The release then rides on the next merge, which may be one the owner made, and that one doesn't suspend.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:127: the opt-in steps say to copy auto-merge.yaml 'pinned like the others', but never say that the repo's existing rollout-watch.yaml must also move to a TRU-53 commit and get issues: write and statuses: write. Only that newer watch suspends. booking pins the watch at a2cc340 and lab-notebook at 79f54ed. Neither has auto-merge yet. Sequence: the owner opts lab-notebook in with steps 1-5 at the new SHA and leaves rollout-watch.yaml alone. An auto-merged PR's canary then aborts. The old watch comments a failed Rollout record and opens no sdlc-auto-merge-suspended issue. The next low-risk PR still auto-merges. The only backstop is an agent noticing in watch-rollout step 6. Nothing tells the owner that the suspension they read about in the README isn't active. Fix: add a step (or an onboard-project rule) to move the rollout-watch pin together with its two new permissions when opting in, or have the auto-merge job refuse to merge when the rollout watch is pinned below the suspending version.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "At e27c031, README step 4 of onboarding (lines 75-81) asks for issues: write and statuses: write only when a project first copies the rollout-watch template. The auto-merge opt-in steps (lines 108-131) say only that auto-merge.yaml is 'pinned like the others' (line 128). That phrase describes how to pin the new file. It doesn't tell the owner to move the watch's existing pin. The only migration note, at line 135-136 ('Callers from before the Environment'), covers auto-merge callers and not rollout-watch callers. onboard-project SKILL.md step 8 is about new callers, and its auto-merge bullet (line 136) points to README steps 1-3 and 5 without mentioning the watch. Both existing callers lack the suspend step and the two permissions. booking's rollout-watch.yaml pins a2cc340 and lab-notebook's pins 79f54ed. Each grants only contents: read and pull-requests: write. `git show` shows neither commit's rollout-watch.yaml has a suspend step. auto-merge.mjs checks for open suspended issues but never checks the watch's pin, so it can't catch this. The one backstop is watch-rollout SKILL.md lines 78-80, which an agent has to run by hand. The failed canary itself is reported, but nothing reports that the suspension is missing. The finding holds as stated.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/rollout-watch.yaml:167: the Suspend step fires on any exit 1 from check-rollout, and exit 1 doesn't always mean a failed release. (a) A transient cluster read error (API server down, expired kubeconfig) becomes a failing 'cluster' check, and the record says 'Not live as merged' (check-rollout.mjs:220-222). (b) An uncaught throw before the try block also exits 1 through the top-level await, with an empty record: a malformed .sdlc/rollout.json, or a config.source missing at the commit (check-rollout.mjs:161-163). In both cases a homelab hiccup or a config slip suspends auto-merge for the whole repo until the owner closes the issue by hand. The issue says the Rollout gate 'failed', so the owner can't tell this from a real failed canary. The owner can recover (close the issue), but the signal is wrong. Suggest: suspend only when the record has a rollout/analysis/pods/served failure, and fail the run without suspending on a 'cluster' error or a crash.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/rollout-watch.yaml:147-173: the Record on the PR step posts the Rollout record before Suspend runs, and the suspension result (issue number, or 'couldn't suspend') goes only to the step summary. The run is already red because the rollout failed, so a Suspend failure (for example 'couldn't mark it', or a 403) changes nothing visible. watch-rollout step 6 tells the agent to suspend by hand 'if the Rollout watch didn't', but neither the PR comment nor the run's result says whether it did. Suggest: post the suspension outcome on the PR, or run Suspend before the comment and include its line.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:353 with suspend-auto-merge.mjs:65: this is worse than verify-3's 'dangling mark can't be undone'. Deleting or transferring the suspension issue is a natural way for an owner to 'clear' it, and the issue body doesn't warn against it. After that, the marked number 404s and every decision is 'nothing decided ... re-run the job'. That advice can never succeed. It also posts no hold and no ask. Auto-merge runs on workflow_run, so the red job doesn't show on the PR. And review-ticket step 8 now tells agents not to ask when an Auto-merge workflow exists. So every later PR in the repo reaches no one. Suggest: say 'close it, don't delete or transfer it' in the issue body and the README, and make an unreadable marked issue ask the owner instead of staying silent.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/suspend-auto-merge.mjs:60-68 and auto-merge.mjs:279-287: the design needs GitHub Issues enabled on the repo, and the README opt-in steps don't say so. With Issues off, GET /issues is refused. Every auto-merge decision then becomes 'couldn't be read; re-run the job' (no merge, no ask), and a failed release can't open its issue. booking, lab-notebook and sdlc-board have Issues on today. A repo that tracks work only in Linear might turn them off.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/watch-rollout/SKILL.md:79 and measure-outcome/SKILL.md:58: the by-hand command needs a clone holding the merge commit. A stale but full clone (main not fetched since the merge) still opens the issue, then exits 1 with 'run this again in a full clone', which points at the wrong fix. The re-run also adds a second comment to the issue. Say to fetch main first, and make the error say 'fetch'.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "Holds per ticket (TRU-66): every ticket decided while suspended gets a permanent sdlc-merge-hold, so closing the issue doesn't release those tickets. The README states this.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "Transient failures making holds final (TRU-66): related to finding 2 above. Here it's the suspension, not a hold, that a transient cluster error makes stick until the owner acts.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
