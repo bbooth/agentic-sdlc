@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 5,
+  "result": "fail",
+  "recorded_at": "2026-12-05T18:36:43.375Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "a9b904c",
+    "verify_record": ".sdlc/records/TRU-58/verify-12.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-12.json says pass at a7586f7"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since a7586f7"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at a9b904c"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read a9b904c"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "7 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [operability] .github/workflows/auto-merge.yaml:42-59 (self caller .github/workflows/self-auto-merge.yaml:23-38 on main; PR #27 pins 4db666a): this change alters the reusable workflow's interface, and nothing in the diff tells this repo's only caller how to move to it. The secrets merge-app-key and claude-token are gone, replaced by SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN from the `sdlc-auto-merge` Environment. The workflow now also needs actions: read and statuses: write. Every earlier pin PR (#22, #24, #27) changed only the two SHAs. If the pin moves to a9b904c the same way, the caller passes undeclared secrets and grants statuses: read with no actions. Every Auto-merge run then fails at startup: no decision, nothing posted on the PR or the ticket, only red runs on main. Fixing the caller is not enough without the Environment either. GitHub creates the missing environment empty, so run-assessor.sh finds no token, the answer is missing, and isFinal treats that as final (auto-merge.mjs:152). Every ticket PR that passes the rules then gets a permanent sdlc-merge-hold and a Waiting on owner ask. The old repo-level SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN would a"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:234-237 with check-merge.mjs:101-109: this answers verify-12's open question as far as the docs allow, and the attack is wider than the conclusion alone. GitHub's docs (REST 'Update a check run', and the guide 'Using the REST API to interact with checks') say only that a GitHub App installation token with checks: write can update a check run. They don't limit updates to runs still in progress, or to the workflow run that created the check run. GITHUB_TOKEN is the github-actions App's installation token, and that App owns every check run an Actions job creates. So nothing documented stops a workflow on an agent branch from changing a failed CI job's check run at the PR head. Two sequences follow, neither observed live because writing check runs is out of bounds. (1) The workflow PATCHes conclusion to success. checksAtHead takes conclusion from the check run, so the failure is gone, and the grouping by workflow run doesn't help because nothing new was created. (2) The agent dispatches Auto-merge, reads its run id, then PATCHes the failed check run's details_url to contain /actions/runs/<that id>/. The `own` filter at :234 drops it before anything is judged. Fix without depending on the API's behaviour: take the result from the Actions jobs list (job.conclusion and job.status, which a check-run PATCH doesn't set) for every check run that list covers. Recognise the job's own check runs by the check_run_url entries in GET /actions/runs/$GITHUB_RUN_ID/jobs, not by a substring of details_url.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:97-105 and :297-298 (ticket.md for the assessor), with agents/risk-assessor.md 'Beyond the ticket': the assessor checks the diff against the ticket's and parent's description as they are in Linear now. An agent that can edit Linear can rewrite that description after the owner approved the spec. Nothing in check-merge checks that the spec is still the approved one: approve.mjs records only spec_version, and the merge rules read no spec record. Sequence: the owner approves a spec. The agent builds something extra, adds a matching acceptance criterion to the Linear description, and runs its gates. The assessor then reads a spec that asks for the extra work and can answer 'low risk', unless the work trips one of its other categories. The owner never approved that scope, and the constitution reserves spec approval to the owner. The <untrusted-text> marks don't help, because the assessor is told to judge scope against this very text. Possible fixes: hand the assessor the spec as approved (for example a hash or copy in the spec approval record, checked against Linear), or send the ticket to the owner when Linear shows the description changed after the approval.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": ".github/workflows/auto-merge.yaml:42-59 (self caller .github/workflows/self-auto-merge.yaml:23-38 on main; PR #27 pins 4db666a): this change alters the reusable workflow's interface, and nothing in the diff tells this repo's only caller how to move to it. The secrets merge-app-key and claude-token are gone, replaced by SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN from the `sdlc-auto-merge` Environment. The workflow now also needs actions: read and statuses: write. Every earlier pin PR (#22, #24, #27) changed only the two SHAs. If the pin moves to a9b904c the same way, the caller passes undeclared secrets and grants statuses: read with no actions. Every Auto-merge run then fails at startup: no decision, nothing posted on the PR or the ticket, only red runs on main. Fixing the caller is not enough without the Environment either. GitHub creates the missing environment empty, so run-assessor.sh finds no token, the answer is missing, and isFinal treats that as final (auto-merge.mjs:152). Every ticket PR that passes the rules then gets a permanent sdlc-merge-hold and a Waiting on owner ask. The old repo-level SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN would also stay readable by any branch, which README step 2 forbids. The end-to-end test this caller exists for (its header: 'The pin is TRU-58's branch until that merges') can't run until the bump does all of this: drop the `secrets:` merge-app-key and claude-token entries, add actions: read and statuses: write, create the Environment with both secrets, and delete the repo-level copies. Put that migration in this PR, as the self-auto-merge.yaml change or a README note, or state it in the PR body for the pin bump.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Real, but smaller than claimed. At a9b904c, auto-merge.yaml:44-53 declares only SDLC_MERGE_APP_KEY, CLAUDE_CODE_OAUTH_TOKEN and linear-api-key, and :58-59 requests actions: read and statuses: write. Main's self-auto-merge.yaml:25-38 grants statuses: read and no actions permission, and it passes merge-app-key and claude-token. If a pin bump changes only the SHAs, GitHub rejects the run at startup for two reasons: the secrets aren't defined in the called workflow, and the nested job asks for more permissions than the caller grants. Nothing in the diff stops this: self-auto-merge.yaml isn't touched. PR #27 pins 4db666a, which still has the old secrets and permissions (checked 4db666a:auto-merge.yaml), so #27 itself works. The break comes with the first pin to this branch's head or to main after merge, which self-auto-merge.yaml's own comment says will happen. The README says otherwise only in part. 'Auto-merge' steps 2 and 4 and templates/workflows/auto-merge.yaml describe the new caller and the Environment, but they are written for opting in a new repo, with no note that existing callers must drop the secrets and add the permissions. A startup failure fails closed and shows as a red run, so nothing merges wrongly. The second half (no Environment, so no token, so a final 'owner needed' and a permanent hold) is real at run-assessor.sh:15-18 with isFinal. But the owner moved 'a missing assessor token' making permanent holds to TRU-66, so that part is out of scope. What stands in scope is the missing migration step for this repo's own caller.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:108 with plugins/sdlc/bin/auto-merge.mjs:152-153: here is how a ticket still stalls with nobody told. The agent opens the PR, then edits its body or adds a label (breaking-ok) while PR review is running. templates/workflows/pr-review.yaml:6-9 (edited, labeled, cancel-in-progress) cancels run A and starts run B at the same head. B passes. A's 'pr-review / pr-review' check run, grouped under workflow run A, stays 'cancelled', so every later decision fails only on checks_green. isFinal makes that not final, so there is no ask, no Waiting on owner label and no hold. The ticket doesn't appear under Needs you, and the PR's Checks tab shows the newest run of the workflow as green. Re-running workflow run A is the only way out short of a new commit, and the record doesn't say so or say which run. The failing entry is only `${r.name} (${r.conclusion})`. The record doesn't link details_url, run A's id, or 're-run this run to clear it', and README:98 is the only place that says it. The flaky-job re-run and whole-workflow re-run paths hold: newer attempts in the same run replace older ones through jobs?filter=all. The cancel-in-progress case is the one an honest pipeline hits routinely. Fix: name the workflow run URL and the remedy in each failing check-run entry (or the ticket comment). Or don't count a 'cancelled' run when a newer run of the same workflow file at the same head completed it.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "The path is real. checksAtHead (check-merge.mjs:100-108) keys check runs by workflow run id (from the jobs listing, auto-merge.mjs:236-237) plus name. A's cancelled job and B's successful job are in different workflow runs, so A's still lands in failing as 'name (cancelled)'. isFinal (auto-merge.mjs:152-153) returns false when checks_green is the only failure, so there is no hold, no label and no ask, and the entry carries only the name and conclusion, with no run id or URL. It is smaller than claimed, though. adversarial_review-4's blocking finding said no re-run could clear this, and that is fixed: a re-run of run A replaces its attempt (verify-12 tests and inspection: 'a re-run within run 5 clears'). The README now says 'A failed or cancelled check counts until its own workflow run is re-run', and that a failed check 'asks no one'. Verify accepted that design for AC-7 ('a failing check is recorded on the ticket without holding it'). Each decision is still posted as a merge record on the PR and the ticket (AC-8), so the owner is not left with nothing. What is left is diagnosability: the record doesn't name the cancelled run or the fix, and only the README says it. The ticket also sits un-asked after an honest edit until someone re-runs a run the record doesn't identify. Round 4's judge also proposed documenting the fix 'and ask the owner', and the owner is still not asked. This is not in TRU-66's list, which covers transient failures that make permanent holds, not missing asks. Whether this alone should block is the owner's call; I can't refute it.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:236-237 and :461: the new per-run jobs reads add one or more GETs per workflow run at the head, in both prepare and finish. Any non-2xx from them throws out of context(). That includes a 404 for a run id that no longer exists in this repo (a deleted or expired run, or a details_url pointing at another repo's /actions/runs/N/). main() only does console.error, so nothing goes to the step summary, the PR or the ticket. The run is on the default branch, so its red X never shows on the PR either. A PR stuck on that has no trace where the owner looks. In finish the throw also discards the assessor's answer. Write the error to the step summary, and treat a 404 for one run's jobs as 'that run's check runs count alone' rather than failing the decision.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:16: with no token it prints 'No claude-token secret', the caller input this change removed. README step 2 now says CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment. The reason appears only in the step log. The record and the owner ask say only 'No usable answer from the risk assessor' (check-merge.mjs:241). A missing or misnamed Environment secret therefore looks like an assessor failure, while it permanently holds every ticket that reaches the assessor. Name the current secret and Environment in the message, and carry 'not configured' into the assessed_low_risk detail so the ask says it's a setup problem.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/onboard-project/SKILL.md:136-137: the owner's list points to README 'Auto-merge' steps 1 to 3 only. Step 5 ('autoMerge': {'enabled': true} in .sdlc/config.json on the base branch) is neither done by the skill nor listed for the owner. A project onboarded exactly as the skill says gets an Auto-merge caller that runs on every workflow completion and decides nothing. Each run only says 'auto-merge is off for this repo' in its summary on main, which nobody is pointed at. List step 5 (or steps 1 to 5) for the owner.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

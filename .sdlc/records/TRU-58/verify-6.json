@@ -1,0 +1,151 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 6,
+  "result": "fail",
+  "recorded_at": "2026-12-04T06:50:31.787Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "af312f3",
+    "build_record": ".sdlc/records/TRU-58/build-10.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-10.json says pass at ce6aeef"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since ce6aeef"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at af312f3"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged af312f3"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-6 is not_met (Round 5's two bypasses are closed. (1) Flood: any status on a hold context now holds, and the job posts its own hold under the Linear issue UUID. Filling that context first holds the ticket too. (2) Alias: records under the UUID or another case fail ticket_named and are held under the id. I mutated the code nine ways in a scratch worktree, and each mutant failed at least one test. The mutants were: dropping ticket.id from the hold read, dropping previousIdentifiers, removing the retry, making ticketNamed always pass, keying the hold on record.ticket, removing --first-parent, reading only the first page of statuses, filtering holds to the bot, and skipping the post when any hold exists. So the tests behind the fixes can fail. I found a new bypass, and this commit introduces it. The hold key is now String(ticket?.id ?? ''). If Linear can't be read in `finish` after `prepare` read it and the assessor answered 'owner needed', the decision is final: records_posted shows as unread and assessed_low_risk says 'The risk assessor said owner needed'. But holdId is empty, so no hold is posted. ticket is null, so there is no Linear comment, no ask and no label. The only thing left is the PR comment, which anyone with repo write can delete. I reproduced this with the repo's fake-API harness: Linear up for prepare and down for finish (or issue(id) returning null at finish). Result: holds 0, labels 0, PR comment final=true. With that comment kept, the next run gives assess=false and 0 merges. With it deleted, the next run gives assess=true and 1 merge. An agent can force the failed read: LINEAR_API_KEY is a repo secret, so a workflow pushed to any branch can read it. It can exhaust the key's rate limit while the assessor runs, and the job's Linear read in finish then fails. Trashing the issue for the same window might also work; I couldn't confirm live how Linear's issue() treats a trashed issue. In round 5 the hold was keyed on record.ticket, so it would still have been posted in this case. Dropping the ticket-record hold also leaves the case the builder named: if every hold POST fails, only the PR comment holds. Probe: hold POST and PR comment POST both failing (for example, under a secondary rate limit on content creation) left nothing at all, and the next run asked the assessor again and merged. I did not check whether an agent can force that.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "12 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "9 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern=\"^a record with no gate comment on the ticket needs the owner, and the assessor is never asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone passed: node --test --test-name-pattern=\"^a held ticket stays with the owner for any change on any PR, with its label and comments gone$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a hold outlives a move of the ticket to another team passed: node --test --test-name-pattern=\"^a hold outlives a move of the ticket to another team$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was passed: node --test --test-name-pattern=\"^a change left to the owner stays with the owner after a commit that leaves the change as it was$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern=\"^a pending check holds the decision: nothing is judged, posted or merged$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes passed: node --test --test-name-pattern=\"^a failing check is recorded on the ticket without holding it, and can be decided again once it passes$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked passed: node --test --test-name-pattern=\"^a push after the decision: GitHub refuses the merge and the owner is asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/auto-merge.mjs finish(): `const holdId = String(ticket?.id ?? '').toUpperCase()` is empty when Linear can't be read in finish. An 'owner needed' answer is still final (isFinal counts the assessor's answer even with records_posted unread), so no hold is posted, and there is no ask or label. Only the deletable PR comment holds the change. Reproduced with the fake harness: after the comment is deleted, the next run asks the assessor again and merges. An agent can force the failed read by exhausting the LINEAR_API_KEY repo secret's rate limit from a workflow pushed to any branch during the assessor window. Round 5's version, keyed on record.ticket, would have posted the hold here. Fix: post the hold under a key that is always known (record.ticket as well as the id), or don't treat a decision as final while the ticket is unread."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs finish(): `const holdId = String(ticket?.id ?? '').toUpperCase()` is empty when Linear can't be read in finish. An 'owner needed' answer is still final (isFinal counts the assessor's answer even with records_posted unread), so no hold is posted, and there is no ask or label. Only the deletable PR comment holds the change. Reproduced with the fake harness: after the comment is deleted, the next run asks the assessor again and merges. An agent can force the failed read by exhausting the LINEAR_API_KEY repo secret's rate limit from a workflow pushed to any branch during the assessor window. Round 5's version, keyed on record.ticket, would have posted the hold here. Fix: post the hold under a key that is always known (record.ticket as well as the id), or don't treat a decision as final while the ticket is unread."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs finish(): when every hold POST fails, the decision rests on the PR comment alone. The Linear merge record is no longer read, since the ticket-record hold was dropped. If the PR comment POST fails as well (for example, under a GITHUB_TOKEN secondary rate limit on content creation), nothing holds the change, and the next run asks the assessor again and merges (probe). Not checked live whether an agent can force this."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Holds are keyed by ticket, not by change. The same change carried by a new ticket on a new PR is decided afresh. That is outside the hold's design, but it is a route around 'owner needed' if the agent can get gate records posted on a new ticket."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "No run at af312f3 against real GitHub or Linear. main's self-auto-merge.yaml is still pinned to fccc075 with statuses: read and the old secrets, so the hold status has never been posted for real."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1 fail 0",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: pass 1 fail 0",
+    "AC-5 inspection npm test in a scratch worktree at af312f3: 174 pass, 0 fail. actionlint v1.7.7 exits 0 with no output.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone: pass 1 fail 0. Fails with the bot-only filter put back, or with the post skipped when any hold exists.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a hold outlives a move of the ticket to another team: pass 1 fail 0. Fails with ticket.id or previousIdentifiers removed from the hold read.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was: pass 1 fail 0",
+    "AC-6 inspection Probe tests (PROBE linear fails at finish only, PROBE issue null at finish, PROBE hold and PR comment both rate limited) appended to a scratch worktree copy of auto-merge.test.mjs. The fake Linear was changed to fail or return null after the first issue read.: PROBE1: finish exit 1, holdPosts 0, labels 0, PR comment final=true with failed [records_posted, assessed_low_risk]. Next run with that comment: assess=false, merges 0. Without it: assess=true, merges 1. PROBE2 (issue null at finish): same result, 0 Linear comments, then assess=true and merges 1. PROBE3: holds 0, PR comments 0, asks 0; next run assess=true, merges 1.",
+    "AC-6 inspection Mutation run in a scratch worktree (9 mutants of auto-merge.mjs): Each mutant failed 1 to 5 tests (tests 25, 26, 27, 32, 33, 34, 35, 36 and 37 caught them).",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked: pass 1 fail 0"
+  ]
+}

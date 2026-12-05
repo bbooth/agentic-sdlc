@@ -26,8 +26,10 @@ own settings.
   - `hooks/hooks.json`: runs `bin/on-edit.mjs` before and after every
     Edit and Write.
   - `bin/`: the gate checks, one per stage (`check-spec.mjs` …
-    `check-outcome.mjs`), `approve.mjs` for the owner's decisions, and
-    `on-edit.mjs`, the edit hook. Plain Node 22, with no dependencies.
+    `check-outcome.mjs`), `approve.mjs` for the owner's decisions,
+    `check-merge.mjs` and `auto-merge.mjs`, which decide whether a
+    ticket's PR merges without the owner, and `on-edit.mjs`, the edit
+    hook. Plain Node 22, with no dependencies.
   - `constitution.md`: the standing rules every pipeline agent reads.
   - `templates/`: the shape of a spec and a plan, each with a worked
     example.
@@ -40,6 +42,7 @@ own settings.
 - `.github/workflows/pr-review.yaml` and `rollout-watch.yaml`: reusable
   workflows for the PR review gate and the rollout watch, which projects
   call from their own CI.
+- `.github/workflows/auto-merge.yaml`: the reusable merge decision.
 
 ## Using it in a project
 
@@ -78,10 +81,57 @@ and ask Claude to onboard the repo. By hand:
    labelled `sdlc-auto-merge-suspended`, so the caller grants
    `issues: write` (the template does). Auto-merge stays off for the repo
    until the owner closes that issue by hand.
-5. Run `spec-ticket` on the first piece of work.
+5. Optionally, let low-risk ticket PRs merge without the owner (see
+   [Auto-merge](#auto-merge)).
+6. Run `spec-ticket` on the first piece of work.
 
 The skills find the scripts relative to their own directory, so they work
 wherever the plugin is installed.
+
+## Auto-merge
+
+A ticket's PR merges without the owner when every gate passed, every check
+at its head is green, no rule in `bin/check-merge.mjs` needs the owner, and
+the risk assessor (`agents/risk-assessor.md`), which never saw the work
+built, answers "low risk". Anything else asks the owner on the ticket with
+the `Waiting on owner` label and holds the ticket with a commit status
+`sdlc-merge-hold/<Linear issue id>` on the base branch's first commit, so
+none of its PRs merges on its own again. Statuses can't be deleted and any
+on that context holds, so removing the label or comments doesn't lift it.
+Records not under the ticket's identifier go to the owner. Each decision is
+a `merge` gate record on the PR and the ticket; one a re-run can change (a
+failed check, an unreadable ticket, an App that couldn't merge) asks no one.
+A failed or cancelled check counts until its own workflow run is re-run.
+
+To opt a repo in:
+
+1. Create a private GitHub App with no webhook and repository permissions
+   Contents and Pull requests read and write, and install it on the repo.
+   Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
+   rollout watch.
+2. Add the variable `SDLC_MERGE_APP_ID` and the secret `LINEAR_API_KEY`.
+   Create the Environment `sdlc-auto-merge`, its deployment branches set to
+   the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
+   App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
+   Never make those two repository secrets: any branch's workflow can read
+   those. Private repos need a paid plan for this.
+3. Close the default branch to agents: a ruleset that needs the owner's
+   review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
+   agents merge. Make the merge App that ruleset's one bypass actor, or
+   GitHub refuses its merges (405). Put required checks in a second ruleset
+   the App can't bypass. Any branch can post a check or status under the
+   same name, so the job counts every failed one not re-run by its own job. Whoever can
+   land a workflow on the default branch can read the Environment.
+4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
+   `.github/workflows/`, pinned like the others, and list every workflow
+   that runs on the repo's PRs under `workflows`.
+5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
+   base branch.
+
+To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (unset
+or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
+Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
+`claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 
 ## What a project keeps
 

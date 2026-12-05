@@ -89,8 +89,9 @@ owner merges the result. Everything goes in one PR.
    the same PR, along with its hooks in `.claude/settings.json`. Keep its
    records.
 8. **Add the CI callers** from `<plugin>/templates/workflows/`:
-   `pr-review.yaml` always, and `rollout-watch.yaml` only with a
-   `rollout.json`, into `.github/workflows/`. Replace `SDLC_SHA` in both
+   `pr-review.yaml` always, `rollout-watch.yaml` only with a
+   `rollout.json`, and `auto-merge.yaml` only if the owner asked for
+   auto-merge (README "Auto-merge"), into `.github/workflows/`. Replace `SDLC_SHA` in both
    `uses:` and `sdlc-ref` with the same commit: `git ls-remote https://github.com/bbooth/agentic-sdlc main`.
    The PR review gate runs on `vars.CI_RUNNER`, else `ubuntu-latest`;
    change that line if the repo's CI picks its runner another way. In
@@ -132,6 +133,8 @@ owner merges the result. Everything goes in one PR.
       for the app's cluster) and set the runner, if there's a rollout
       watch;
     - create the `no-ticket` label, and `breaking-ok` if CI reads it;
+    - for auto-merge, README "Auto-merge" steps 1 to 3 and 5: the merge App,
+      the secrets and Environment, and the two rulesets;
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
     Don't merge it: the owner does.

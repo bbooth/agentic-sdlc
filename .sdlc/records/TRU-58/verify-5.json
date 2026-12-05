@@ -1,0 +1,157 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 5,
+  "result": "fail",
+  "recorded_at": "2026-12-04T06:24:42.996Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "cf2522c",
+    "build_record": ".sdlc/records/TRU-58/build-9.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-9.json says pass at 5d9266b"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 5d9266b"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at cf2522c"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged cf2522c"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-6 is not_met (The tests behind the new hold do fail when it is removed. Mutants that dropped the hold check, the creator filter, isFinal's 'held' case, the hold post or the case folding each failed tests 26, 27, 28, 31 or 33. But I found two ways around the hold, and I reproduced both with the repo's own fake-API harness in a scratch worktree. (1) Pre-filling the hold's context. GitHub's docs say a sha and context take at most 1000 statuses and refuse more with a validation error. holdsFrom ignores statuses that github-actions[bot] didn't post. So an agent with repo write can first post 1000 statuses of its own with context sdlc-merge-hold/<TICKET> on the anchor. The job's hold POST then fails, and the decision becomes non-final with a failed 'held' check. Nothing undeletable is left: only the PR comment and the Linear merge comment, both of which the builder can delete, and no label is added. Probe: an owner-needed decision with holdPostStatus 422 and a user-created hold gave 0 holds posted and final=false. The next run with those comments gone gave assess=true and 1 merge. (2) Posting and reading under different ticket keys. The hold is posted as sdlc-merge-hold/<record.ticket>, which is the .sdlc/records/<dir> name the PR picks. It is read as holds.get(ticket.identifier), which is Linear's canonical identifier. Linear's issue(id:) accepts the issue UUID: I checked live that c696637b-... resolves to TRU-58, while TRU-058 doesn't resolve. So records under the issue's UUID put the hold under sdlc-merge-hold/C696637B-..., and a later TRU-58 PR doesn't see it. Probe: tid=UUID with an owner-needed answer posted the hold under the UUID context, and a second scenario with that hold present gave assess=true and merges=1. Either route lets the builder ask the assessor again after 'owner needed', which is round 2's finding 1. A smaller gap: posting holds now needs statuses: write, and main's self-auto-merge.yaml still grants statuses: read and passes the old secrets. A re-pin without updating it would fail at startup, which fails closed.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "13 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs has no \"an \"owner needed\" holds the ticket with a status on the base branch's first commit, before anything else is posted\""
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" answer, or one about another commit, merges nothing passed: node --test --test-name-pattern=\"owner needed.. answer, or one about another commit, merges nothing$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone passed: node --test --test-name-pattern=\"^a held ticket stays with the owner for any change on any PR, with its label and comments gone$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a hold that can't be posted leaves the decision open: no ask, the run is red, and the next run holds the change and posts it passed: node --test --test-name-pattern=\"^a hold that can't be posted leaves the decision open\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was passed: node --test --test-name-pattern=\"^a change left to the owner stays with the owner after a commit that leaves the change as it was$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern=\"^a pending check holds the decision: nothing is judged, posted or merged$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes passed: node --test --test-name-pattern=\"^a failing check is recorded on the ticket without holding it, and can be decided again once it passes$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" holds the ticket with a status on the base branch's first commit, before anything else is posted passed: node --test --test-name-pattern=\"holds the ticket with a status on the base branch's first commit, before anything else is posted$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 open: plugins/sdlc/bin/auto-merge.mjs finish(): the hold can be blocked from posting. GitHub caps a sha and context at 1000 statuses, and holdsFrom ignores statuses not posted by github-actions[bot]. An agent with repo write can fill sdlc-merge-hold/<TICKET> on the anchor first, so the job's POST fails. The decision is then non-final, and nothing holds the change but a PR comment and a Linear comment, both deletable. Reproduced with the fake harness: after deleting the comments, the next run asks the assessor again and merges.; plugins/sdlc/bin/auto-merge.mjs: the hold is posted under record.ticket, the PR-chosen records dir name, but read under Linear's ticket.identifier in leftToOwner. Linear resolves the issue UUID to TRU-58 (checked live), so records under .sdlc/records/<uuid>/ post a hold under a key that a later TRU-58 PR never reads. Reproduced: the hold was posted as sdlc-merge-hold/C696637B-..., and the next PR asked the assessor and merged."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs finish(): the hold can be blocked from posting. GitHub caps a sha and context at 1000 statuses, and holdsFrom ignores statuses not posted by github-actions[bot]. An agent with repo write can fill sdlc-merge-hold/<TICKET> on the anchor first, so the job's POST fails. The decision is then non-final, and nothing holds the change but a PR comment and a Linear comment, both deletable. Reproduced with the fake harness: after deleting the comments, the next run asks the assessor again and merges."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs: the hold is posted under record.ticket, the PR-chosen records dir name, but read under Linear's ticket.identifier in leftToOwner. Linear resolves the issue UUID to TRU-58 (checked live), so records under .sdlc/records/<uuid>/ post a hold under a key that a later TRU-58 PR never reads. Reproduced: the hold was posted as sdlc-merge-hold/C696637B-..., and the next PR asked the assessor and merged."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs context(): '--first-parent' on the anchor's rev-list and allStatuses' paging beyond page 1 are untested. Removing either leaves every test passing."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs checksAtHead: commit statuses are read from the combined status, which is latest per context, so anyone with statuses write can overwrite a failing status context with success. A same-named check run posted from another branch's workflow may do the same. Not verified live."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "No run at cf2522c against real GitHub: the self-auto-merge runs on main are pinned to fccc075, which grants statuses: read and passes the old secrets, so the hold status has never been posted for real."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1 fail 0",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" answer, or one about another commit, merges nothing: pass 1 fail 0",
+    "AC-5 inspection npm test: 170 pass, 0 fail",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone: pass 1 fail 0; fails when the hold check or the creator filter is removed",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a hold that can't be posted leaves the decision open: no ask, the run is red, and the next run holds the change and posts it: pass 1 fail 0. It passes only because the PR comment survives; with the comment deleted, the next run asks the assessor again (my probe)",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was: pass 1 fail 0",
+    "AC-6 inspection scratch probe tests appended to a worktree copy of auto-merge.test.mjs (PROBE flood, PROBE alias): flood: holds posted 0, final=false, then assess=true and merges=1 with the comments gone. alias: hold posted as sdlc-merge-hold/C696637B-FA96-421D-B117-D78E3CF91973, then assess=true and merges=1 with that hold present",
+    "AC-6 e2e Linear GraphQL issue(id:\"c696637b-fa96-421d-b117-d78e3cf91973\"): returns identifier TRU-58, so a UUID records dir resolves to the same ticket",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" holds the ticket with a status on the base branch's first commit, before anything else is posted: pass 1 fail 0; order hold, PR record, ticket record, ask, label",
+    "AC-8 inspection go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7: exit 0, no output"
+  ]
+}
