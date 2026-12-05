@@ -52,10 +52,10 @@ on:
         description: A Linear API key that reads the ticket's gate comments and posts the record
         required: false
 
-# The merge uses the App's token.
 permissions:
   contents: read
   checks: read
+  actions: read
   statuses: write
   pull-requests: write
   issues: write
@@ -90,9 +90,8 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      # Decides nothing while a check at the head is still running; the
-      # next workflow to finish starts this again. The config is the PR's
-      # base branch's.
+      # Decides nothing while a check at the head runs; the next workflow
+      # to finish starts this again. The config is the base branch's.
       - name: Rules
         id: prepare
         env:

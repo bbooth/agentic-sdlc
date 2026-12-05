@@ -3,12 +3,7 @@
 # workflow that runs on this repo's PRs (each one finishing starts a
 # decision; it waits until all are green). It does nothing until
 # .sdlc/config.json on the base branch has "autoMerge": { "enabled": true }.
-#
-# Settings (README "Auto-merge"): variables SDLC_MERGE_APP_ID and
-# SDLC_AUTO_MERGE (unset or "on" is on, anything else off), the secret
-# LINEAR_API_KEY, and the Environment sdlc-auto-merge, limited to the
-# default branch, with SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN
-# (never repo secrets). A run by hand works only from the default branch.
+# Settings: README "Auto-merge". A run by hand works only from the default branch.
 name: Auto-merge
 on:
   workflow_run:
@@ -27,6 +22,7 @@ jobs:
     permissions:
       contents: read
       checks: read
+      actions: read
       statuses: write
       pull-requests: write
       issues: write
