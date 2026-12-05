@@ -1,0 +1,190 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 8,
+  "result": "fail",
+  "recorded_at": "2026-12-05T03:16:28.284Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "417f66c",
+    "build_record": ".sdlc/records/TRU-58/build-12.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-12.json says pass at a16e7b2"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since a16e7b2"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 417f66c"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 417f66c"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-7 is not_met (Fix #2 works for statuses already posted. A failure or error on any context counts even under a later success, and statuses are paged through allStatuses. Reverting the failed-set makes both the auto-merge test and the check-merge test fail. The check runs at the head still come through pages(), which stops at 20 pages (2,000 runs) without an error. Probe in a scratch worktree, with the fake API paging check runs as GitHub does: 2,000 green check runs plus a failing 'ci' on page 21 gave act=true, assess=true and merges=1, with the record reading 'All 2000 checks at the head passed'. With the failing run inside the first 20 pages, merges=0. Any branch's workflow can create check runs at a head SHA with GITHUB_TOKEN (checks: write).)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "16 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "13 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern=\"^a record with no gate comment on the ticket needs the owner, and the assessor is never asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record edited after it was written needs the owner passed: node --test --test-name-pattern=\"^a gate record edited after it was written needs the owner$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern=\"^a decision about any commit but the PR's head merges nothing$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern=\"^a PR can't carry a merge record or change the auto-merge settings$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it passed: node --test --test-name-pattern=\"^only the base branch's config, for the base the PR targets, judges it$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone passed: node --test --test-name-pattern=\"^a held ticket stays with the owner for any change on any PR, with its label and comments gone$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked passed: node --test --test-name-pattern=\"^switched off: nothing is decided, posted, held or asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a commit status that failed at the head fails the checks, whatever was posted over it passed: node --test --test-name-pattern=\"^a commit status that failed at the head fails the checks, whatever was posted over it$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern=\"^a pending check holds the decision: nothing is judged, posted or merged$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes passed: node --test --test-name-pattern=\"^a failing check is recorded on the ticket without holding it, and can be decided again once it passes$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub made without answering is still recorded, with its merge commit passed: node --test --test-name-pattern=\"^a merge GitHub made without answering is still recorded, with its merge commit$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 open: plugins/sdlc/bin/auto-merge.mjs:88 and :242: check runs at the head are read with pages(), which stops after 20 pages (2,000 runs) and returns what it has without an error, while allStatuses throws. An agent's branch workflow can create about 2,000 check runs on the head SHA with GITHUB_TOKEN (checks: write), before CI runs or after a failed decision, which is not final. A failing CI run then falls past page 20, checks_green passes, and the App, the ruleset's bypass actor, merges. Reproduced with the fake API paging check runs: merges=1, with the record reading 'All 2000 checks at the head passed'. GitHub also limits this endpoint to the 1,000 most recent check suites on a ref, another way to truncate. Fix: an incomplete read should fail or wait, never pass.; plugins/sdlc/bin/check-merge.mjs:96-120: checks_green judges only the statuses that exist at the head. It doesn't know which checks are required, and the merge App bypasses the ruleset's required checks. GitHub allows 1,000 statuses per SHA and context, the same limit the hold-flood fix relies on. So an agent can push its commit to a side branch first, post 1,000 'success' statuses on a status-based CI's context at that SHA, then move the PR branch to it. The CI's pending or failure status is then refused, and the job sees only successes. A required status that simply hasn't been posted yet is not waited for either. Not run live: this relies on GitHub's documented limit. It matters only in repos whose CI reports through commit statuses. Fix: read the required checks from the ruleset or branch protection, and require each from its expected source."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:88 and :242: check runs at the head are read with pages(), which stops after 20 pages (2,000 runs) and returns what it has without an error, while allStatuses throws. An agent's branch workflow can create about 2,000 check runs on the head SHA with GITHUB_TOKEN (checks: write), before CI runs or after a failed decision, which is not final. A failing CI run then falls past page 20, checks_green passes, and the App, the ruleset's bypass actor, merges. Reproduced with the fake API paging check runs: merges=1, with the record reading 'All 2000 checks at the head passed'. GitHub also limits this endpoint to the 1,000 most recent check suites on a ref, another way to truncate. Fix: an incomplete read should fail or wait, never pass."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:96-120: checks_green judges only the statuses that exist at the head. It doesn't know which checks are required, and the merge App bypasses the ruleset's required checks. GitHub allows 1,000 statuses per SHA and context, the same limit the hold-flood fix relies on. So an agent can push its commit to a side branch first, post 1,000 'success' statuses on a status-based CI's context at that SHA, then move the PR branch to it. The CI's pending or failure status is then refused, and the job sees only successes. A required status that simply hasn't been posted yet is not waited for either. Not run live: this relies on GitHub's documented limit. It matters only in repos whose CI reports through commit statuses. Fix: read the required checks from the ruleset or branch protection, and require each from its expected source."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Tests: the paging of head statuses has no test of its own. Reading only the first page of /commits/<head>/statuses leaves every test passing. Neither does the throw past 100 pages in allStatuses: returning the partial list there instead leaves every test passing. Neither does prepare skipping when autoMerge isn't opted in: dropping the opted_in name from the off-skip, or from isFinal, leaves every test passing, because every test project has enabled: true. A manual probe confirmed the current code posts nothing when not opted in."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:323-326: with auto-merge off, prepare still reads Linear before skipping. In a repo not opted in, or without a LINEAR_API_KEY, every Auto-merge run therefore exits 1 (probe: prepare code 1, act=false, nothing posted), and the job looks broken while it is meant to be idle."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:222-256: another way to drop an answer from the assessor step and ask again. During the up to 15-minute assessor step, the agent can retarget the PR's base to a branch with no .sdlc/config.json (finish skips) or with autoMerge off (the record isn't final, so no hold). It then retargets back and re-runs, and the assessor is asked again. This is the same class as verify-7's draft, push and cancel minor and TRU-66's re-ask gaps."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Known gaps moved to TRU-66 are still present and not re-tested here: GITHUB_TOKEN rate-limit drain dropping holds, holds keyed per ticket not per change, transient failures (an assessor outage, a merge 5xx) making permanent holds, and no way to list or release holds. Nothing was run against real GitHub or Linear at 417f66c; everything above is against the fake APIs."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README Auto-merge and onboard-project step 8 match the code: the sdlc-auto-merge Environment limited to the default branch, SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN in it, SDLC_MERGE_APP_ID and LINEAR_API_KEY in the repo, the template's statuses: write, the App's Contents and Pull requests write (checked in appToken), the App as the one bypass actor, the kill switch read at run start, and the hold on the first commit along first parents under the Linear issue id. The README doesn't say that the bypass also skips GitHub's required status checks, which is why the job's own check reading (findings 1 and 2) is the only gate on CI."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1. The assessor's materials hold only the ticket, diff, files and records, and the merge is a squash of the head with the App token",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: pass 1: assess=false, result fail, no merge",
+    "AC-5 inspection mutation: check-merge.mjs `const low = Boolean(assessment)`: the test 'an \"owner needed\" answer, or one about another commit, merges nothing' fails",
+    "AC-5 inspection npm test at 417f66c: 177 pass, 0 fail. npm run check:examples and actionlint v1.7.7 are clean",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a gate record edited after it was written needs the owner: pass 1",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: pass 1",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: pass 1",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it: pass 1",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone: pass 1. Fails if the hold lookup or any-creator holdsFrom is removed",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked: pass 1. Fails if prepare's off-skip is removed, and fails if isFinal's opted_in/switched_on line is removed",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a commit status that failed at the head fails the checks, whatever was posted over it: pass 1. Fails with the failed-set in checksAtHead removed",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: pass 1",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes: pass 1. Fails if failing check runs are ignored",
+    "AC-7 inspection probe in a scratch worktree (/tmp/claude-0/s/v58h): fake API pages check runs by per_page; 2,000 successful runs plus a failing ci run: merges=1 and checks_green reads 'All 2000 checks at the head passed'. The control with 11 runs gives merges=0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1. The record has stage merge, commit = head and merge_commit, the reasons are in assessed_low_risk, and the Linear comment is posted. Fails with the merge_commit assignment removed",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub made without answering is still recorded, with its merge commit: pass 1"
+  ]
+}
