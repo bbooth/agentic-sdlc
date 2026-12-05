@@ -90,7 +90,7 @@ async function pages(path, key) {
     const items = key ? json?.[key] ?? [] : json ?? [];
     all.push(...items);
     // A list read only in part decides nothing: what's unread could fail.
-    if (items.length < 100) { if (key && json?.total_count > all.length) break; return all; }
+    if (items.length < 100) { if (key && json?.total_count > new Set(all.map((x) => x.id)).size) break; return all; }
   }
   throw new Error(`Couldn't read all of ${path}`);
 }
@@ -240,7 +240,8 @@ async function context(out) {
   const prior = priorDecisions(comments);
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
-  const runs = await pages(`/commits/${head}/check-runs`, 'check_runs');
+  // Every run, not the latest per name: a later success can't hide a failure.
+  const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
   const statuses = await allStatuses(head);
   const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
   const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };

@@ -107,7 +107,8 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs` && page === 1) seen.checkReads = (seen.checkReads ?? 0) + 1;
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) {
         const all = typeof checkRuns === 'function' ? checkRuns(seen.checkReads) : checkRuns;
-        return send(200, { total_count: all.length + hiddenRuns, check_runs: all.slice((page - 1) * 100, page * 100) });
+        if (url.searchParams.get('filter') !== 'all') return send(400, { message: 'expected filter=all' });
+        return send(200, { total_count: all.length + hiddenRuns, check_runs: all.slice((page - 1) * 100, page * 100).map((r, i) => ({ id: (page - 1) * 100 + i, ...r })) });
       }
       if (url.pathname === `/repos/o/r/commits/${head}/statuses`) return send(200, page === 1 ? headStatuses : []);
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
@@ -617,7 +618,15 @@ test('check runs read only in part decide nothing', async () => {
   for (const over of [{ checkRuns: green }, { hiddenRuns: 1 }]) {
     const { prep, outputs, seen } = await scenario(over);
     assert.equal(prep.code, 2, Object.keys(over)[0]);
+    assert.match(prep.stderr, /Couldn't read all of \/commits\/[0-9a-f]{40}\/check-runs/);
     assert.equal(outputs.act, undefined);
     assert.deepEqual([seen.merges, seen.prComments], [[], []]);
   }
+});
+
+test('a failing run on the second page of check runs is seen', async () => {
+  const green = Array.from({ length: 150 }, (_, i) => ({ name: `g${i}`, status: 'completed', conclusion: 'success' }));
+  assert.equal((await scenario({ checkRuns: green })).seen.merges.length, 1);
+  const { seen } = await scenario({ checkRuns: [...green, { name: 'ci', status: 'completed', conclusion: 'failure' }] });
+  assert.equal(seen.merges.length, 0);
 });

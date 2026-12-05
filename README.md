@@ -116,9 +116,9 @@ To opt a repo in:
    in `CLAUDE.md` letting agents merge their own PRs. Add the merge App
    as that ruleset's one bypass actor, or GitHub refuses its merges (405).
    Put the required checks in a second ruleset the App can't bypass, so
-   GitHub refuses its merge unless they passed. Require check runs (as
-   Actions jobs report), each from its expected app, not commit statuses:
-   any branch's workflow can post statuses. Whoever can land a workflow on
+   GitHub refuses its merge until they report. Any branch's workflow can
+   post a check or status under the same name, so the job also counts
+   every failed one at the head. Whoever can land a workflow on
    the default branch can read the Environment's secrets.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
