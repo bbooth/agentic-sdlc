@@ -40,16 +40,13 @@ const LINEAR = env.LINEAR_API_URL || 'https://api.linear.app/graphql';
 export const WAITING_LABEL = 'Waiting on owner';
 // Only the decision's own comment carries this, on the PR.
 const NO_APP = "The merge App couldn't merge: ";
-// GitHub didn't answer the merge and the PR didn't show it merged: a
-// re-run looks again (the merge names the commit, so it can't merge more).
+// No answer and no merge yet: a re-run looks again (the merge names the commit).
 const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge yet: ';
 // Status 0 was how earlier versions wrote the same failure.
 const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
-// A ticket left to the owner is held by a commit status on the base
-// branch's first commit. A status can't be deleted or changed, and any
-// status on the hold context holds, whoever posted it: anyone can add a
-// hold, nobody can lift one, unlike the label and comments.
+// A status on the base branch's first commit holds a ticket: statuses
+// can't be deleted, and any on the context holds, whoever posted it.
 export const HOLD_CONTEXT = 'sdlc-merge-hold/';
 const BOT = 'github-actions[bot]';
 
@@ -124,8 +121,7 @@ export async function ticketFromLinear(id) {
   return { ...issue, bodies };
 }
 
-// Earlier decisions on this PR, from the job's own comments, with
-// finality judged again from each record by today's rules.
+// Earlier decisions on this PR from the job's comments, judged again by today's rules.
 export function priorDecisions(comments) {
   return comments
     .filter((c) => c.user?.type === 'Bot' && c.user?.login === BOT)
@@ -139,8 +135,7 @@ export function priorDecisions(comments) {
       try {
         const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
         if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
-        // A decision whose hold couldn't be posted is decided again, but
-        // still holds its change until the hold is posted.
+        // A decision whose hold failed still holds its change.
         ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
         if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
       } catch { /* no readable record: keep the marker's word */ }
@@ -164,8 +159,7 @@ export function isFinal(record) {
   const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
   // The assessor isn't asked then either, so its missing answer doesn't count.
   if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
-  // With a failed check, a missing answer is retried (the assessor wasn't
-  // asked); with every check green it's final. "Owner needed" stands.
+  // A missing answer is retried after a failed check, final otherwise.
   const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
   if (!bad.some((c) => c.name === 'checks_green')) return bad.some((c) => !unread(c));
   return failed.some((n) => n !== 'checks_green');
@@ -182,10 +176,8 @@ export function holdsFrom(statuses) {
   return held;
 }
 
-// Once the owner is asked, the owner decides: the hold, or the Waiting
-// on owner label, keeps every PR for the ticket with the owner. On the PR,
-// an earlier decision holds a new commit with the same change (an empty
-// commit, a merge of base); one with no change recorded holds the PR.
+// The hold or the label keeps every PR for the ticket with the owner; an
+// earlier decision on the PR holds the same change at a new commit.
 export function leftToOwner(prior, change, ticket, holds = new Map()) {
   // Posted under the issue's id, which a team move keeps; read under its names too.
   const hold = ticket && [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => holds.get(String(k).toUpperCase())).find(Boolean);
@@ -307,8 +299,7 @@ function materials(dir, { ctx, ticket, pr }) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'files'), { recursive: true });
   mkdirSync(join(dir, 'records'), { recursive: true });
-  // Text anyone working on the ticket could have written: marked as data,
-  // and no closing tag inside it can end the mark early.
+  // Marked as data; no closing tag inside can end the mark early.
   const untrusted = (source, text) => [`<untrusted-text source="${source}">`, String(text ?? '').replace(/<\/?untrusted-text/gi, '[untrusted-text'), '</untrusted-text>', ''];
   const spec = [`# ${ticket.identifier}`, '', ...untrusted(`${ticket.identifier} title and description`, `${ticket.title}\n\n${ticket.description ?? ''}`)];
   if (ticket.parent) spec.push(`# Parent ${ticket.parent.identifier}`, '', ...untrusted(`${ticket.parent.identifier} title and spec`, `${ticket.parent.title}\n\n${ticket.parent.description ?? ''}`));
@@ -399,8 +390,7 @@ export async function finish(out, answerPath) {
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
   // The answer counts only if prepare asked for it, at this head.
   if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
-  // A check started meanwhile: "owner needed" is still recorded, so a
-  // re-run check can't ask again; another answer waits.
+  // A check started meanwhile: only "owner needed" is recorded now.
   if (c.waiting && !(answer && answer.decision !== 'low risk')) {
     summary(`${c.waiting}${prepared?.assess ? `; the assessor's answer about ${String(prepared.head).slice(0, 7)} is set aside, and the next run asks again` : ''}`);
     return 0;
@@ -446,8 +436,7 @@ export async function finish(out, answerPath) {
   if (ticket) {
     try {
       await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: comment(record) } });
-      // A decision a re-run can still change (a failed check, an App that
-      // couldn't merge) is recorded but doesn't hold the ticket.
+      // A decision a re-run can change is recorded but holds nothing.
       if (toOwner) {
         await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: ownerAsk(record, c.pr) } });
         await addWaitingLabel(ticket);
