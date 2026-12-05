@@ -84,42 +84,37 @@ wherever the plugin is installed.
 
 ## Auto-merge
 
-A ticket's PR can merge without the owner when every gate passed, every
-check at its head is green, no rule in `bin/check-merge.mjs` needs the
-owner, and the risk assessor (`agents/risk-assessor.md`), which never saw
-the work being built, answers "low risk". Anything else asks the owner on
-the ticket with the `Waiting on owner` label. Every decision is a `merge`
-gate record on the PR and the ticket. Once the owner is asked, the job
-holds the ticket with a commit status `sdlc-merge-hold/<Linear issue id>`
-on the base branch's first commit, and none of its PRs merges on its own
-again. A status can't be deleted or changed, and any status on that
-context holds, so removing the label or comments doesn't lift it.
-Records not under the ticket's own identifier go to the owner. A decision
-a re-run can change (a failed check, an unreadable ticket, an App that
-couldn't merge) is recorded without asking.
+A ticket's PR merges without the owner when every gate passed, every check
+at its head is green, no rule in `bin/check-merge.mjs` needs the owner, and
+the risk assessor (`agents/risk-assessor.md`), which never saw the work
+built, answers "low risk". Anything else asks the owner on the ticket with
+the `Waiting on owner` label and holds the ticket with a commit status
+`sdlc-merge-hold/<Linear issue id>` on the base branch's first commit, so
+none of its PRs merges on its own again. Statuses can't be deleted and any
+on that context holds, so removing the label or comments doesn't lift it.
+Records not under the ticket's identifier go to the owner. Each decision is
+a `merge` gate record on the PR and the ticket; one a re-run can change (a
+failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 
 To opt a repo in:
 
-1. Create a private GitHub App for merging, with no webhook and
-   repository permissions Contents and Pull requests read and write, and
-   install it on the repo. Its merges, unlike `GITHUB_TOKEN`'s, start the
-   push workflows such as the rollout watch.
+1. Create a private GitHub App with no webhook and repository permissions
+   Contents and Pull requests read and write, and install it on the repo.
+   Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
+   rollout watch.
 2. Add the variable `SDLC_MERGE_APP_ID` and the secret `LINEAR_API_KEY`.
-   Create the Environment `sdlc-auto-merge` with deployment branches set
-   to "Selected branches and tags" and the default branch's name alone,
-   holding the secrets `SDLC_MERGE_APP_KEY` (the App's private key) and
-   `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`). Never make those
-   two repository secrets: any branch's workflow can read those. Private
-   repos need a paid plan for this.
-3. Close the default branch to agents: a ruleset or branch protection that
-   needs the owner's review, no bypass for agents' accounts, and no rule
-   in `CLAUDE.md` letting agents merge their own PRs. Add the merge App
-   as that ruleset's one bypass actor, or GitHub refuses its merges (405).
-   Put the required checks in a second ruleset the App can't bypass, so
-   GitHub refuses its merge until they report. Any branch's workflow can
-   post a check or status under the same name, so the job also counts
-   every failed one at the head. Whoever can land a workflow on
-   the default branch can read the Environment's secrets.
+   Create the Environment `sdlc-auto-merge`, its deployment branches set to
+   the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
+   App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
+   Never make those two repository secrets: any branch's workflow can read
+   those. Private repos need a paid plan for this.
+3. Close the default branch to agents: a ruleset that needs the owner's
+   review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
+   agents merge. Make the merge App that ruleset's one bypass actor, or
+   GitHub refuses its merges (405). Put required checks in a second ruleset
+   the App can't bypass. Any branch can post a check or status under the
+   same name, so the job counts every failed one at the head. Whoever can
+   land a workflow on the default branch can read the Environment.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
    that runs on the repo's PRs under `workflows`.
