@@ -70,7 +70,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false } = {}) {
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [] }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0 }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0, holds: [], order: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
@@ -105,7 +105,10 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         return send(201, {});
       }
       if (url.pathname === `/repos/o/r/commits/${head}/check-runs` && page === 1) seen.checkReads = (seen.checkReads ?? 0) + 1;
-      if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) return send(200, { check_runs: page === 1 ? (typeof checkRuns === 'function' ? checkRuns(seen.checkReads) : checkRuns) : [] });
+      if (url.pathname === `/repos/o/r/commits/${head}/check-runs`) {
+        const all = typeof checkRuns === 'function' ? checkRuns(seen.checkReads) : checkRuns;
+        return send(200, { total_count: all.length + hiddenRuns, check_runs: all.slice((page - 1) * 100, page * 100) });
+      }
       if (url.pathname === `/repos/o/r/commits/${head}/statuses`) return send(200, page === 1 ? headStatuses : []);
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
@@ -146,10 +149,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns } = {}) {
   const p = project({ recordsDir, otherRoot });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -607,4 +610,14 @@ test('switched off: nothing is decided, posted, held or asked', async () => {
   assert.deepEqual(outputs, { act: 'false', assess: 'false' });
   assert.deepEqual([seen.prComments, seen.holds, seen.labels, seen.merges], [[], [], [], []]);
   assert.equal(isFinal({ checks: [{ name: 'switched_on', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'x' }] }), false);
+});
+
+test('check runs read only in part decide nothing', async () => {
+  const green = Array.from({ length: 2000 }, (_, i) => ({ name: `g${i}`, status: 'completed', conclusion: 'success' }));
+  for (const over of [{ checkRuns: green }, { hiddenRuns: 1 }]) {
+    const { prep, outputs, seen } = await scenario(over);
+    assert.equal(prep.code, 2, Object.keys(over)[0]);
+    assert.equal(outputs.act, undefined);
+    assert.deepEqual([seen.merges, seen.prComments], [[], []]);
+  }
 });

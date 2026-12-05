@@ -89,9 +89,10 @@ async function pages(path, key) {
     const { json } = await gh(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = key ? json?.[key] ?? [] : json ?? [];
     all.push(...items);
-    if (items.length < 100) break;
+    // A list read only in part decides nothing: what's unread could fail.
+    if (items.length < 100) { if (key && json?.total_count > all.length) break; return all; }
   }
-  return all;
+  throw new Error(`Couldn't read all of ${path}`);
 }
 
 async function linear(query, variables) {

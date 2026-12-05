@@ -141,7 +141,8 @@ owner merges the result. Everything goes in one PR.
       branch, with the `SDLC_MERGE_APP_KEY` and `CLAUDE_CODE_OAUTH_TOKEN`
       secrets, never as repository secrets, and close the default
       branch to agents: the owner's review required, no agent bypass,
-      the merge App as the rule's one bypass actor, no "merge your own
+      the merge App as the review ruleset's one bypass actor, required
+      checks in a ruleset it can't bypass, no "merge your own
       PRs" rule in `CLAUDE.md` (README "Auto-merge");
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
