@@ -1,0 +1,338 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-58",
+  "round": 11,
+  "result": "pass",
+  "recorded_at": "2026-12-04T06:57:12.100Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "b1900b8"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-58-ci"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "29 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "799 lines changed, counting 443 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at b1900b8"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "53 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:13: workflows listed 'PR review gate', but callers name the PR review workflow 'PR review', so its completion never started a decision. (Now [CI, PR review]; the comment says to list every PR workflow.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/auto-merge.yaml: the wiring AC-5 to AC-8 depend on had no test. (The assessor step is now bin/run-assessor.sh, tested with a stand-in claude: it runs in the materials dir with only PATH, HOME and the Claude token, Read/Grep/Glob and no allow rule, the agent body without frontmatter, clears a stale answer, and passes with no token or no claude. finish now ignores an answer unless prepare asked for one (prepared.json assess), tested. A run by hand by branch is tested. The scratch-repo run of the real workflow is Verify's end-to-end check, waiting on the owner's App, secrets and repo.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/auto-merge.yaml:122: a failed npm install of Claude Code failed the step and skipped Decide and merge, so no record or ask. (run-assessor.sh never fails; no answer means owner needed.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:19: the concurrency key was the PR number by hand but the branch on workflow_run. (A run by hand now names the branch; auto-merge.mjs finds its open PR; one group per branch.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Template and README said anything but 'on' is off, but unset is on. (Both now say unset or 'on' leaves it on, any other value turns it off.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs isFinal (found while fixing the above): a decision that failed a check also lacked the assessor's answer, so it was final and never retried after a re-run went green. (A failed check with no answer is not final; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs http(): every Linear call sent Accept: application/vnd.github+json and Linear answered 406, so records_posted always failed and no ask reached the ticket (found live on agentic-sdlc#21, run 47265582256). (Linear calls now send Accept: application/json; the fake Linear in auto-merge.test.mjs answers 406 to any other type, as Linear does, and 8 tests fail without the fix.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs isFinal: every refused merge became non-final, so a permanent refusal (conflict, branch protection) re-asked the owner on each re-run. (Now only a merge the App could not attempt, not set up or token refused, stays open; a merge GitHub refused stays final; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs ownerAsk: after a non-final decision the owner was told it was left to them, though a re-run could still merge. (The ask now says the decision is not final and a later run at that commit may merge it; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs: the missing-grant test did not show that no token was requested. (The fake now counts token requests; the test asserts none and no merge.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs: priorDecisions was only fed a hand-built body, so a change to the comment fence could silently stop the re-judging. (A round trip through prComment with an older final=true marker now comes back non-final.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Verify-1: an owner-needed decision bound only its head, so an empty commit or a merge of base re-asked the assessor and could merge. (Each record carries inputs.change; not_left_to_owner fails when an earlier owner-needed decision on the PR, or a merge record on the ticket, has the same change, or none recorded; the ticket Waiting on owner label holds every PR for it; tested, including a second PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Verify-1: finish dropped the assessor answer when a check went pending. (An owner needed answer is recorded and final even while a check is pending; a low risk answer is set aside and the summary says so; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: an owner-needed record without a change fingerprint bound nothing. (It now holds the whole PR; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: every final failure held the change, including a ticket Linear could not serve. (A ticket that could not be read is not final; only final decisions add Waiting on owner and the ask; a refused merge stays with the owner, documented; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the hold across PRs rested only on the shared Waiting on owner label. (The ticket merge records are read too; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: not_left_to_owner told the owner that removing the label releases the PR. (It now says the owner merges it.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Verify-2: plugins/sdlc/bin/auto-merge.mjs:149-167 (leftToOwner): the owner-needed hold rests on records the builder's own credentials can remove: the ticket's Waiting on owner label (agents are told to take it off), the Linear merge comment, and the github-actions[bot] PR comment, which a user with write access can edit or delete. Reproduced in the harness: with the label off, the ticket's merge record gone and a new PR carrying the same change, the job asked the assessor again and merged. An edited bot comment (record rewritten to a failed check, marker final=false) reads as non-final and not owner-needed, and the PR merged. Clearing the label alone, or opening a second PR alone, does not escape. Not checked live: whether the agents' Linear identity can delete CI's comments, and whether their GitHub token can edit bot comments. This matches the pipeline's existing trust in Linear gate comments. Consider ignoring edited comments (updated_at != created_at) or keeping the hold somewhere only the job writes."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Verify-2: plugins/sdlc/bin/auto-merge.mjs:350-353 and context() at :212 ('has moved on'): an 'owner needed' answer is still discarded with nothing posted when the head moves during the assessment. For workflow_run, context() skips. For a run by hand, prepared.head != c.head nulls the answer, and the new commit's pending CI skips finish. Reproduced: prepared at another head, answer 'owner needed', a check pending, and the result was 0 PR comments and 0 Linear posts, with 'the assessor's answer… is set aside'. A push of an empty commit timed after the answer then gets a new assessor answer for the same change. It needs reacting within seconds of the answer appearing in the log. Recording an owner-needed answer against prepared's change, whatever the head, would close it."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Verify-2: plugins/sdlc/bin/auto-merge.mjs:150-152 (isFinal): if Linear fails only during prepare, the assessor is never asked. finish then reads the ticket and records 'No usable answer' as a final owner-needed, adding the label and holding that change for good. Reproduced: Linear 503 on the first issue read only gave assess=false, final=true, 1 label. This fails safe, but contradicts 'a ticket Linear couldn't serve is no longer final'."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Verify-2 rerun: the empty-commit test was flaky, two scenarios in the same second made the same head. (Each test project commit now has its own message; 15 repeated runs pass.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Adversarial review 1: README.md:110: auto-merge setup tells the owner to add SDLC_MERGE_APP_KEY (and CLAUDE_CODE_OAUTH_TOKEN) as plain repository secrets, and the caller template has a workflow_dispatch trigger (plugins/sdlc/templates/workflows/auto-merge.yaml:17,38). Repository secrets reach any workflow run from any branch in the repo. A builder agent that can push a branch (and workflow files) can do two things. (a) It can push a workflow on `push:` that reads secrets.SDLC_MERGE_APP_KEY, mints an installation token with contents:write and squash merges any PR. (b) It can run `gh workflow run auto-merge.yaml --ref <its branch>`, which runs its own edited copy of the caller, with a different `uses:`/sdlc-ref or no rules at all. Either way the rules, the assessor and the base-branch config are bypassed. That is the self-opened path to merge TRU-50 AC-6 forbids. The key needs to sit somewhere only the default branch's workflow can read, such as an Environment whose deployment branches are limited to the default branch, with the job using `environment:`. Otherwise the docs have to make 'agents can't push .github/workflows' a stated, enforced precondition. (The reusable job runs in the sdlc-auto-merge Environment, which holds SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN; callers pass neither; README, template and onboard-project say to keep them out of repo secrets, to limit the Environment to the default branch by name, and to close the default branch to agents. Needs the owner to set up.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "dismissed",
+      "reason": "Reproduced with the script flags in -p mode on Claude Code 2.1.319 (the pinned version) and 2.1.336: Read of ../outside.txt and /etc/hostname, Grep and Glob on .. all came back in permission_denials, and the file content did not leak. Read-only tools outside the working directory need a permission that -p with no allow rule never grants.",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/run-assessor.sh:6-7,36: the script assumes that giving Claude Code only Read, Grep and Glob with no allow rules denies reads outside the materials dir, but Claude Code's read-only tools need no approval and can read outside the working directory (only writes are confined there). So the ticket's 'the assessor reads only its own directory' isn't enforced. PR content in files/ or change.diff can tell the assessor to read ../../project (the full PR-head tree), ../config.json and ../prepared.json, the runner's _temp, or the self-hosted runner's install dir (its .runner/.credentials files). It can then quote what it read in `reasons`, which finish posts on the PR and in Linear. The read scope needs a real fence, such as a sandbox or container with only the materials dir mounted, or explicit deny rules for Read/Grep/Glob outside `.` in a settings file the run passes."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/auto-merge.mjs:112-130: priorDecisions trusts any github-actions[bot] comment carrying the marker. Any workflow in the repo whose GITHUB_TOKEN can write to pull requests posts as that bot and can delete such comments, including one an agent adds on its branch. That workflow can therefore remove the PR-side 'owner needed' record. The Linear side (label and comments) is the remaining hold, and it is only as strong as who else holds that Linear key. This needs a concrete Linear setup to become a merge, so it's minor, but 'once the owner is asked, the owner decides' currently rests on comments the builder may be able to delete."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/auto-merge.mjs:381: when the merge App can't merge (SDLC_MERGE_APP_KEY not set, App not installed, or missing the write grant that appToken now checks for), isFinal returns false. The ticket gets no Waiting on owner label and no ask, finish doesn't set process.exitCode, and the Actions run is green. Sequence: the owner opts in but misses the key secret (README step 2). Every low-risk PR is then recorded as \"The merge App couldn't merge\" and stays open. The run is green, the board's Needs you list shows nothing, and nothing starts the promised re-run except a new workflow completion or a manual dispatch. ticketOf sets exitCode=1 for exactly this reason (\"so the run shows red: the owner isn't asked on the ticket\"), so this path should fail the run the same way. (finish fails the run when the App could not merge; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/auto-merge.mjs:341: mergeHead catches failures only around appToken. If the merge PUT throws (the 30s AbortSignal timeout, or a connection reset after GitHub has already merged), finish rejects before line 375. Then nothing is posted on the PR or the ticket. The next run finds the PR closed (\"isn't open\") and skips, so a merge that happened is never recorded and has no merge_commit, which breaks AC-8 (every decision recorded on the PR and ticket). The same applies when the PR comment POST at line 375 fails after a successful merge: gh throws, and the ticket comment is never attempted. Catch the PUT error, record it in the merged check (and check whether the PR merged), and post to the ticket even if the PR comment fails. (A merge PUT with no answer re-reads the PR: merged at that head is recorded with its merge commit; otherwise it is recorded as no answer, not final, and the run fails. A failed PR comment still leaves the record on the ticket and fails the run. Tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/check-merge.mjs:231: every assessor failure is recorded as the same \"No usable answer from the risk assessor\": no claude-token secret, npm install failing, the 900s timeout, a CLI flag the pinned Claude Code version rejects, or output that isn't JSON. With no failing check, isFinal (auto-merge.mjs:149) makes it final and puts the ticket on Waiting on owner. The record on the PR and ticket doesn't say why; the cause is only in that run's step summary, because run-assessor.sh always exits 0. A broken assessor setup therefore looks like many ordinary owner asks. Carrying run-assessor's reason into the record's detail would make it visible."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/run-assessor.sh:22: `npm install` of Claude Code has no timeout, unlike the claude run, which has `timeout 900`. A stalled registry fetch runs until the job's 30-minute limit, the job is cancelled before 'Decide and merge', and nothing is recorded on the PR or the ticket. (timeout 300 on npm install.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/auto-merge.mjs:149: the comment says \"Only a missing answer is retried\", but that only happens when checks_green also failed. When checks_green passed, a missing answer is final and asks the owner. The behavior matches run-assessor.sh (\"no answer ... is owner needed\"), but the comment misleads anyone reading why a transient assessor failure labelled the ticket. (Comment corrected.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Adversarial review 1: plugins/sdlc/bin/auto-merge.mjs:388: the only signal for the new job is one structured `sdlc-merge-decision` log line per decision. Skips (waiting for checks, already decided, no config) appear only in the step summary, and nothing records the job's duration or how often the assessor gave no answer. The constitution asks a new job for its rate, errors and duration."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Task review: the Environment keeps the key only from non-default refs, so anyone who can land a workflow on the default branch reads it. (README and onboard-project now make closing the default branch to agents, with no agent bypass and no self-merge rule, a precondition of opting in.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the Environment steps did not say which branch rule to pick or that private repos need a paid plan. (README says Selected branches and tags with the default branch alone, and the plan need.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Task review: nothing yet shows a workflow_run decision passing the Environment branch rule (GitHub should check github.ref, the default branch). Needs one live run once the owner sets up the Environment on agentic-sdlc, plus a dispatch from a branch being refused."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: a merge GitHub never answered was recorded as refused and final. (It is recorded as no answer, not final, and the run fails; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Adversarial review 2: the owner hold rested on the Waiting on owner label and comments the builder can remove. (A final owner-needed decision now posts a github-actions[bot] commit status sdlc-merge-hold/<ticket> on the base branch's first commit; statuses can't be deleted and only the job posts as that bot; while one exists no PR for the ticket is decided again, and a hold that can't be read fails the run; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Adversarial review 2: README step 3 and onboard-project never said to add the merge App as the review rule's bypass actor, so every merge got 405. (Both say how, for rulesets and classic protection; a 405 record names the bypass; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Adversarial review 2: the kill switch is read when a run starts, so a run already going could merge after it was turned off, though the README said 'at once'. (README documents the window and that cancelling the run stops it; re-reading the live variable would need a new App permission.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Adversarial review 2: when adding the Waiting on owner label threw, the ask was never posted. (The ask is posted first; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Adversarial review 2: an assessor that fails exits 0, non-final decisions have no ask, a timed-out PUT that merged can be recorded as not merged, no rate or duration metric, and a job cancelled mid-assessor leaves no record. (Left open as follow-ups.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Task review: a hold POST that failed still posted a final decision and an ask promising the hold, and a re-run at that head skipped, so nothing held the ticket but the label. (The decision gets a failed 'held' check and isn't final: no ask or label, the run is red, and the PR record still holds its change, so the next run asks no assessor and posts the hold; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the hold was posted under the records directory's ticket ID and read under Linear's. (Both are upper-cased; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the anchor was the lowest-sorting root, which a merge of unrelated history could move; the README said default branch, the code base branch. (The root along first parents; the README names the PR's base branch.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the docs said only the job posts as github-actions[bot]. (They now say a status can be added but never deleted or changed, and a hold counts whatever its state.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the hold test didn't check the order of posts, and no test read holds that fail. (The fake records the order; a 500 on the holds stops the run before anything is decided; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Verify-5: anyone with repo write could fill sdlc-merge-hold/<TICKET> to the 1000-status cap so the job's hold POST failed, leaving only deletable comments. (Any status on a hold context holds the ticket, whoever posted it and in any state; the job posts under the issue's id; the POST is tried three times; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Verify-5: records under an alias (the issue's UUID, another case) put the hold where later PRs never looked. (ticket_named sends records not under Linear's identifier to the owner; the hold is keyed on the issue's id and read under id, identifier and previous identifiers; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Verify-5: --first-parent and status paging past page 1 were untested. (Both tested; each test fails when its code is removed.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Task review: the hold was keyed on the identifier, which a move to another team changes. (Keyed on the Linear issue id; previousIdentifiers are read too; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Task review: the retry, the flood test's 422 and the README's 'from github-actions[bot]' were untested or misleading. (Retry tested with two failures then success; the flood test asserts where the job's hold goes; README says any status on the context holds.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Verify-5: a hold POST that fails all three tries leaves the change held only by the PR and ticket comments until a re-run posts it; the run is red. Nothing has run at this commit on real GitHub yet, and the self caller (#27) needs statuses: write."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Build 10 size (844 of 800): the hold from merge records on the ticket duplicated the status hold, which covers every PR for the ticket. (Removed with its test, comments tightened; the PR comment still holds a change whose hold failed to post.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "Verify-6: when Linear couldn't be read in finish, the hold key (the issue id) was empty, so an 'owner needed' posted no hold and only the deletable PR comment held. (The hold falls back to the ticket name in the records, which holds are also read under; the test fails without the fallback.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Verify-6: if every hold POST and the PR comment POST both fail, nothing holds the change; holds are per ticket, not per change. Nothing has run at this commit live."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

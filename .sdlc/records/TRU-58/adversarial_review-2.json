@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-04T06:02:02.533Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "5746573",
+    "verify_record": ".sdlc/records/TRU-58/verify-4.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-4.json says pass at 0a794b5"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 0a794b5"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 5746573"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 5746573"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "9 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "3 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 stand: [security] plugins/sdlc/bin/auto-merge.mjs:163: the 'owner decides once asked' hold (not_left_to_owner, and the README's promise that no PR for a Waiting on owner ticket merges on its own) is built only from state the builder can change. (1) The ticket-wide hold is the Linear label `Waiting on owner` (line 163). The builder already writes to Linear to post gate comments, and any branch's workflow can read the repo secret LINEAR_API_KEY, so either can remove the label. Once the label is gone, the ticket's merge-decision comments hold only the identical change (line 168, `d.change === change`). (2) The PR-side hold and the 'already decided at this head' skip (lines 115-118 and 221) read only comments that still exist on the PR. Anyone with repo write, which the builder has because it pushes and opens PRs, can delete those github-actions[bot] comments. Sequence: the assessor answers 'owner needed'. The builder removes the label, pushes a one-line change, re-runs its gates (it writes their records itself) or deletes the PR decision comment at the same head, then dispatches Auto-merge or lets CI finish. prepare finds no hold, so the risk assessor is asked again. The agent can r"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:163: the 'owner decides once asked' hold (not_left_to_owner, and the README's promise that no PR for a Waiting on owner ticket merges on its own) is built only from state the builder can change. (1) The ticket-wide hold is the Linear label `Waiting on owner` (line 163). The builder already writes to Linear to post gate comments, and any branch's workflow can read the repo secret LINEAR_API_KEY, so either can remove the label. Once the label is gone, the ticket's merge-decision comments hold only the identical change (line 168, `d.change === change`). (2) The PR-side hold and the 'already decided at this head' skip (lines 115-118 and 221) read only comments that still exist on the PR. Anyone with repo write, which the builder has because it pushes and opens PRs, can delete those github-actions[bot] comments. Sequence: the assessor answers 'owner needed'. The builder removes the label, pushes a one-line change, re-runs its gates (it writes their records itself) or deletes the PR decision comment at the same head, then dispatches Auto-merge or lets CI finish. prepare finds no hold, so the risk assessor is asked again. The agent can repeat this until a non-deterministic 'low risk' comes back and the App merges. That breaks AC-5 and AC-6 ('a new path to merge must not be one an agent can open for itself'). The hold needs a source the builder can't edit or delete: for example a commit status or check run posted by the merge App, or a record keyed on the ticket that the job checks it wrote itself, cleared only by the owner, and not tied to the exact change hash.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Real and in scope. leftToOwner (auto-merge.mjs:162-170) holds a new change only through the Linear label; the ticket's merge comments (:167) and the PR's bot comments (:115-118, :221) hold only the identical change or head, and all three can be removed with credentials the builder has (its Linear access; repo write deletes issue comments). Label removal needs no misbehaviour at all: constitution.md:61-62 tells agents to 'Take the label off once they've done it'. This job widens what the builder can do: step 3 of the README closes the default branch to agents, so without this job the builder can't merge; with it, removing the label and pushing a trivial change gets a fresh, non-deterministic assessor answer and an App merge. It overlaps verify-4.json's open minor (label off, ticket record deleted, same change on a new PR merged), and extends it: the new-change path needs only the label removed and no deletion. Nothing in the diff refutes it. Whether the gap blocks AC-6 or can stay as a tracked minor is for the owner, but the mechanism is confirmed.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:121: onboarding step 3 says to require the owner's review on the default branch with no bypass for agents, but never says to add the merge App as a bypass actor (classic protection's 'allow specified actors to bypass required pull requests', or a ruleset bypass). Set up as written, every PR that passes all the rules and gets 'low risk' has its App merge PUT refused with 405 'review required'. auto-merge.mjs:382 records that as 'GitHub refused the merge (405)', which isFinal treats as final, so the ticket gets Waiting on owner. Result: auto-merge never merges anything, and each failure looks like an ordinary owner-needed decision instead of a setup error. The onboard-project SKILL.md:142 step has the same gap.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "README.md step 3 and onboard-project SKILL.md step 11 ask for the owner's review to be required on the default branch, with no agent bypass, and never say to add the merge App as a bypass actor. The heading's 'everyone but the owner and the merge App' hints at it but gives no step. A required approving review also applies to an App's merge call unless the App is in the bypass list. The live merge of PR #26 doesn't show the setup works: GET repos/bbooth/agentic-sdlc/rulesets returns [] and branches/main/protection returns 404 'Branch not protected', so that merge ran with no review rule. A 405 isn't matched by APP_FAILED (auto-merge.mjs:47), so isFinal treats it as final and finish (:400-402) adds Waiting on owner and posts an ordinary ask, as the finding says.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": ".github/workflows/auto-merge.yaml:84: the kill switch arrives as `inputs.switch`, evaluated once when the run starts, and `finish` checks that copy again rather than the live variable. Sequence: a run's prepare passes, then the assessor runs for up to 15 minutes (plus up to 5 for the npm install). The owner sets SDLC_AUTO_MERGE=off during that time. finish still sees the old value and squash merges. Runs already queued under the concurrency group behave the same way. README.md:133 promises 'To switch it off at once', and that isn't true for runs already in flight. Either re-read the switch right before the merge PUT, or document the window.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "The template passes `switch: ${{ vars.SDLC_AUTO_MERGE }}` (templates/workflows/auto-merge.yaml:38), which GitHub resolves when the run starts. The job copies it into env SDLC_AUTO_MERGE (auto-merge.yaml:84). decide reads that env value (auto-merge.mjs:262) in prepare and again in finish (:373), and nothing reads the live variable before mergeHead (:377). So a change made during the assessor step, or while a run is queued, doesn't stop that run's merge. The window is one in-flight run, so it's smaller than 'never stops', but it contradicts the 'at once' promise at README.md:133.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:39: when the assessor breaks (expired CLAUDE_CODE_OAUTH_TOKEN, a missing or misnamed Environment leaving the secret empty, a retired Claude Code version, the 900s timeout, an API outage), the script exits 0. finish then records a final 'No usable answer from the risk assessor' and the run is green. Every PR quietly goes to the owner. The exit status and cause appear only in that run's step summary, and the PR and ticket records don't link to the run. A broken assessor looks the same on the ticket as a run that hit a temporary error. Carry the cause, or the run URL, in the assessed_low_risk detail, or fail the run when the assessor couldn't answer.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:387: when the App can't merge (NO_APP or NO_ANSWER), or Linear can't be read, the decision is non-final. The ticket gets no Waiting on owner label and no ask. The only red signal is a workflow_run on the default branch, not a check on the PR, and no later event retries it. The PR waits until someone notices the PR comment or the red run and re-runs by hand. The board's 'Needs you' list doesn't show it.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:401: if addWaitingLabel throws (for example, the team has no 'Waiting on owner' label), the 'Waiting on owner:' ask comment on the next line is never posted. The owner gets neither the label nor the ask, and only the step summary says what happened. Post the ask even when adding the label fails.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:349: when the merge PUT times out, the job reads the PR once. If GitHub merged but the read fails or doesn't show the merge yet, the record says 'No answer from GitHub ... no merge yet' (non-final, red). A re-run then skips because 'PR isn't open', so the final record keeps saying 'not merged' and has no merge_commit for a PR that did merge.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:412: only finish emits the structured `sdlc-merge-decision` line. It has no duration. Skips, waits and thrown errors (a GitHub 5xx in context() exits 2 through main's console.error) emit no structured line, and nothing collects these lines as a metric. The constitution asks a new job for a rate, error and duration metric.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/auto-merge.yaml:79: the 30-minute job limit covers prepare (a fetch-depth 0 checkout, Linear paging, git fetches) plus up to 20 minutes for the assessor. If the job is cancelled during the assessor, the 'Decide and merge' step never runs, so the PR and ticket get no record at all and no later event retries it.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

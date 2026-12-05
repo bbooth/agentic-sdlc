@@ -17,8 +17,8 @@
 // Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_EVENT_PATH, GITHUB_RUN_ID,
 // GITHUB_OUTPUT, GH_TOKEN (reads and comments), MERGE_APP_ID and
 // MERGE_APP_KEY (finish only: the owner's GitHub App that merges),
-// LINEAR_API_KEY, LINEAR_API_URL (tests), PR (a PR number, for a run
-// by hand), SDLC_AUTO_MERGE (the kill switch).
+// LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
+// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -39,16 +39,25 @@ const env = process.env;
 const LINEAR = env.LINEAR_API_URL || 'https://api.linear.app/graphql';
 export const WAITING_LABEL = 'Waiting on owner';
 // Only the decision's own comment carries this, on the PR.
+const NO_APP = "The merge App couldn't merge: ";
+// No answer and no merge yet: a re-run looks again (the merge names the commit).
+const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge yet: ';
+// Status 0 was how earlier versions wrote the same failure.
+const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
+// A status on the base branch's first commit holds a ticket: statuses
+// can't be deleted, and any on the context holds, whoever posted it.
+export const HOLD_CONTEXT = 'sdlc-merge-hold/';
+const BOT = 'github-actions[bot]';
 
 const log = (...a) => console.log(...a);
 const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); log(text); };
 const output = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); };
 
-async function http(url, { method = 'GET', token, body, auth = 'Bearer' } = {}) {
+async function http(url, { method = 'GET', token, body, auth = 'Bearer', accept = 'application/vnd.github+json' } = {}) {
   const res = await fetch(url, {
     method,
-    headers: { Accept: 'application/vnd.github+json', 'Content-Type': 'application/json', 'User-Agent': 'sdlc-auto-merge', ...(token ? { Authorization: auth ? `${auth} ${token}` : token } : {}) },
+    headers: { Accept: accept, 'Content-Type': 'application/json', 'User-Agent': 'sdlc-auto-merge', ...(token ? { Authorization: auth ? `${auth} ${token}` : token } : {}) },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   });
@@ -64,20 +73,22 @@ async function gh(path, opts = {}) {
   if (!r.ok && !opts.allowFail) throw new Error(`GitHub ${opts.method ?? 'GET'} ${path}: ${r.status} ${r.text.slice(0, 200)}`);
   return r;
 }
-async function pages(path, key) {
+async function pages(path, key, max = 20) {
   const all = [];
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; page <= max; page++) {
     const { json } = await gh(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = key ? json?.[key] ?? [] : json ?? [];
     all.push(...items);
-    if (items.length < 100) break;
+    // A list read only in part decides nothing: what's unread could fail.
+    if (items.length < 100) { if (key && json?.total_count > new Set(all.map((x) => x.id)).size) break; return all; }
   }
-  return all;
+  throw new Error(`Couldn't read all of ${path}`);
 }
 
 async function linear(query, variables) {
   if (!env.LINEAR_API_KEY) throw new Error('LINEAR_API_KEY isn\'t set');
-  const r = await http(LINEAR, { method: 'POST', token: env.LINEAR_API_KEY, auth: '', body: { query, variables } });
+  // Linear answers 406 to GitHub's media type.
+  const r = await http(LINEAR, { method: 'POST', token: env.LINEAR_API_KEY, auth: '', accept: 'application/json', body: { query, variables } });
   if (!r.ok || r.json?.errors) throw new Error(`Linear: ${r.status} ${JSON.stringify(r.json?.errors ?? r.text).slice(0, 200)}`);
   return r.json.data;
 }
@@ -89,7 +100,7 @@ export async function ticketFromLinear(id) {
   let after = null;
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
-      id identifier title description url team { id }
+      id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
       parent { identifier title description }
       comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
     issue = data.issue;
@@ -101,19 +112,70 @@ export async function ticketFromLinear(id) {
   return { ...issue, bodies };
 }
 
-// Earlier decisions on this PR, from the comments the job itself posted
-// with GITHUB_TOKEN.
+// Earlier decisions on this PR from the job's comments, judged again by today's rules.
 export function priorDecisions(comments) {
   return comments
-    .filter((c) => c.user?.type === 'Bot' && c.user?.login === 'github-actions[bot]')
-    .map((c) => String(c.body).match(MARKER))
-    .filter(Boolean)
-    .map((m) => ({ head: m[1], final: m[2] === 'true' }));
+    .filter((c) => c.user?.type === 'Bot' && c.user?.login === BOT)
+    .map((c) => {
+      const body = String(c.body);
+      const m = body.match(MARKER);
+      if (!m) return null;
+      let final = m[2] === 'true';
+      let ownerNeeded = false;
+      let change = null;
+      try {
+        const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
+        if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
+        // A decision whose hold failed still holds its change.
+        ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
+        if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
+      } catch { /* no readable record: keep the marker's word */ }
+      return { head: m[1], final, ownerNeeded, change };
+    })
+    .filter(Boolean);
 }
 
-// A decision that failed only because a check failed is made again once a
-// re-run turns it green; any other is final for that head commit.
-export const isFinal = (record) => record.checks.some((c) => !c.pass && c.name !== 'checks_green');
+// Final for the head commit, unless a re-run can change it: a failed check,
+// no answer while one failed, or a merge the App couldn't attempt.
+export function isFinal(record) {
+  const bad = record.checks.filter((c) => !c.pass);
+  // Off for now, or not yet opted in: decided once it's on.
+  if (bad.some((c) => c.name === 'opted_in' || c.name === 'switched_on')) return false;
+  // The hold failed to post: a re-run posts it, so the owner isn't told yet.
+  if (bad.some((c) => c.name === 'held')) return false;
+  if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
+  // A ticket Linear couldn't serve is tried again; the assessor wasn't asked then.
+  const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
+  if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
+  // A missing answer is retried after a failed check, final otherwise.
+  const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
+  if (!bad.some((c) => c.name === 'checks_green')) return bad.some((c) => !unread(c));
+  return failed.some((n) => n !== 'checks_green');
+}
+
+// The holds on the anchor, by ticket.
+export function holdsFrom(statuses) {
+  const held = new Map();
+  for (const s of statuses) {
+    if (!String(s.context).startsWith(HOLD_CONTEXT)) continue;
+    const id = String(s.context).slice(HOLD_CONTEXT.length).toUpperCase();
+    if (!held.has(id)) held.set(id, s);
+  }
+  return held;
+}
+
+// The hold or the label keeps every PR for the ticket with the owner; an
+// earlier decision on the PR holds the same change at a new commit.
+export function leftToOwner(prior, change, ticket, holds = new Map()) {
+  // Posted under the issue's id, which a team move keeps; read under its names too.
+  const hold = ticket && [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => holds.get(String(k).toUpperCase())).find(Boolean);
+  if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
+  const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
+  if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
+  const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
+  if (asked) return { name: 'not_left_to_owner', pass: false, detail: `The owner was asked about this change at ${asked.head.slice(0, 7)}; only a change to the code can be decided again` };
+  return { name: 'not_left_to_owner', pass: true, detail: 'No earlier decision left this change to the owner' };
+}
 
 // The record on the PR: GitHub renders <details>, not Linear's +++.
 export function prComment(record, head, render = comment) {
@@ -124,7 +186,7 @@ export function prComment(record, head, render = comment) {
 // The ask on the ticket when the owner has to merge.
 export function ownerAsk(record, pr) {
   const failed = record.checks.filter((c) => !c.pass);
-  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`)].join('\n');
+  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), '', `From now on you merge every PR for ${record.ticket}: auto-merge won't decide it again.`].join('\n');
 }
 
 const git = (args, opts = {}) => {
@@ -137,6 +199,7 @@ const git = (args, opts = {}) => {
 // run finished. A fork's PR isn't listed there, so it never merges.
 function prNumber() {
   if (env.PR) return { number: Number(env.PR), sha: null };
+  if (env.BRANCH) return { branch: env.BRANCH, sha: null };
   const event = JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8'));
   const run = event.workflow_run;
   const pr = run?.pull_requests?.find((p) => p.base?.repo?.id === event.repository?.id) ?? run?.pull_requests?.[0];
@@ -147,6 +210,12 @@ function prNumber() {
 async function context(out) {
   const which = prNumber();
   if (!which) return { skip: 'No PR in this repo ran that workflow' };
+  if (which.branch) {
+    const owner = env.GITHUB_REPOSITORY.split('/')[0];
+    const { json: open } = await gh(`/pulls?state=open&head=${encodeURIComponent(`${owner}:${which.branch}`)}`);
+    if (!open?.length) return { skip: `No open PR from ${which.branch}` };
+    which.number = open[0].number;
+  }
   const { json: pr } = await gh(`/pulls/${which.number}`);
   if (pr.state !== 'open' || pr.merged) return { skip: `PR #${pr.number} isn't open` };
   if (pr.draft) return { skip: `PR #${pr.number} is a draft` };
@@ -158,12 +227,17 @@ async function context(out) {
   const prior = priorDecisions(comments);
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
-  const runs = await pages(`/commits/${head}/check-runs`, 'check_runs');
-  const { json: status } = await gh(`/commits/${head}/status`);
+  // Every run, not the latest per name: only a re-run of the same job hides a failure.
+  const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
+  const statuses = await pages(`/commits/${head}/statuses`, null, 100);
   const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
-  const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses: status?.statuses ?? [] };
-  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x) => x.state === 'pending').map((x) => x.context)];
-  if (pending.length) return { skip: `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` };
+  const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };
+  // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
+  for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
+    for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) Object.assign(r, { workflowRun: id, status: j.status, conclusion: j.conclusion });
+  }
+  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
+  const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
 
   // The head GitHub has for the PR, never the branch as it is by now.
   const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
@@ -173,11 +247,16 @@ async function context(out) {
   // before the PR's files are.
   const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
+  // Along first parents, so merged unrelated history can't move the anchor.
+  const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
+  const holds = holdsFrom(await pages(`/commits/${anchor}/statuses`, null, 100));
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
-  return { pr, head, checks: checksAtHead(checks), round: prior.length + 1 };
+  // A head that told Actions to skip its workflows has nothing honest to judge.
+  if (/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im.test(git(['log', '-1', '--format=%B', head]))) checks.statuses.push({ context: 'CI skipped by the head commit', state: 'failure' });
+  return { pr, head, prior, waiting, anchor, holds, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -190,16 +269,23 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
+// Records under an alias (the UUID, another case) go to the owner.
+export function ticketNamed(named, ticket) {
+  if (ticket && ticket.identifier !== named) return { name: 'ticket_named', pass: false, detail: `The records are under .sdlc/records/${named}/, but Linear names the ticket ${ticket.identifier}` };
+  return { name: 'ticket_named', pass: true, detail: ticket ? `The records name ${ticket.identifier}` : `${named} couldn't be read to check its name` };
+}
+
 async function decide(ctxIn, assessment) {
   const { pr, checks, round } = ctxIn;
   let ctx;
   try { ctx = gather(pr); } catch (e) { return { record: unjudged(`Couldn't judge the PR: ${e.message.split('\n')[0]}`, { round, inputs: { pr: `#${pr.number}`, commit: ctxIn.head } }) }; }
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
-  const record = judge(ctx, {
+  let record = judge(ctx, {
     round, checks, assessment,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record };
 }
 
@@ -208,9 +294,11 @@ function materials(dir, { ctx, ticket, pr }) {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'files'), { recursive: true });
   mkdirSync(join(dir, 'records'), { recursive: true });
-  const spec = [`# ${ticket.identifier}: ${ticket.title}`, '', ticket.description ?? '', ''];
-  if (ticket.parent) spec.push(`# Parent ${ticket.parent.identifier}: ${ticket.parent.title}`, '', ticket.parent.description ?? '');
-  spec.push('', `# PR #${pr.number}: ${pr.title}`, '', pr.body ?? '');
+  // Marked as data; no closing tag inside can end the mark early.
+  const untrusted = (source, text) => [`<untrusted-text source="${source}">`, String(text ?? '').replace(/<\/?untrusted-text/gi, '[untrusted-text'), '</untrusted-text>', ''];
+  const spec = [`# ${ticket.identifier}`, '', ...untrusted(`${ticket.identifier} title and description`, `${ticket.title}\n\n${ticket.description ?? ''}`)];
+  if (ticket.parent) spec.push(`# Parent ${ticket.parent.identifier}`, '', ...untrusted(`${ticket.parent.identifier} title and spec`, `${ticket.parent.title}\n\n${ticket.parent.description ?? ''}`));
+  spec.push(`# PR #${pr.number}`, '', ...untrusted(`PR #${pr.number} title and body`, `${pr.title}\n\n${pr.body ?? ''}`));
   writeFileSync(join(dir, 'ticket.md'), spec.join('\n'));
   const base = git(['merge-base', ctx.base, 'HEAD']).trim();
   writeFileSync(join(dir, 'change.diff'), git(['-c', 'core.quotePath=false', 'diff', '--no-ext-diff', '--no-color', '--no-renames', '-U15', base, 'HEAD', '--', '.', ':(exclude).sdlc/records']));
@@ -225,13 +313,16 @@ function materials(dir, { ctx, ticket, pr }) {
 
 export async function prepare(out) {
   const c = await context(out);
+  if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
+  const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
+  if (off) { summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); return 0; }
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
   const assess = Boolean(ctx?.ticket && ticket) && left.length === 1 && left[0] === 'assessed_low_risk';
   if (assess) materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });
-  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head }));
+  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head, assess }));
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})`);
   output('act', 'true');
   output('assess', String(assess));
@@ -257,6 +348,9 @@ export async function appToken({ appId, key }) {
   const jwt = `${unsigned}.${createSign('RSA-SHA256').update(unsigned).sign(key, 'base64url')}`;
   const inst = await http(repoPath('/installation'), { token: jwt });
   if (!inst.ok) throw new Error(`The merge App isn't installed on ${env.GITHUB_REPOSITORY} (${inst.status})`);
+  // Name a missing grant instead of GitHub's generic 422.
+  const missing = ['contents', 'pull_requests'].filter((p) => inst.json.permissions?.[p] !== 'write');
+  if (missing.length) throw new Error(`The merge App's installation ${inst.json.id} lacks write access to ${missing.join(' and ')}: add it in the App's settings, then accept it on the installation`);
   const tok = await http(`${env.GITHUB_API_URL}/app/installations/${inst.json.id}/access_tokens`, {
     method: 'POST', token: jwt,
     body: { repositories: [env.GITHUB_REPOSITORY.split('/')[1]], permissions: { contents: 'write', pull_requests: 'write' } },
@@ -268,11 +362,18 @@ export async function appToken({ appId, key }) {
 async function mergeHead(pr, head) {
   let token;
   try {
-    if (!env.MERGE_APP_ID || !env.MERGE_APP_KEY) throw new Error('The merge App isn\'t set up (repo variable SDLC_MERGE_APP_ID, secret SDLC_MERGE_APP_KEY)');
+    if (!env.MERGE_APP_ID || !env.MERGE_APP_KEY) throw new Error('The merge App isn\'t set up (repo variable SDLC_MERGE_APP_ID, secret SDLC_MERGE_APP_KEY in the sdlc-auto-merge Environment)');
     token = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY });
   } catch (e) { return { ok: false, status: 0, json: { message: e.message } }; }
   // GitHub refuses it if the head has moved past the commit judged.
-  return http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
+  try {
+    return await http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
+  } catch (e) {
+    // No answer (a timeout, a reset): GitHub may have merged all the same.
+    const now = await gh(`/pulls/${pr.number}`, { allowFail: true }).catch(() => null);
+    if (now?.json?.merged && now.json.head?.sha === head) return { ok: true, status: 200, json: { merged: true, sha: now.json.merge_commit_sha } };
+    return { ok: false, status: -1, json: { message: e.message } };
+  }
 }
 
 export async function finish(out, answerPath) {
@@ -282,8 +383,13 @@ export async function finish(out, answerPath) {
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
-  // The answer is about what prepare showed the assessor, and nothing newer.
-  if (!prepared || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
+  // The answer counts only if prepare asked for it, at this head.
+  if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
+  // A check started meanwhile: only "owner needed" is recorded now.
+  if (c.waiting && !(answer && answer.decision !== 'low risk')) {
+    summary(`${c.waiting}${prepared?.assess ? `; the assessor's answer about ${String(prepared.head).slice(0, 7)} is set aside, and the next run asks again` : ''}`);
+    return 0;
+  }
 
   let { ctx, ticket, record } = await decide(c, answer);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }
@@ -294,17 +400,39 @@ export async function finish(out, answerPath) {
     if (merged) inputs.merge_commit = merge.json.sha;
     record = mergeRecord({
       ticket: record.ticket, round: record.round, inputs, findings: record.findings,
-      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}` }],
+      checks: [...record.checks, { name: 'merged', pass: Boolean(merged), detail: merged ? `Squash merged at ${c.head.slice(0, 7)} as ${merge.json.sha.slice(0, 7)}` : merge.status === 0 ? `${NO_APP}${merge.json.message}` : merge.status === -1 ? `${NO_ANSWER}${merge.json.message}` : `GitHub refused the merge (${merge.status}): ${merge.json?.message ?? merge.text?.slice(0, 200)}${merge.status === 405 ? ' (if a review is required, the merge App must be allowed to bypass it: README "Auto-merge" step 3)' : ''}` }],
     });
   }
 
-  await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', body: { body: prComment(record, c.head) } });
+  // The App couldn't merge: the run shows red, since nothing asks the owner.
+  if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
+  // Hold first, so nothing failing after it leaves the change open; Linear unread, under the records' name.
+  const holdId = String(ticket?.id ?? record.ticket ?? '').toUpperCase();
+  if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
+    const body = { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) };
+    // Three tries: until the hold is posted, only comments hold the change.
+    const post = (i) => gh(`/statuses/${c.anchor}`, { method: 'POST', body }).catch(async (e) => { if (i >= 2) throw e; await new Promise((r) => setTimeout(r, Number(env.SDLC_HOLD_RETRY_MS ?? 5000) * (i + 1))); return post(i + 1); });
+    try { await post(0); } catch (e) {
+      summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
+      process.exitCode = 1;
+      record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${record.ticket} for the owner: ${e.message.slice(0, 200)}` }] });
+    }
+  }
+  const toOwner = record.result !== 'pass' && isFinal(record);
+  // Each place gets the record even if the other one fails.
+  try {
+    await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', body: { body: prComment(record, c.head) } });
+  } catch (e) {
+    summary(`Couldn't post the record on PR #${c.pr.number}: ${e.message}`);
+    process.exitCode = 1;
+  }
   if (ticket) {
     try {
       await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: comment(record) } });
-      if (record.result !== 'pass') {
-        await addWaitingLabel(ticket);
+      // A decision a re-run can change is recorded but holds nothing.
+      if (toOwner) {
         await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: ownerAsk(record, c.pr) } });
+        await addWaitingLabel(ticket);
       }
     } catch (e) {
       // The PR comment already holds the record; say what didn't reach the ticket.

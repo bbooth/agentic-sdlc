@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-04T05:40:50.510Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "d74efb5",
+    "verify_record": ".sdlc/records/TRU-58/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-3.json says pass at 7fa3aa5"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 7fa3aa5"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at d74efb5"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read d74efb5"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "9 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "4 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "4 stand: [security] README.md:110: auto-merge setup tells the owner to add SDLC_MERGE_APP_KEY (and CLAUDE_CODE_OAUTH_TOKEN) as plain repository secrets, and the caller template has a workflow_dispatch trigger (plugins/sdlc/templates/workflows/auto-merge.yaml:17,38). Repository secrets reach any workflow run from any branch in the repo. A builder agent that can push a branch (and workflow files) can do two things. (a) It can push a workflow on `push:` that reads secrets.SDLC_MERGE_APP_KEY, mints an installation token with contents:write and squash merges any PR. (b) It can run `gh workflow run auto-merge.yaml --ref <its branch>`, which runs its own edited copy of the caller, with a different `uses:`/sdlc-ref or no rules at all. Either way the rules, the assessor and the base-branch config are bypassed. That is the self-opened path to merge TRU-50 AC-6 forbids. The key needs to sit somewhere only the default branch's workflow can read, such as an Environment whose deployment branches are limited to the default branch, with the job using `environment:`. Otherwise the docs have to make 'agents can't push .github/workflows' a stated, enforced precondition.; [security] plugins/sdlc/bin/r"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "README.md:110: auto-merge setup tells the owner to add SDLC_MERGE_APP_KEY (and CLAUDE_CODE_OAUTH_TOKEN) as plain repository secrets, and the caller template has a workflow_dispatch trigger (plugins/sdlc/templates/workflows/auto-merge.yaml:17,38). Repository secrets reach any workflow run from any branch in the repo. A builder agent that can push a branch (and workflow files) can do two things. (a) It can push a workflow on `push:` that reads secrets.SDLC_MERGE_APP_KEY, mints an installation token with contents:write and squash merges any PR. (b) It can run `gh workflow run auto-merge.yaml --ref <its branch>`, which runs its own edited copy of the caller, with a different `uses:`/sdlc-ref or no rules at all. Either way the rules, the assessor and the base-branch config are bypassed. That is the self-opened path to merge TRU-50 AC-6 forbids. The key needs to sit somewhere only the default branch's workflow can read, such as an Environment whose deployment branches are limited to the default branch, with the job using `environment:`. Otherwise the docs have to make 'agents can't push .github/workflows' a stated, enforced precondition.",
+      "status": "open",
+      "scope": "security",
+      "reason": "README.md:109-112 and the template's secrets block (auto-merge.yaml:36-39) pass plain repo secrets, and neither the reusable job (.github/workflows/auto-merge.yaml:65) nor the template sets `environment:`; nothing in the README or onboard-project SKILL states that agents can't push .github/. check-merge.mjs:37,58 sends a PR that touches .github/ to the owner, but that only gates merging such a PR, not a pushed branch's workflow running on push or a dispatch with --ref, both of which read repo secrets. Smaller than claimed in one respect: an agent that can push workflow files can already ask for a GITHUB_TOKEN with contents/pull-requests write and merge green PRs that branch protection allows. The key still widens that: it is a long-lived private key that can be exfiltrated and used to mint tokens outside Actions at any time, its merges start push workflows (deploy, rollout watch) that GITHUB_TOKEN merges don't (README.md:107), and if the owner lets the App bypass protection it merges what GITHUB_TOKEN can't. The new path also exposes CLAUDE_CODE_OAUTH_TOKEN the same way. In scope: TRU-58 adds the key, the docs and the dispatch trigger.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:6-7,36: the script assumes that giving Claude Code only Read, Grep and Glob with no allow rules denies reads outside the materials dir, but Claude Code's read-only tools need no approval and can read outside the working directory (only writes are confined there). So the ticket's 'the assessor reads only its own directory' isn't enforced. PR content in files/ or change.diff can tell the assessor to read ../../project (the full PR-head tree), ../config.json and ../prepared.json, the runner's _temp, or the self-hosted runner's install dir (its .runner/.credentials files). It can then quote what it read in `reasons`, which finish posts on the PR and in Linear. The read scope needs a real fence, such as a sandbox or container with only the materials dir mounted, or explicit deny rules for Read/Grep/Glob outside `.` in a settings file the run passes.",
+      "status": "open",
+      "scope": "security",
+      "reason": "run-assessor.sh:33-38 confines the run only through cwd, --tools Read,Grep,Glob and --setting-sources user with an empty HOME: no deny rules, no sandbox, no isolated mount. Claude Code's security docs say it can read files outside the working directory and that only writes are confined (code.claude.com/docs/en/security), so the comment at lines 6-7 and the workflow's claim at .github/workflows/auto-merge.yaml:104-105 aren't enforced. run-assessor.test.mjs uses a fake CLAUDE_BIN and doesn't test the read fence. Exposure is a little smaller than claimed: the step's env holds only the Claude token, and the project checkout was made with persist-credentials: false. But the PR-head tree, the runner's files and a self-hosted runner's credentials are still readable, and `reasons` gets posted. In scope, since the ticket names the read restriction.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:112-130: priorDecisions trusts any github-actions[bot] comment carrying the marker. Any workflow in the repo whose GITHUB_TOKEN can write to pull requests posts as that bot and can delete such comments, including one an agent adds on its branch. That workflow can therefore remove the PR-side 'owner needed' record. The Linear side (label and comments) is the remaining hold, and it is only as strong as who else holds that Linear key. This needs a concrete Linear setup to become a merge, so it's minor, but 'once the owner is asked, the owner decides' currently rests on comments the builder may be able to delete.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:381: when the merge App can't merge (SDLC_MERGE_APP_KEY not set, App not installed, or missing the write grant that appToken now checks for), isFinal returns false. The ticket gets no Waiting on owner label and no ask, finish doesn't set process.exitCode, and the Actions run is green. Sequence: the owner opts in but misses the key secret (README step 2). Every low-risk PR is then recorded as \"The merge App couldn't merge\" and stays open. The run is green, the board's Needs you list shows nothing, and nothing starts the promised re-run except a new workflow completion or a manual dispatch. ticketOf sets exitCode=1 for exactly this reason (\"so the run shows red: the owner isn't asked on the ticket\"), so this path should fail the run the same way.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "mergeHead (auto-merge.mjs:341-346) turns every App failure into status 0. finish (:371) records it as NO_APP, and isFinal (:142) returns false for it, so :381 skips the label and the ask. No path in finish sets process.exitCode for it; only the Linear post failure at :388 does. Tests at auto-merge.test.mjs:242,251,321 cover the record and isFinal, not the exit code. Slightly smaller than claimed: the record is still commented on the PR (:375) and on the ticket (:378), so it isn't silent. But it isn't an ask, and the run is green, unlike ticketOf (:248), which sets exitCode=1.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:341: mergeHead catches failures only around appToken. If the merge PUT throws (the 30s AbortSignal timeout, or a connection reset after GitHub has already merged), finish rejects before line 375. Then nothing is posted on the PR or the ticket. The next run finds the PR closed (\"isn't open\") and skips, so a merge that happened is never recorded and has no merge_commit, which breaks AC-8 (every decision recorded on the PR and ticket). The same applies when the PR comment POST at line 375 fails after a successful merge: gh throws, and the ticket comment is never attempted. Catch the PUT error, record it in the merged check (and check whether the PR merged), and post to the ticket even if the PR comment fails.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "http() (:51-61) uses fetch with AbortSignal.timeout(30_000) and no try/catch, so a timeout or reset rejects. The PUT at :346 is outside mergeHead's try (:342-345), so finish rejects before :375, and main's handler (:411) only sets exitCode 2. context() then skips a closed or merged PR (:209 'isn't open'), so a merge that went through is never recorded. gh() (:64-66) throws on a non-ok PR comment POST at :375, which happens before the ticket try block (:376), so the ticket comment is skipped. The run does go red (exitCode 2), which softens this a little, but the record AC-8 asks for is lost.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:231: every assessor failure is recorded as the same \"No usable answer from the risk assessor\": no claude-token secret, npm install failing, the 900s timeout, a CLI flag the pinned Claude Code version rejects, or output that isn't JSON. With no failing check, isFinal (auto-merge.mjs:149) makes it final and puts the ticket on Waiting on owner. The record on the PR and ticket doesn't say why; the cause is only in that run's step summary, because run-assessor.sh always exits 0. A broken assessor setup therefore looks like many ordinary owner asks. Carrying run-assessor's reason into the record's detail would make it visible.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:22: `npm install` of Claude Code has no timeout, unlike the claude run, which has `timeout 900`. A stalled registry fetch runs until the job's 30-minute limit, the job is cancelled before 'Decide and merge', and nothing is recorded on the PR or the ticket.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:149: the comment says \"Only a missing answer is retried\", but that only happens when checks_green also failed. When checks_green passed, a missing answer is final and asks the owner. The behavior matches run-assessor.sh (\"no answer ... is owner needed\"), but the comment misleads anyone reading why a transient assessor failure labelled the ticket.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:388: the only signal for the new job is one structured `sdlc-merge-decision` log line per decision. Skips (waiting for checks, already decided, no config) appear only in the step summary, and nothing records the job's duration or how often the assessor gave no answer. The constitution asks a new job for its rate, errors and duration.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

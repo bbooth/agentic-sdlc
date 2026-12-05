@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 4,
+  "result": "fail",
+  "recorded_at": "2026-12-05T03:57:14.646Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "e26ed84",
+    "verify_record": ".sdlc/records/TRU-58/verify-10.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-10.json says pass at b1ee9e4"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since b1ee9e4"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at e26ed84"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read e26ed84"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "6 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] .github/workflows/auto-merge.yaml:112 and plugins/sdlc/bin/auto-merge.mjs:384-385 (context() skips at :230-238): an agent can throw away an 'owner needed' answer it has already seen and ask the assessor again until it says 'low risk'. Nothing records that the assessor was asked before it runs. The answer is printed to the job log and step summary as soon as the assessor step ends (`run-assessor.sh ... | tee -a $GITHUB_STEP_SUMMARY`, plus the node print of structured_output), and an agent with actions: read can read those through the API. Only finish records the answer, and an agent can make finish skip before it posts a hold, a PR comment or a ticket record. Sequence: the agent dispatches Auto-merge on main with `branch` set to its PR branch (the README allows a dispatch from the default branch) and polls GET /actions/runs/{id}/jobs and the step log. If the log says 'owner needed', the agent does any one of these before 'Decide and merge' reads the PR: cancel the run (POST /actions/runs/{id}/cancel, actions: write), mark the PR as a draft (finish skips at :231), push an empty commit (prepared.head no longer equals c.head, so the answer is dropped at :391 and fin"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": ".github/workflows/auto-merge.yaml:112 and plugins/sdlc/bin/auto-merge.mjs:384-385 (context() skips at :230-238): an agent can throw away an 'owner needed' answer it has already seen and ask the assessor again until it says 'low risk'. Nothing records that the assessor was asked before it runs. The answer is printed to the job log and step summary as soon as the assessor step ends (`run-assessor.sh ... | tee -a $GITHUB_STEP_SUMMARY`, plus the node print of structured_output), and an agent with actions: read can read those through the API. Only finish records the answer, and an agent can make finish skip before it posts a hold, a PR comment or a ticket record. Sequence: the agent dispatches Auto-merge on main with `branch` set to its PR branch (the README allows a dispatch from the default branch) and polls GET /actions/runs/{id}/jobs and the step log. If the log says 'owner needed', the agent does any one of these before 'Decide and merge' reads the PR: cancel the run (POST /actions/runs/{id}/cancel, actions: write), mark the PR as a draft (finish skips at :231), push an empty commit (prepared.head no longer equals c.head, so the answer is dropped at :391 and finish skips on the new head's pending checks at :393), or post a github-actions[bot] comment with `final=true` at the head from any branch's workflow (skip at :238). After that there is no hold on the anchor, no Waiting on owner label, and no prior decision whose ownerNeeded is true. The agent then dispatches again (after un-drafting, or at the new head once CI is green) and gets a fresh answer. It repeats until the answer is 'low risk', and the App merges. This is a merge the owner should have decided, reached through an opening the agent creates itself, which TRU-50 rules out. Verify-7 and adversarial review 3 raised it as a minor with no way for the agent to know the answer. Printing the answer to the log before it is recorded makes it concrete. Fix: before the assessor step, record that the assessor was asked, keyed on the change and posted with a token agents can't use (for example a pending hold, or a status the App posts). Treat an asked-but-unrecorded answer as 'owner needed'. Don't put the answer in the log or summary until finish has recorded it.",
+      "status": "open",
+      "scope": "security",
+      "reason": "The path is real in the code. run-assessor.sh echoes structured_output and auto-merge.yaml:112 tees it to the step summary before finish runs. Nothing records the ask before the assessor runs: prepared.json lives only in $OUT on the runner. finish() calls context() first, and context() skips on pr.draft (:231), on a moved head (:234), and on a prior decision with final=true at the head (:238). A forged bot comment whose marker says final=true and that carries no JSON record keeps the marker's word in priorDecisions (the catch branch). Cancelling the run before the hold POST and the comments also drops the answer, and nothing earlier holds it. The attack is smaller than claimed. The agent must read the answer while the job is still running and act before finish's context() GET, or cancel before the hold is posted, which is a window of seconds. Forcing finish to skip without seeing the answer gains nothing, because every later run takes a fresh assessment. I couldn't confirm that the REST job-logs endpoint refuses in-progress jobs, so I can't call the window closed. This is the same issue verify-7 and adversarial_review-3 recorded as a minor; this finding adds the cancel and forged-comment ways in and argues it should block. It is not in TRU-66's list, so it falls in this ticket's scope (AC-6). Whether it blocks is the owner's call, since the window depends on timing.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:100: since auto-merge.mjs:241 now reads check runs with filter=all, checksAtHead counts every check run ever made at the head, and any conclusion other than success, neutral or skipped fails checks_green. A later successful run doesn't clear it. Here is an honest sequence that triggers it. templates/workflows/pr-review.yaml:5-9 runs on edited, labeled and unlabeled with cancel-in-progress: true. If the agent or owner edits the PR body or adds a label (for example breaking-ok) while the PR review run is going, that run is cancelled at the same head. Its job's check run ends 'cancelled'. The same happens with 'Re-run failed jobs' on a flaky CI test: the first attempt's failed run stays at the commit. From then on every Auto-merge run at that head records 'checks_green: Failing at the head: pr-review / pr-review (cancelled)', while the PR's Checks tab shows all green. isFinal (auto-merge.mjs:162-163) treats a checks_green-only failure as one 'a re-run can change', so nobody is asked: no Waiting on owner label, no ask. The README ('one a re-run can change (a failed check ...) asks no one') tells the owner a re-run fixes it, but no re-run can. The ticket stalls silently until someone pushes a new commit, and each CI or PR review completion posts another non-final record on the PR and the ticket. Count a check run as failing only when it is the newest run of its name in its own workflow run or check suite, and never count 'cancelled' when a newer run of that name succeeded. Or keep the strict reading and make the record say plainly that only a new commit clears it.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Reproduced by calling checksAtHead directly. A completed 'pr-review / gate' with conclusion success plus one with conclusion cancelled gives failing ['pr-review / gate (cancelled)']. The filter=all read is new in this branch (auto-merge.mjs; origin/main used the default latest filter). templates/workflows/pr-review.yaml runs on edited, labeled and unlabeled with cancel-in-progress: true, so honest PR edits leave cancelled runs at the head. A re-run adds new check runs and filter=all still returns the old ones, so no re-run can clear the failure. With checks_green the only failing check, isFinal returns false, and the run's own PR record (not final) is the only trace: no hold, no Linear ask, no label. README line 96 says a re-run can change a failed check, which is false here. That contradicts AC-7's 'a failing check asks the owner', because here nobody is asked, and it is not in TRU-66's list. The round 8 concern is real: any branch workflow's GITHUB_TOKEN can post a same-named success. So a fix has to keep a real failure visible, for example by counting the newest attempt per name within the same workflow run or check suite, or else document that only a new commit clears it and ask the owner.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:324: the kill-switch fix relies on judge's switched_on and opted_in checks. When gather() throws (for example JSON.parse of a malformed record file at check-merge.mjs:308, or a git error), decide() at :285 returns unjudged() with only a 'judged' check. So `off` is undefined and act=true even while SDLC_AUTO_MERGE=off or autoMerge is not enabled, and on any PR, ticket or not. finish then posts a final=true PR comment: isFinal of [judged] is true. priorDecisions marks it ownerNeeded with change=null, so leftToOwner (:185) matches every later change on that PR. Once the repo is on and the records are fixed, the next decision fails not_left_to_owner, is final, and posts the permanent hold and the ask. Check the switch and opt-in before gather can fail, or leave unjudged records non-final.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:325: while switched off or not opted in, prepare still runs decide(), which reads Linear. ticketOf (:273) sets process.exitCode=1 on a Linear error, and the off path returns without resetting it (only the act path resets it, at :334). So every Auto-merge run during a Linear outage shows red even though auto-merge is off and did nothing. The owner who turned it off sees failures that look like it is still acting.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:93: the new partial-read throw covers more than 20 pages (2,000 check runs, which filter=all builds up from every re-run and cancelled attempt), or total_count above the ids read. A check run created between page reads also shifts the pages and trips it, but that clears on the next run. In both cases prepare throws before any output, and the job fails at 'Rules' with only 'Couldn't read all of /commits/<sha>/check-runs?filter=all' in the log. Nothing is posted on the PR or the ticket, so a head over the cap stays stuck. Only someone reading the Actions log can tell why, and only a new commit gets it moving again. Unlikely for honest repos, but nothing tells the owner.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:407: README step 3 now puts required checks in a second ruleset the App can't bypass. If the owner turns on 'Require branches to be up to date' there, GitHub refuses the App's merge of any PR that is behind its base with 405. The detail then points at the review bypass ('if a review is required, the merge App must be allowed to bypass it'), which is the wrong fix. The refusal doesn't match APP_FAILED, so isFinal makes it final, and a 'low risk' ticket gets the permanent hold and an ask. Neither the README nor onboard-project says to leave that option off.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

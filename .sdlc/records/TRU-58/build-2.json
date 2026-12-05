@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-58",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-03T23:12:34.270Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "11d216d"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-58-ci"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "11 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "406 lines changed, counting 85 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 11d216d"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "6 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:13: workflows listed 'PR review gate', but callers name the PR review workflow 'PR review', so its completion never started a decision. (Now [CI, PR review]; the comment says to list every PR workflow.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/auto-merge.yaml: the wiring AC-5 to AC-8 depend on had no test. (The assessor step is now bin/run-assessor.sh, tested with a stand-in claude: it runs in the materials dir with only PATH, HOME and the Claude token, Read/Grep/Glob and no allow rule, the agent body without frontmatter, clears a stale answer, and passes with no token or no claude. finish now ignores an answer unless prepare asked for one (prepared.json assess), tested. A run by hand by branch is tested. The scratch-repo run of the real workflow is Verify's end-to-end check, waiting on the owner's App, secrets and repo.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/auto-merge.yaml:122: a failed npm install of Claude Code failed the step and skipped Decide and merge, so no record or ask. (run-assessor.sh never fails; no answer means owner needed.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:19: the concurrency key was the PR number by hand but the branch on workflow_run. (A run by hand now names the branch; auto-merge.mjs finds its open PR; one group per branch.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Template and README said anything but 'on' is off, but unset is on. (Both now say unset or 'on' leaves it on, any other value turns it off.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs isFinal (found while fixing the above): a decision that failed a check also lacked the assessor's answer, so it was final and never retried after a re-run went green. (A failed check with no answer is not final; tested.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

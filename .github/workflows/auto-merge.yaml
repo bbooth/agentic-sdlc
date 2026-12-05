@@ -1,0 +1,122 @@
+name: Auto-merge
+
+# The ticket pipeline's merge decision (README "Auto-merge"), called on
+# workflow_run as each PR workflow completes. Once every check at a ticket
+# PR's head is green: the rules, the risk assessor, then a squash merge of
+# that commit with the owner's App, or an ask on the ticket. What judges
+# comes from agentic-sdlc at `sdlc-ref` and the base branch, never the PR.
+on:
+  workflow_call:
+    inputs:
+      sdlc-ref:
+        description: The agentic-sdlc commit or tag whose rules and assessor judge the PR; the one this workflow is pinned to
+        type: string
+        required: true
+      runner:
+        description: The runner label
+        type: string
+        default: ubuntu-latest
+      branch:
+        description: Run by hand only. The branch of the PR to decide
+        type: string
+        default: ''
+      switch:
+        description: The kill switch, the repo variable SDLC_AUTO_MERGE. Unset or "on" leaves auto-merge on; any other value turns it off
+        type: string
+        default: ''
+      merge-app-id:
+        description: The owner's merge GitHub App's ID, the repo variable SDLC_MERGE_APP_ID
+        type: string
+        default: ''
+      claude-code-version:
+        type: string
+        default: 2.1.319
+      assessor-model:
+        description: The model the risk assessor runs on; empty for Claude Code's default
+        type: string
+        default: ''
+      environment:
+        description: The Environment holding SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN, limited to the default branch
+        type: string
+        default: sdlc-auto-merge
+    # Declared so the job can name them; the Environment, which only the
+    # default branch's runs can use, supplies the first two.
+    secrets:
+      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
+      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the Environment", required: false }
+      linear-api-key:
+        description: A Linear API key that reads the ticket's gate comments and posts the record
+        required: false
+
+permissions:
+  contents: read
+  checks: read
+  actions: read
+  statuses: write
+  pull-requests: write
+  issues: write
+
+jobs:
+  auto-merge:
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+    env:
+      GATE: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/bin
+      OUT: ${{ github.workspace }}/merge
+      BRANCH: ${{ inputs.branch }}
+      SDLC_AUTO_MERGE: ${{ inputs.switch }}
+    defaults:
+      run:
+        working-directory: project
+    steps:
+      # The job checks out the PR's head itself; the scripts run from the
+      # agentic-sdlc checkout beside it, and OUT is outside it too.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: bbooth/agentic-sdlc
+          ref: ${{ inputs.sdlc-ref }}
+          path: agentic-sdlc
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      # Decides nothing while a check at the head runs; the next workflow
+      # to finish starts this again. The config is the base branch's.
+      - name: Rules
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.linear-api-key }}
+        run: node "$GATE/auto-merge.mjs" prepare --out "$OUT"
+      # Only the Claude token is here; the assessor reads only its own directory.
+      - name: Risk assessor
+        if: steps.prepare.outputs.assess == 'true'
+        working-directory: ${{ github.workspace }}/merge/assess
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          VERSION: ${{ inputs.claude-code-version }}
+          MODEL: ${{ inputs.assessor-model }}
+          AGENT: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/agents/risk-assessor.md
+        run: bash "$GATE/run-assessor.sh" . "$AGENT" "$OUT/answer.json" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Decide and merge
+        if: steps.prepare.outputs.act == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.linear-api-key }}
+          MERGE_APP_ID: ${{ inputs.merge-app-id }}
+          MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
+          ASSESS: ${{ steps.prepare.outputs.assess }}
+        # The answer counts only when prepare asked for one.
+        run: |
+          if [ "$ASSESS" = true ]; then
+            node "$GATE/auto-merge.mjs" finish --out "$OUT" --assessment "$OUT/answer.json"
+          else
+            rm -f "$OUT/answer.json"
+            node "$GATE/auto-merge.mjs" finish --out "$OUT"
+          fi

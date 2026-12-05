@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 8,
+  "result": "pass",
+  "recorded_at": "2026-12-05T21:23:34.778Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "1bac8a0",
+    "verify_record": ".sdlc/records/TRU-58/verify-15.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-15.json says pass at 077fa1f"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 077fa1f"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1bac8a0"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 1bac8a0"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "14 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 14 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:131-144,174-179 (gateComments, records_posted) with plugins/sdlc/bin/auto-merge.mjs:283 and plugins/sdlc/bin/check-pr.mjs:51-77: this was blocking in round 7; the owner moved it to TRU-66. An agent can get a merge with no Verify or Adversarial review ever having run. Both the gate records and the Linear gate comments that 'prove' them come only from the agent. gateComments accepts any comment on the ticket that opens with '### Gate: <Stage> (pass) · round N' followed by '- Inputs: ... commit <sha>'. It never checks who wrote the comment. The agent already posts the genuine gate comments with its own Linear access, so a forged one looks the same. Sequence: (1) The agent builds a change at H and writes .sdlc/records/T/build-1.json, verify-1.json and adversarial_review-1.json itself, each with result pass, no findings, a correct ticket, stage and round, and inputs.commit=H. It commits them as new files. (2) It posts three matching comments on T in Linear. (3) CI and the pinned PR review gate run for real and pass. check-pr only checks that each latest record says pass, that the records are add-only and same_change, and the forged records meet all three. (4) Every check-merge rule passes: *_passed, same_change (the review record names H), records_posted, records_append_only, no_open_findings and checks_green. ticket_named and not_left_to_owner pass for a fresh ticket. (5) The only thing left is the risk assessor, which reads those same forged records as its evidence. On 'low risk' the App merges. That breaks TRU-50 AC-6 ('an agent can't grant itself the merge') and the constitution's 'whoever did the work never judges it'. None of this needs CI to be skipped or a check to be forged, so it is outside the other TRU-66 classes. Fix: accept only gate comments from an identity the agent can't use, such as a Linear bot user whose key lives only in the sdlc-auto-merge Environment and is checked by the comment's user.id. Or re-run the deterministic Verify and review checks in CI. At least, say in README 'Auto-merge' that gate records are trusted as the agent wrote them.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:101 with plugins/sdlc/bin/auto-merge.mjs:236-237: the round 6 fix takes each Actions check run's status and conclusion from the jobs list. Attempts are still grouped by the check run's own `name` field, though, which the check-runs API can change, and not by the job's identity in that list (j.name, j.run_attempt). Round 5 found that GITHUB_TOKEN may be able to PATCH github-actions check runs. If it can, a workflow on another branch renames a passing sibling job's check run in CI run R (higher id) to the name of R's failing job. The newest-by-id map then keeps only the passing one, and checks_green passes with a real failure at the head, even though the conclusions come from the jobs list. Fix: key the grouping on the jobs list's name and run_attempt, and replace an entry only with a later attempt of the same job.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:45-53 (DEFAULT_HIGH_RISK, 'what builds and runs the code, and what it depends on'): the list covers npm, Go, Cargo, Python lockfiles and Make, but not Gradle or Swift. Onboarded repos ship both (sdlc-board android/, lab-notebook mobile/android and mobile/ios). gradle/wrapper/gradle-wrapper.properties (distributionUrl, which downloads and runs any Gradle in CI), build.gradle(.kts), settings.gradle(.kts), gradle.properties, gradle/libs.versions.toml, Package.swift and Package.resolved all pass high_risk_paths. So do Pipfile, setup.py and setup.cfg, and Rust build.rs, which runs at build. A ticket PR can add a dependency or change the build toolchain there, and no rule needs the owner. Only the assessor's 'new dependency' judgement stands in the way. Fix: add these patterns.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:112-123 with plugins/sdlc/bin/auto-merge.mjs:244-245: CI can still be avoided without a skip directive (a push made with GITHUB_TOKEN starts no run). Any success commit status then counts as green, and nothing requires each listed workflow to have run at the head. Moved to TRU-66.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:232-233: the own-run filter is still keyed on details_url, which the poster controls. Moved to TRU-66.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:166-170,414-416: holds are per ticket, not per change. A new ticket with identical code isn't held. Moved to TRU-66.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:258 with plugins/sdlc/bin/check-merge.mjs:107,120 and README.md:98: neither new failure tells anyone how to clear it, and the skip regex matches more than GitHub does, so real CI can be reported as skipped. (1) The regex is case-insensitive and matches `skip-checks: true` on any line. GitHub honours that directive only as a trailer after two empty lines. So a head whose body has a `skip-checks: true` line mid-message, or a directive in a case GitHub may not honour, still gets a full CI run. That CI passes, yet every decision at that head fails checks_green with 'CI skipped by the head commit (failed at this commit)'. (2) The same entry, and '<name> (made outside any workflow run's jobs)', can only be cleared by a new commit. README:98 says 'A failed or cancelled check counts until its own workflow run is re-run', and a re-run changes neither. isFinal (auto-merge.mjs:152-153) treats a checks_green-only failure as not final. So there is no ask and no label, only a non-final PR comment, and the PR waits at that head until someone pushes. Fix: match GitHub's rule exactly (the bracket forms, plus skip-checks only as the closing trailer). Put the remedy in both entries ('push a new commit without the directive' / 'push a new commit') and in README:98.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:370: the skip check reads only the head commit's message. The squash merge, though, sends no commit_title or commit_message, so GitHub builds the message from the repo's squash default: for a multi-commit PR, every commit's message, or the PR body. Sequence: a branch has commits A, then B whose message carries `[skip ci]` (for example a record-only commit), then head C. CI runs at C and is green, every rule passes, and the App squash-merges. The squash commit's message contains `[skip ci]`, so GitHub starts no push workflow on main: no CI, no image build, no rollout watch. This defeats README step 1's reason for the App ('its merges start push workflows such as the rollout watch'). The merge record still says 'Squash merged …', and nothing reports that main's push workflows never ran. Fix: send an explicit commit_title and commit_message with any directive removed, or check every commit in base..head and the PR title and body the same way as the head.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:120 with README.md:98 (still open from round 6): a commit status that failed once at the head counts as '<context> (failed at this commit)' for good, even after its integration re-runs and posts success. The README tells the owner a re-run clears it, but only a new commit does. The decision isn't final, so nobody is asked, and the owner's re-run changes nothing.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:239-240,316-317 (still open from round 6): a pending check from something that isn't a workflow listed under `workflows` stalls the PR silently. Examples are an App's check run, a commit status, or a workflow added after onboarding. Each run writes 'Waiting for N checks…' only to the step summary and exits 0. No workflow_run fires when that check completes, so no decision is made until someone dispatches Auto-merge by hand or pushes. The README doesn't say so.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:107: step-made check runs failing for good. A github-actions check run that a workflow step creates through the API (a test reporter) is in no jobs list, so it fails as 'made outside any workflow run's jobs' at every head. Moved to TRU-66.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:233-234: the own-run filter keyed on details_url. Moved to TRU-66.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:258: no requirement that each listed workflow ran at the head. The skip-directive check covers only the directive case. Moved to TRU-66.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:76-86,231-232,237: the check-run, status and jobs caps (a list read only in part exits 2 with no PR comment). Moved to TRU-66.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
