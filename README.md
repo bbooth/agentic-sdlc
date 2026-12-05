@@ -122,10 +122,8 @@ To opt a repo in:
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
 
-To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to
-`off` (unset or `on` is on). Runs read it when they start: cancel any
-already going or queued under Actions > Auto-merge.
-
+To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (unset
+or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
 Callers from before the Environment: drop `merge-app-key` and `claude-token`,
 add `actions: read` and `statuses: write`, and move both secrets as in step 2.
 
