@@ -37,8 +37,7 @@ on:
         description: A read-only kubeconfig for the app's cluster
         required: false
 
-# issues: write and statuses: write open and mark the issue that suspends
-# auto-merge after a failed release the pipeline auto-merged.
+# issues and statuses: write suspend auto-merge after a failed auto-merged release.
 permissions:
   contents: read
   pull-requests: write
@@ -169,7 +168,6 @@ jobs:
         env:
           PR: ${{ steps.merge.outputs.pr }}
           TICKET: ${{ steps.merge.outputs.ticket }}
-        # pipefail: a failure to suspend must fail the step, not hide behind tee.
         run: |
           set -o pipefail
           node "$GATE/suspend-auto-merge.mjs" --pr "$PR" --ticket "$TICKET" --stage rollout --record "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" | tee -a "$GITHUB_STEP_SUMMARY"

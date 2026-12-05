@@ -4,15 +4,11 @@
 //
 //   node bin/suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage rollout|outcome [--record <url>]
 //
-// A PR was auto-merged when an app merged it: merged_by can't be edited,
-// unlike the job's comment. Then it opens an issue labelled
-// sdlc-auto-merge-suspended, or comments on the open one, and posts a
-// status naming it on the base branch's first commit (STATUS_PREFIX), which
-// no token can delete: every later merge decision needs the owner until
-// they close that issue by hand. Run it in a clone holding the merge commit.
-// Env: GITHUB_API_URL (default api.github.com), GITHUB_REPOSITORY, GH_TOKEN.
-// Exits 0 when nothing needed suspending or the issue is open, 1 when it
-// couldn't open one.
+// When an app merged the PR, it opens (or comments on) the issue labelled
+// sdlc-auto-merge-suspended and names it in a status on the base branch's
+// first commit, which no token can delete. Run it in a clone holding the
+// merge commit. Env: GITHUB_API_URL, GITHUB_REPOSITORY, GH_TOKEN.
+// Exits 1 when it couldn't suspend.
 
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -25,16 +21,12 @@ async function gh(path, { method = 'GET', body } = {}) {
   const res = await fetch(`${api()}/repos/${process.env.GITHUB_REPOSITORY}${path}`, {
     method,
     headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${process.env.GH_TOKEN}`, 'User-Agent': 'sdlc-auto-merge', 'Content-Type': 'application/json' },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(30_000),
+    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000),
   });
-  const text = await res.text();
-  let json = null;
-  try { json = text ? JSON.parse(text) : null; } catch { /* left null */ }
-  return { status: res.status, ok: res.ok, json };
+  return { status: res.status, ok: res.ok, json: await res.json().catch(() => null) };
 }
 
-// Any app's merge counts: the merge App's, or one the owner didn't make.
+// merged_by can't be edited, unlike the job's comment; any app's merge counts.
 export const autoMerged = (pr) => Boolean(pr?.merged) && pr.merged_by?.type === 'Bot';
 
 // The issue, named where no token can take it back.

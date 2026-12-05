@@ -63,8 +63,6 @@ const MERGE_RECORD = /^\.sdlc\/records\/[^/]+\/merge-\d+\.json$/;
 // What a gate writes under .sdlc/records/; anything else there is unreviewed.
 const GATE_RECORD = new RegExp(`^\\.sdlc/records/[^/]+/(${Object.keys(STAGE_TITLES).join('|')})-\\d+\\.json$`);
 const OWNER_LABELS = ['breaking-ok', 'no-ticket'];
-// The label on the issue that suspends auto-merge for a repo.
-export { SUSPENDED };
 // The Build gate passes with minor findings open, so its count too.
 const STAGES = ['build', 'verify', 'adversarial_review'];
 
@@ -173,9 +171,7 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   const off = !['', 'on'].includes(String(switchValue).trim().toLowerCase());
   add('switched_on', !off, off ? `auto-merge is switched off (repo variable SDLC_AUTO_MERGE is "${switchValue}")` : 'Not switched off');
 
-  // After an auto-merged release failed, only the owner, closing the issue
-  // by hand, turns it back on: an app or another collaborator closing it
-  // doesn't count. `repoOwner` is the user who owns the repo, if one does.
+  // Only a close by hand by `repoOwner` (the user owning the repo, if any) lifts a suspension.
   const byOwner = (by) => by?.type === 'User' && (!repoOwner || by.login === repoOwner);
   const held = (suspensions ?? []).filter((i) => i.state !== 'closed' || !byOwner(i.closedBy))
     .map((i) => (i.state !== 'closed' ? `#${i.number} is open` : `#${i.number} was closed by ${i.closedBy?.login ?? 'nobody known'}, not by the owner by hand`));

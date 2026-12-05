@@ -25,14 +25,14 @@ import { createSign } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { STATUS_PREFIX } from './suspend-auto-merge.mjs';
+import { STATUS_PREFIX, SUSPENDED } from './suspend-auto-merge.mjs';
 
 // The rules read the project's config when they load, and the config is
 // the PR's base branch's: they load once context() has written it out.
-let checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, comment, SUSPENDED;
+let checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, comment;
 async function loadRules(configPath) {
   process.env.SDLC_CONFIG = configPath;
-  ({ checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, SUSPENDED } = await import('./check-merge.mjs'));
+  ({ checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged } = await import('./check-merge.mjs'));
   ({ comment } = await import('./lib.mjs'));
 }
 
