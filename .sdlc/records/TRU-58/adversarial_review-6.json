@@ -1,0 +1,95 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-58",
+  "round": 6,
+  "result": "fail",
+  "recorded_at": "2026-12-05T18:57:44.445Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "f84957c",
+    "verify_record": ".sdlc/records/TRU-58/verify-13.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/verify-13.json says pass at 3b34d9a"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 3b34d9a"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at f84957c"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read f84957c"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "5 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [security] plugins/sdlc/bin/check-merge.mjs:229 (checks_green), with plugins/sdlc/bin/auto-merge.mjs:234-237 and README.md:115-117 (step 3): checks_green passes when no check at the head failed and at least one check exists. It never asks whether the repo's CI ran at the head at all. An agent that can push to the PR branch and run a workflow on another branch can get a merge with no CI run. (1) It pushes head H with `[skip ci]` (or `[no ci]`, `[skip actions]`) in the commit message. GitHub then starts no push or pull_request workflow at H, so neither CI nor PR review runs and no failure can exist. (2) A workflow on another branch uses GITHUB_TOKEN (checks: write) to POST check runs at H with conclusion success, named like CI's required jobs and pr-review. No Actions jobs list names them, so each counts alone with its own success (count > 0, none pending or failing). (3) It dispatches Auto-merge on the default branch with `branch=<PR branch>`. All rules pass and the assessor is asked. On 'low risk' the App merges. The README's backstop doesn't hold here. The second ruleset's required checks are met by the forged runs, because GITHUB_TOKEN's check runs come from the same Git"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:229 (checks_green), with plugins/sdlc/bin/auto-merge.mjs:234-237 and README.md:115-117 (step 3): checks_green passes when no check at the head failed and at least one check exists. It never asks whether the repo's CI ran at the head at all. An agent that can push to the PR branch and run a workflow on another branch can get a merge with no CI run. (1) It pushes head H with `[skip ci]` (or `[no ci]`, `[skip actions]`) in the commit message. GitHub then starts no push or pull_request workflow at H, so neither CI nor PR review runs and no failure can exist. (2) A workflow on another branch uses GITHUB_TOKEN (checks: write) to POST check runs at H with conclusion success, named like CI's required jobs and pr-review. No Actions jobs list names them, so each counts alone with its own success (count > 0, none pending or failing). (3) It dispatches Auto-merge on the default branch with `branch=<PR branch>`. All rules pass and the assessor is asked. On 'low risk' the App merges. The README's backstop doesn't hold here. The second ruleset's required checks are met by the forged runs, because GITHUB_TOKEN's check runs come from the same GitHub Actions app that CI's do (README itself says 'Any branch can post a check or status under the same name'). So CI and the pinned PR review gate never ran on the merged commit. This is not the check-suite or status cap moved to TRU-66: nothing is flooded and nothing is hidden, the checks simply never ran. Suggested fix: count a github-actions check run that no Actions jobs list names as failing, not as passing. Also require a completed, successful workflow run at the head (GET /actions/runs?head_sha=H, event push or pull_request) for each workflow the caller lists under `workflows`, and treat a head commit whose message has a skip directive as owner needed.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Every step holds. check-merge.mjs:229 only needs count > 0 with none pending or failing, and nothing anywhere checks that a listed workflow ran at the head or reads the head commit's message (no skip-directive handling in bin/). checksAtHead (check-merge.mjs:95-100) counts a check run with no workflowRun as 'alone'. auto-merge.mjs:236-237 sets workflowRun only for runs that an Actions jobs list names, so API-made runs count with their own success. Running checksAtHead on two such runs gave {count:2, pending:[], failing:[]}. A single success status gave count 1, so the forgery is even simpler than the finding says: a commit status needs only statuses write, with no workflow at all. GitHub's documented behavior matches each step. A [skip ci], [ci skip], [no ci], [skip actions] or [actions skip] directive in the head commit suppresses push and pull_request workflows, and gate.yaml runs only on pull_request. GITHUB_TOKEN is an installation token of the GitHub Actions app, so with checks: write it can create check runs. A workflow_dispatch made with GITHUB_TOKEN is the documented exception that does start a run, and the template declares workflow_dispatch with a free `branch` input that auto-merge.mjs:216-221 resolves to the open PR from that branch. Required checks in a ruleset are met by any same-named check from the GitHub Actions app (or by any status, unless the source is pinned), and README step 3 doesn't say to pin a source. No other rule stops the path. records_posted, the *_passed checks and same_change pass when H is the reviewed change plus an empty commit carrying [skip ci], because exactChange ignores commit messages and the gates and their Linear comments were genuine. judged_head, labels and leftToOwner don't look at CI. The assessor is the only remaining barrier, and it has no rule-level guarantee. The result: neither CI nor the pinned PR review gate ever ran on the merged commit. That breaks README's 'every check at its head is green' in substance. The finding is not one of the classes moved to TRU-66, since nothing is flooded or hidden. One caveat that narrows it without refuting it: same_change limits the merged code to the reviewed change, so the impact is skipping CI and the independent PR review gate, not landing unreviewed code.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:101-103: within one Actions workflow run, check runs are grouped by name and only the highest id is kept. That is right for re-run attempts. But two different jobs in the same run can have the same display name, for example two job keys with the same `name:` or two reusable-workflow calls whose caller jobs share a name. In that case a failing job is replaced by a passing sibling with a higher id. Sequence: the repo's CI has two jobs both named 'test' (unit and integration). The agent's change fails integration only. checks_green reports every check passed, and the merge goes ahead. Agents can't add such a workflow without the .github high-risk rule asking the owner, so this depends on the repo's existing config. Before this branch every failure counted. A fix is to key attempts by the job's identity across attempts: the same name and a different run_attempt, so that only an earlier attempt is replaced.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:120 with README.md:98: a commit status that failed once at the head counts as '<context> (failed at this commit)' for good, even after the integration that posted it re-runs and posts success. The record gives no remedy. README:98 tells the owner a failed check 'counts until its own workflow run is re-run', but no re-run clears a status. Only a new commit does. Sequence: a status-based integration flakes to failure at head H, then is re-run and posts success. Every later decision fails only checks_green. isFinal (auto-merge.mjs:152-153) makes that not final, so there is no ask, no label and a green run. The owner follows the README, re-runs, and nothing changes. This is the same diagnosability gap round 5 fixed for cancelled check runs, now for statuses. Exposure is limited to repos whose checks include commit statuses (round 3 found none in the onboarded repos). Fix: name the remedy in the entry ('push a new commit to clear it'), and say in README:98 that statuses differ.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:127-128: the migration note for this repo's own caller (.github/workflows/self-auto-merge.yaml on main) is complete in content but gives no order, and one step is worded loosely. (1) It says 'add statuses: write', but main's caller already has 'statuses: read' (self-auto-merge.yaml permissions). Adding a line leaves a duplicate key. The line has to be changed. (2) If the pin is bumped before the sdlc-auto-merge Environment exists, GitHub creates the Environment empty and with no branch restriction on the first run. run-assessor.sh:15-18 then finds no token, and every passing ticket PR gets a permanent hold (the TRU-66 mechanism, which this ordering would avoid). (3) If the repo-level SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN are deleted before the bump, main's current pin (fccc075, still passing merge-app-key and claude-token) loses its key and token in the meantime. Spell the order out: create the Environment with both secrets and the default-branch policy, then bump both SHAs and change the caller as noted, then delete the repo-level copies (verify-13 already noted that deleting them is missing).",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:239-240,314-315 with templates/workflows/auto-merge.yaml:9-11: a pending check from something that isn't a workflow listed under `workflows` stalls the PR with no word to anyone. Examples are a GitHub App's check run, a status-posting integration, or a workflow added after onboarding. Sequence: CI and PR review finish first, so each Auto-merge run sees the other check pending. It writes 'Waiting for 1 checks…' only to the step summary, exits 0 and posts nothing on the PR or ticket. When that check completes, no workflow_run fires, so nothing decides until someone dispatches the workflow by hand or pushes. README step 4 says to list every workflow, but App checks and statuses can't be listed. The README doesn't say a decision then needs a manual run (Actions > Auto-merge > Run workflow with the branch). Document that, or post a non-final 'waiting on <names>' note on the PR the first time a run waits on a check that isn't a listed workflow.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
