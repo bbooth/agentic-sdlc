@@ -227,11 +227,15 @@ async function context(out) {
   const prior = priorDecisions(comments);
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
-  // Every run, not the latest per name: a later success can't hide a failure.
+  // Every run, not the latest per name: only a re-run of the same job hides a failure.
   const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
   const statuses = await pages(`/commits/${head}/statuses`, null, 100);
   const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
   const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };
+  // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
+  for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
+    for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) r.workflowRun = id;
+  }
   const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
   const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
 

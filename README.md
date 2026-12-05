@@ -114,7 +114,7 @@ To opt a repo in:
    agents merge. Make the merge App that ruleset's one bypass actor, or
    GitHub refuses its merges (405). Put required checks in a second ruleset
    the App can't bypass. Any branch can post a check or status under the
-   same name, so the job counts every failed one at the head. Whoever can
+   same name, so the job counts every failed one not re-run by its own job. Whoever can
    land a workflow on the default branch can read the Environment.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
