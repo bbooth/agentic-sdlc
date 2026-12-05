@@ -332,9 +332,13 @@ export async function prepare(out) {
   if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
+  // finish decides again; only an unread suspension list fails this job.
+  process.exitCode = 0;
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
   if (off) { summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); return 0; }
+  const unread = record.checks.find((x) => !x.pass && x.name === 'not_suspended' && / couldn't be read$/.test(x.detail));
+  if (unread) { summary(`PR #${c.pr.number}: nothing decided, ${unread.detail}; re-run the job`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1; return 0; }
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
   const assess = Boolean(ctx?.ticket && ticket) && left.length === 1 && left[0] === 'assessed_low_risk';
   if (assess) materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });
@@ -342,8 +346,6 @@ export async function prepare(out) {
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})`);
   output('act', 'true');
   output('assess', String(assess));
-  // A ticket that couldn't be read fails finish, which still posts on the PR.
-  process.exitCode = 0;
   return 0;
 }
 

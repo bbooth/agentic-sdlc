@@ -41,6 +41,7 @@ export async function suspend({ pr, ticket, stage, record }) {
     if (!r.ok) throw new Error(`Couldn't read PR #${pr}'s comments (${r.status})`);
     comments.push(...r.json);
     if (r.json.length < 100) break;
+    if (page === 20) throw new Error(`PR #${pr} has over 2,000 comments: couldn't read them all`);
   }
   if (!autoMerged(comments)) return { suspended: false, why: `PR #${pr} wasn't auto-merged: nothing to suspend` };
 

@@ -102,6 +102,9 @@ Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 A failed or cancelled check counts until its own workflow run is re-run.
+While an issue labelled `sdlc-auto-merge-suspended` is open, or was closed
+by anyone but the user who owns the repo, every ticket goes to the owner
+and stays held; a suspension list that can't be read decides nothing.
 
 To opt a repo in:
 
