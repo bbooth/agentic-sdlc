@@ -95,6 +95,8 @@ on that context holds, so removing the label or comments doesn't lift it.
 Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
+A failed or cancelled check counts until a re-run of that workflow run passes
+or a new commit comes; a success from another run doesn't clear it.
 
 To opt a repo in:
 

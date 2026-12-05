@@ -73,19 +73,10 @@ async function gh(path, opts = {}) {
   if (!r.ok && !opts.allowFail) throw new Error(`GitHub ${opts.method ?? 'GET'} ${path}: ${r.status} ${r.text.slice(0, 200)}`);
   return r;
 }
-// Every status on a commit, or an error: a hold that can't be read holds.
-async function allStatuses(sha) {
+// Every page of a list, or an error: a hold that can't be read holds.
+async function pages(path, key, max = 20) {
   const all = [];
-  for (let page = 1; page <= 100; page++) {
-    const { json } = await gh(`/commits/${sha}/statuses?per_page=100&page=${page}`);
-    all.push(...(json ?? []));
-    if ((json ?? []).length < 100) return all;
-  }
-  throw new Error(`Too many statuses on ${sha} to read the holds`);
-}
-async function pages(path, key) {
-  const all = [];
-  for (let page = 1; page <= 20; page++) {
+  for (let page = 1; page <= max; page++) {
     const { json } = await gh(`${path}${path.includes('?') ? '&' : '?'}per_page=100&page=${page}`);
     const items = key ? json?.[key] ?? [] : json ?? [];
     all.push(...items);
@@ -239,7 +230,7 @@ async function context(out) {
 
   // Every run, not the latest per name: a later success can't hide a failure.
   const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
-  const statuses = await allStatuses(head);
+  const statuses = await pages(`/commits/${head}/statuses`, null, 100);
   const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
   const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };
   const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
@@ -255,7 +246,7 @@ async function context(out) {
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
   // Along first parents, so merged unrelated history can't move the anchor.
   const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
-  const holds = holdsFrom(await allStatuses(anchor));
+  const holds = holdsFrom(await pages(`/commits/${anchor}/statuses`, null, 100));
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);

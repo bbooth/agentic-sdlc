@@ -97,6 +97,10 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
   const pending = [];
   const failing = [];
   let count = 0;
+  // The newest attempt of each run in its suite: a re-run replaces a failed or cancelled one; another suite can't.
+  const newest = new Map();
+  for (const r of checkRuns) if (!(newest.get(`${r.check_suite?.id}/${r.name}`)?.id > r.id)) newest.set(`${r.check_suite?.id}/${r.name}`, r);
+  checkRuns = [...newest.values()];
   for (const r of checkRuns) {
     if (ignore(r)) continue;
     count++;
