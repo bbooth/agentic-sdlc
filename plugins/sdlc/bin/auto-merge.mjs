@@ -73,7 +73,6 @@ async function gh(path, opts = {}) {
   if (!r.ok && !opts.allowFail) throw new Error(`GitHub ${opts.method ?? 'GET'} ${path}: ${r.status} ${r.text.slice(0, 200)}`);
   return r;
 }
-// Every page of a list, or an error: a hold that can't be read holds.
 async function pages(path, key, max = 20) {
   const all = [];
   for (let page = 1; page <= max; page++) {
