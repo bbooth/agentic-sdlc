@@ -1,0 +1,199 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 13,
+  "result": "pass",
+  "recorded_at": "2026-12-05T18:52:06.756Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "3b34d9a",
+    "build_record": ".sdlc/records/TRU-58/build-16.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-16.json says pass at 03c7621"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 03c7621"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 3b34d9a"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 3b34d9a"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "20 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "16 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern=\"^a record with no gate comment on the ticket needs the owner, and the assessor is never asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:the assessor runs in its materials with the Claude token alone and read-only tools passed: node --test --test-name-pattern=\"^the assessor runs in its materials with the Claude token alone and read-only tools$\" plugins/sdlc/bin/run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked passed: node --test --test-name-pattern=\"^switched off: nothing is decided, posted, held or asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern=\"^a PR can't carry a merge record or change the auto-merge settings$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record edited after it was written needs the owner passed: node --test --test-name-pattern=\"^a gate record edited after it was written needs the owner$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was passed: node --test --test-name-pattern=\"^a change left to the owner stays with the owner after a commit that leaves the change as it was$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked passed: node --test --test-name-pattern=\"^a push after the decision: GitHub refuses the merge and the owner is asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone passed: node --test --test-name-pattern=\"^a held ticket stays with the owner for any change on any PR, with its label and comments gone$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a re-run of the same job clears its failure; a run made through the API in its name does not passed: node --test --test-name-pattern=\"^a re-run of the same job clears its failure; a run made through the API in its name does not$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge passed: node --test --test-name-pattern=\"^a pending or failing check at the head holds the merge$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a commit status that failed at the head fails the checks, whatever was posted over it passed: node --test --test-name-pattern=\"^a commit status that failed at the head fails the checks, whatever was posted over it$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern=\"^a pending check holds the decision: nothing is judged, posted or merged$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes passed: node --test --test-name-pattern=\"^a failing check is recorded on the ticket without holding it, and can be decided again once it passes$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub made without answering is still recorded, with its merge commit passed: node --test --test-name-pattern=\"^a merge GitHub made without answering is still recorded, with its merge commit$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:each decision logs one structured line passed: node --test --test-name-pattern=\"^each decision logs one structured line$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:237 with auto-merge.test.mjs:115: no test checks that status and conclusion come from the jobs list. In a scratch worktree I reverted the change to Object.assign(r, { workflowRun: id }): all 86 auto-merge and check-merge tests still pass. The fake's jobs endpoint copies each check run's own status and conclusion into its job, so the two never differ. The code does use the job's values: in a scratch test, a check run of success with a failed job did not merge, and it merged with the revert. This is not blocking, because AC-7's failing-check tests fail on their own and this hardening answers a minor finding. Add a test where the check run says success and its job says failure or in_progress."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:234-237: the jobs-list override reaches only check runs whose details_url names /actions/runs/N/. A check run whose details_url was changed escapes it, and so does one containing this run's own /actions/runs/<GITHUB_RUN_ID>/, which the own-run filter drops. Scratch scenarios: a failed job whose check run says success with details_url https://evil.example/x merges (1). A failed check run with details_url .../actions/runs/99/ (the job's own id) merges (1). Both need a check run changed after it was written by a GITHUB_TOKEN call, which GitHub's docs don't rule out and which I didn't try live. adversarial_review-5 already recorded this as minor. A fix: list the workflow runs for head_sha, and recognise the job's own check run by check_run_url."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:108: the 're-run <details_url> to clear it' text puts details_url into the record, the PR comment and the owner ask exactly as given. A changed URL then shows as written. In scratch, 'ci (failure; re-run https://evil.example/phish/actions/runs/5/ to clear it)' appeared in the PR comment. It only changes what the record says: the check still fails checks_green, nothing merges, and the URL can't pass for the decision marker (the real marker comes first) or for a gate heading. Consider building the link from the repo and workflowRun instead of echoing details_url."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Builder's claim vs PR #27: PR #27 (infra/auto-merge-pin-6, head e886f3d, last updated 2026-12-04) does not carry the self caller's migration. It changes only the two pins, to 4db666a, and keeps statuses: read, no actions: read, and the merge-app-key and claude-token secrets. The README note at README.md:127-128 is enough on its own: main's caller with the note applied lints clean against this branch's reusable workflow, and its permissions match. The next pin bump has to follow the note, and the owner has to create the sdlc-auto-merge Environment and delete the repo-level SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN; none of that is verifiable here. The note says 'move' the secrets but never says to delete the repo-level copies."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Out of scope (TRU-66): these remain as before. GITHUB_TOKEN quota drain from the per-run jobs reads. Holds per ticket. Transient failures (for example a missing Environment token, or a 404 on a run's jobs) causing permanent holds or a silent red run, with no way to list or release a hold. Caps on check suites and statuses. No way to ask the assessor again. Also: a run cancelled by pr-review's cancel-in-progress still asks no one. The record now names the run to re-run, and README documents it."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1 fail 0",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: pass 1 fail 0",
+    "AC-5 test plugins/sdlc/bin/run-assessor.test.mjs:the assessor runs in its materials with the Claude token alone and read-only tools: pass 1 fail 0",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked: pass 1. It fails when prepare ignores the 'off' check (mutation in a scratch worktree).",
+    "AC-5 inspection npm test; npm run check:examples; actionlint v1.7.7; git show --stat 03c7621: 178/178 pass. Examples OK. actionlint exit 0. 03c7621 changes only README.md (+2/-4) and risk-assessor.md (+7/-10), both wording.",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: pass 1. It fails when settings_unchanged is forced to pass.",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a gate record edited after it was written needs the owner: pass 1 fail 0",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was: pass 1 fail 0",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked: pass 1 fail 0",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone: pass 1. It fails when leftToOwner ignores holds.",
+    "AC-6 inspection scratch mutations of auto-merge.mjs (worktree /tmp/claude-0/s/v58l/wt, now removed): ticketNamed disabled fails 'records under another name for the ticket go to the owner...'. A hold id with no fallback to record.ticket fails 'an \"owner needed\" when Linear can't be read at finish still holds the ticket...'.",
+    "AC-6 inspection gh api repos/bbooth/agentic-sdlc/pulls/27 and /files; actionlint v1.7.7 against main's self-auto-merge.yaml pointed at ./.github/workflows/auto-merge.yaml: PR #27 (head e886f3d, last updated 2026-12-04) changes only the two pins, to 4db666a. It still has statuses: read, no actions permission, and passes merge-app-key and claude-token. Main's caller as it is fails actionlint: secrets merge-app-key and claude-token are not defined in the reusable workflow. With the README note applied (drop both secrets; add actions: read; statuses: write), it lints clean. The caller's permissions then equal the reusable workflow's top-level permissions exactly. The Environment and its secrets are owner steps, not checkable here.",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a re-run of the same job clears its failure; a run made through the API in its name does not: pass 1. It fails when the jobs-list match is removed, or when grouping comes from details_url.",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge: pass 1. It fails when failed statuses aren't collected.",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a commit status that failed at the head fails the checks, whatever was posted over it: pass 1. It fails under the same mutation.",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes: pass 1 fail 0",
+    "AC-7 inspection scratch test added to a copy of auto-merge.test.mjs (jobs entries given as objects): Check run success with job failure: merges 0. Check run success with job in_progress: merges 0, 'Waiting for 1 checks'. With Object.assign reverted to { workflowRun: id }: merges 1 in both. Partial-read guard removed: 'check runs read only in part...' fails.",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub made without answering is still recorded, with its merge commit: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:each decision logs one structured line: pass 1 fail 0"
+  ]
+}

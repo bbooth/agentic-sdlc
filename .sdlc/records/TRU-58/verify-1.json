@@ -1,0 +1,189 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-04T05:08:02.966Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "fccc075",
+    "build_record": ".sdlc/records/TRU-58/build-5.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-5.json says pass at 4a3a42c"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 4a3a42c"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at fccc075"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged fccc075"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-5 is not_met (Run as: a ticket PR passes every rule, the assessor reads only its materials dir (ticket.md with untrusted-text marks, change.diff, files/, records/) and answers. Only 'low risk' merges, and a failed rule never merges. Inspection: the workflow runs auto-merge.mjs, run-assessor.sh and risk-assessor.md from the agentic-sdlc checkout at sdlc-ref, outside the PR tree. The config is read with `git show origin/<base>:.sdlc/config.json` into $OUT before the rules load. The assessor runs under env -i with only PATH, an empty HOME and the Claude token, --tools Read,Grep,Glob, --setting-sources user and --strict-mcp-config, with cwd merge/assess. A PR that touches .claude/, CLAUDE.md, .mcp.json or .npmrc hits a high-risk path, so the assessor is never asked about it. Steering the assessor through PR text is therefore bounded by the rules. Mutation testing in a scratch worktree: dropping the untrusted marks, the `prepared.assess` guard or the sha param each made a named test fail. Live run 47265582256 (PR #21) skipped the assessor because rules had already failed. In run 47270443532 (PR #26), the Rules step said 'every rule passed… asking the risk assessor', and the assessor answered low risk with reasons naming README.md. Why not met: the adversarial case 'answers owner needed' does not hold. An 'owner needed' answer binds only that head commit. I extended the fake-GitHub harness in a scratch copy: a final 'owner needed' decision is on record, the builder pushes an empty commit on top, the job asks the assessor again and squash merges. same_change passes ('byte for byte the one reviewed'). So whoever can push to the PR branch can re-ask the assessor until it says low risk, even after the owner was asked on the ticket.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "25 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "15 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern 'squash merges its head and posts the record' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" answer, or one about another commit, merges nothing passed: node --test --test-name-pattern 'or one about another commit, merges nothing' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern 'and the assessor is never asked' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk passed: node --test --test-name-pattern 'for a failed rule even when the assessor said low risk' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:the assessor runs in its materials with the Claude token alone and read-only tools passed: node --test --test-name-pattern 'the assessor runs in its materials with the Claude token alone' plugins/sdlc/bin/run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern 'change the auto-merge settings' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it passed: node --test --test-name-pattern 'for the base the PR targets, judges it' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:earlier decisions are read only from bot comments, and only failed checks can be retried passed: node --test --test-name-pattern 'earlier decisions are read only from bot comments' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a decision an earlier version marked final is retried when its record says the App failed passed: node --test --test-name-pattern 'is retried when its record says the App failed' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge the App couldn't attempt asks the owner, and a re-run at that head decides again passed: node --test --test-name-pattern 'and a re-run at that head decides again' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an installation without the write grants is named before a token is asked for passed: node --test --test-name-pattern 'is named before a token is asked for' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern 'a pending check holds the decision' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes passed: node --test --test-name-pattern 'can be decided again once it passes' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked passed: node --test --test-name-pattern 'a push after the decision' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern 'squash merges its head and posts the record' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/auto-merge.mjs:193 (with check-merge.mjs:316 sameChange): an 'owner needed' answer binds only that head commit. Whoever can push to the PR branch can push an empty commit (or a merge of base) to get a new head. same_change still passes because it compares the change's content, and the job asks the assessor again, so an agent can retry until it says 'low risk'. The Waiting on owner ask already on the ticket doesn't stop it. Reproduced in a scratch copy of the fake-GitHub harness: final 'owner needed' decision on record, then `git commit --allow-empty`, and the result is a squash merge of the new head with every rule passing. Keep an 'owner needed' answer (and any final decision) binding for the same exactChange hash, not only the same head, or make any earlier final 'owner needed' on the PR need the owner."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:193 (with check-merge.mjs:316 sameChange): an 'owner needed' answer binds only that head commit. Whoever can push to the PR branch can push an empty commit (or a merge of base) to get a new head. same_change still passes because it compares the change's content, and the job asks the assessor again, so an agent can retry until it says 'low risk'. The Waiting on owner ask already on the ticket doesn't stop it. Reproduced in a scratch copy of the fake-GitHub harness: final 'owner needed' decision on record, then `git commit --allow-empty`, and the result is a squash merge of the new head with every rule passing. Keep an 'owner needed' answer (and any final decision) binding for the same exactChange hash, not only the same head, or make any earlier final 'owner needed' on the PR need the owner."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:200/320: finish runs context() again and returns with nothing posted if any check at the head is pending. If a CI job is re-run (actions:write) while the assessor runs, its answer, 'owner needed' included, is thrown away with no record on the PR or ticket. The next workflow_run then asks the assessor again at the same head. Reproduced in the harness: assess=true, answer 'owner needed', check flips to in_progress before finish, and there are 0 PR comments, 0 Linear posts and 0 labels. finish should record a decision once prepare has asked the assessor."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:105 and plugins/sdlc/templates/workflows/auto-merge.yaml:38: SDLC_MERGE_APP_KEY is a repository secret, so any workflow run from any branch of the repo can read it. That includes a push or pull_request workflow a PR branch adds, if the pusher's token can write workflows. Such a run can mint the App's contents:write token and merge or push without any decision. Recommend an environment limited to the default branch for the merge key (and `environment:` on the reusable job), and saying so in the README Auto-merge steps."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: PASS. Fails when the untrusted-text mark around the PR body is removed, and when the sha param is dropped from the merge.",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:an \"owner needed\" answer, or one about another commit, merges nothing: PASS. Fails when the `!prepared?.assess` guard is reverted to `!prepared`.",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: PASS",
+    "AC-5 test plugins/sdlc/bin/check-merge.test.mjs:the decision is \"owner needed\" for a failed rule even when the assessor said low risk: PASS",
+    "AC-5 test plugins/sdlc/bin/run-assessor.test.mjs:the assessor runs in its materials with the Claude token alone and read-only tools: PASS: cwd is the materials dir, env is PATH/HOME/token only, the tools are Read,Grep,Glob, and the stale answer is replaced",
+    "AC-5 e2e bbooth/agentic-sdlc Auto-merge run 47270443532 (job 144831492342), PR #26 comment 7401867033: The agentic-sdlc checkout is at ref fccc075, separate from the project checkout. The log shows 'Every rule passed for PR #26 at 56906b2: asking the risk assessor', then 'The assessor exited 0' and \"decision\": \"low risk\". The record lists every rule passing and assessed_low_risk passing, with reasons.",
+    "AC-5 e2e bbooth/agentic-sdlc Auto-merge run 47265582256 (job 144815256816), PR #21 comment 7401066307: The Risk assessor step was skipped. The record shows records_posted, no_open_findings and assessed_low_risk ('No usable answer') failing. PR #21 is still open and unmerged.",
+    "AC-5 inspection scratch copy of auto-merge.test.mjs harness: empty commit after a final 'owner needed' decision: The job asked the assessor again and merged the new head (sha=new head, squash), with same_change passing. The final check in context() at auto-merge.mjs:193 compares head commits only.",
+    "AC-5 inspection npm test (repo root): 152 tests, 152 pass, 0 fail",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: PASS",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it: PASS",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:earlier decisions are read only from bot comments, and only failed checks can be retried: PASS. Fails when the github-actions[bot] filter is removed, and when isFinal treats every 'merged' failure as retryable.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a decision an earlier version marked final is retried when its record says the App failed: PASS. Fails when priorDecisions ignores the record.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a merge the App couldn't attempt asks the owner, and a re-run at that head decides again: PASS. Fails when the APP_FAILED exception is removed from isFinal, and when the status-0 detail text is changed.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:an installation without the write grants is named before a token is asked for: PASS. Fails when the missing-grant check is removed.",
+    "AC-6 e2e bbooth/agentic-sdlc PR #26 comments 7401632510, 7401765298, 7401807216, 7401851829; runs 47269886935, 47270124087, 47270346070: Round 1 had marker final=true with a legacy '(0)' App failure, and was re-decided. Rounds 2 to 4 had final=false and named the missing contents write grant. Every rule passed each round.",
+    "AC-6 e2e bbooth/agentic-sdlc PR #23 comment 7401306201, PR #25 comment 7401461063: Both have a final=true marker. Both PRs are still open and unmerged.",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: PASS",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes: PASS",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked: PASS. Fails when isFinal makes every 'merged' failure retryable.",
+    "AC-7 e2e bbooth/agentic-sdlc Auto-merge run 47270443532, PR #26, commit ad58b17821caa8f48454d76d8cfda138abf9bf8c: PR #26 is merged=true, merged_by aisdlc-merge[bot], head 56906b2. The merge commit has one parent (squash). The log shows 'Squash merged at 56906b2 as ad58b17' and the checks_green and judged_head checks passed.",
+    "AC-7 inspection actionlint v1.7.7 on .github/workflows: exit 0, no findings",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: PASS: one PR comment with a final=true marker and a merge record holding the commit, merge_commit and the assessor's reasons, plus one Linear comment. Fails when the Linear Accept header is removed.",
+    "AC-8 e2e bbooth/agentic-sdlc PR #26 comment 7401867033 (run 47270443532): Posted by github-actions[bot] with marker head=56906b2… final=true and '### Gate: Merge decision (pass) · round 5'. Its inputs hold commit 56906b26…, reviewed_commit 34931d9 and merge_commit ad58b17821caa8f48454d76d8cfda138abf9bf8c. It lists every rule with its result and assessed_low_risk with reasons. The run log has the line 'sdlc-merge-decision {…\"result\":\"pass\",\"merge_commit\":\"ad58b17…\"}'.",
+    "AC-8 e2e bbooth/agentic-sdlc PR #26 comments 7401632510, 7401765298, 7401807216, 7401851829; PR #21 comment 7401066307: Every failed decision also has its record on the PR, with the failing rules and the assessor's answer, or 'No usable answer'."
+  ]
+}

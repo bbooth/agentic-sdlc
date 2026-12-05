@@ -1,0 +1,192 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 7,
+  "result": "pass",
+  "recorded_at": "2026-12-04T07:05:31.244Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "531d813",
+    "build_record": ".sdlc/records/TRU-58/build-11.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-11.json says pass at b1900b8"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since b1900b8"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 531d813"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 531d813"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "18 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "16 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern=\"^a record with no gate comment on the ticket\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:the assessor runs in its materials with the Claude token alone and read-only tools passed: node --test --test-name-pattern=\"^the assessor runs in its materials\" run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an \\\"owner needed\\\" when Linear can't be read at finish still holds the ticket, under the name its records give passed: node --test --test-name-pattern=\"Linear can't be read at finish still holds\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone passed: node --test --test-name-pattern=\"^a held ticket stays\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a hold outlives a move of the ticket to another team passed: node --test --test-name-pattern=\"^a hold outlives a move\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:records under another name for the ticket go to the owner, and the hold is posted under the issue's id passed: node --test --test-name-pattern=\"^records under another name\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was passed: node --test --test-name-pattern=\"^a change left to the owner stays\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings passed: node --test --test-name-pattern=\"^a PR can't carry a merge record\" check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it passed: node --test --test-name-pattern=\"^only the base branch's config\" check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern=\"^a pending check holds the decision\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes passed: node --test --test-name-pattern=\"^a failing check is recorded on the ticket\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked passed: node --test --test-name-pattern=\"^a push after the decision\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:each decision logs one structured line passed: node --test --test-name-pattern=\"^each decision logs one structured line\" auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "4 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs finish(): an \"owner needed\" answer is dropped with no hold, no PR comment and no ticket record whenever context() skips at the start of finish. That happens if the PR is made a draft, closed, pushed to (workflow_run head_sha mismatch) or given a forged github-actions[bot] 'final' comment at the head (any branch workflow's GITHUB_TOKEN can post one), or if the run is cancelled, between the assessor step and finish's GET /pulls. Probe P3: draft set between prepare and finish, then finish says 'PR #1 is a draft', with 0 holds, 0 PR comments and 0 Linear writes. The next run asks the assessor again (assess=true) and merges on low risk. To use it, an agent must see the answer in the live log and act within the second or two before finish reads the PR, and a late try leaves the ticket held, so I rate it minor. A fix is to post the hold (when the answer is owner needed) before any skip in finish, or have run-assessor.sh write the answer only where finish reads it, and to hold whenever the answer file says owner needed."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Carried from round 6, still reproduced (probe P4): when Linear can't be read at finish, all three hold POSTs fail and the PR comment POST fails, nothing holds the change, and the next run asks the assessor again. Not checked live whether an agent can force both GitHub writes to fail."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Carried from round 6: holds are keyed by ticket, not by change. The same change carried on a new ticket with new gate records is decided afresh."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Nothing was run at 531d813 against real GitHub or Linear: the hold status, the App merge and the Linear posts are checked only against the fake APIs in auto-merge.test.mjs."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1; fails with merge_method changed to merge",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: pass 1",
+    "AC-5 test plugins/sdlc/bin/run-assessor.test.mjs:the assessor runs in its materials with the Claude token alone and read-only tools: pass 1",
+    "AC-5 inspection npm test and actionlint at 531d813: npm test: 175 pass, 0 fail. actionlint v1.7.7 exits 0 with no output. check-merge.test.mjs: 45 pass.",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:an \\\"owner needed\\\" when Linear can't be read at finish still holds the ticket, under the name its records give: pass 1; fails with holdId reverted to String(ticket?.id ?? '')",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone: pass 1; fails with the hold lookup in leftToOwner disabled",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a hold outlives a move of the ticket to another team: pass 1; fails with previousIdentifiers dropped from the hold read",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:records under another name for the ticket go to the owner, and the hold is posted under the issue's id: pass 1; fails with ticketNamed always passing",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a change left to the owner stays with the owner after a commit that leaves the change as it was: pass 1; fails with the prior-decision lookup emptied",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a PR can't carry a merge record or change the auto-merge settings: pass 1",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:only the base branch's config, for the base the PR targets, judges it: pass 1",
+    "AC-6 inspection Probe tests in a scratch worktree copy of auto-merge.test.mjs: P1: Linear fails after the first issue read and the answer is owner needed, so finish exits 1 and posts hold sdlc-merge-hold/TRU-9. A next run with that hold, no PR comments and Linear up gives assess=false, merges 0, failed [assessed_low_risk, not_left_to_owner]. Q1: Linear returns issue null at finish; the same hold is posted. P2: records dir tru-9 gives assess=false; finish with Linear down is not final and merges nothing. Mutants of the first-page status read, the first-parent anchor and the hold-before-post order each failed their test.",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: pass 1; fails with the waiting skip removed from prepare",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check is recorded on the ticket without holding it, and can be decided again once it passes: pass 1",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1; merge PUT has sha=head and merge_method squash",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a push after the decision: GitHub refuses the merge and the owner is asked: pass 1",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:each decision logs one structured line: pass 1"
+  ]
+}

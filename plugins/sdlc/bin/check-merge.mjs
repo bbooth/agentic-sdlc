@@ -90,26 +90,36 @@ export function readAssessment(text) {
   } catch { return null; }
 }
 
-// Every check on the head commit: GitHub's check runs (the latest of each)
-// and commit statuses (the latest of each context). `ignore` leaves out the
-// auto-merge job's own.
+// Every check on the head commit: each check run (only a re-run in its own workflow
+// run replaces one) and every commit status. `ignore` leaves out the job's own.
 export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false }) {
   const pending = [];
   const failing = [];
   let count = 0;
+  // The newest attempt of each job in the workflow run Actions lists it under; any other run counts alone.
+  const newest = new Map();
+  for (const r of checkRuns) if (!(newest.get(`${r.workflowRun ?? `alone ${r.id}`}/${r.name}`)?.id > r.id)) newest.set(`${r.workflowRun ?? `alone ${r.id}`}/${r.name}`, r);
+  checkRuns = [...newest.values()];
   for (const r of checkRuns) {
     if (ignore(r)) continue;
     count++;
     if (r.status !== 'completed') pending.push(r.name);
-    else if (!['success', 'neutral', 'skipped'].includes(r.conclusion)) failing.push(`${r.name} (${r.conclusion})`);
+    else if (r.app?.slug === 'github-actions' && !r.workflowRun) failing.push(`${r.name} (made outside any workflow run's jobs)`);
+    else if (!['success', 'neutral', 'skipped'].includes(r.conclusion)) failing.push(`${r.name} (${r.conclusion}${r.workflowRun ? `; re-run ${r.details_url} to clear it` : ''})`);
   }
-  const seen = new Set();
+  // Every status, newest first: a later success can't hide a failure,
+  // since anyone with statuses write can post one over it.
+  const latest = new Map();
+  const failed = new Set();
   for (const s of statuses) {
-    if (seen.has(s.context)) continue;
-    seen.add(s.context);
+    if (!latest.has(s.context)) latest.set(s.context, s.state);
+    if (s.state === 'failure' || s.state === 'error') failed.add(s.context);
+  }
+  for (const [ctx, state] of latest) {
     count++;
-    if (s.state === 'pending') pending.push(s.context);
-    else if (s.state !== 'success') failing.push(`${s.context} (${s.state})`);
+    if (failed.has(ctx)) failing.push(`${ctx} (failed at this commit)`);
+    else if (state === 'pending') pending.push(ctx);
+    else if (state !== 'success') failing.push(`${ctx} (${state})`);
   }
   return { count, pending, failing };
 }
@@ -357,11 +367,15 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   const named = records.adversarial_review?.inputs?.commit;
   const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
   if (reviewed) inputs.reviewed_commit = reviewed;
+  // Which change this is, whatever commit carries it: an earlier decision
+  // on the same change still holds after an empty commit or a merge of base.
+  const change = exactChange(base, 'HEAD');
+  if (change) inputs.change = change;
   const rolloutText = atBase(base, '.sdlc/rollout.json');
   return {
     pr, base, head, ticket, changes, records, problems, inputs,
     rollout: rolloutText ? JSON.parse(rolloutText) : null,
-    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: exactChange(base, 'HEAD') })
+    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change })
       : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
     recordEdits: recordEditsSince(mergeBase),
   };

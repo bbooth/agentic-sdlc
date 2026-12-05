@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { spawnSync } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const BIN = dirname(fileURLToPath(import.meta.url));
+const AGENT = join(BIN, '../agents/risk-assessor.md');
+
+// A stand-in claude that writes down how it was run and answers.
+function setup(answer = '{"type":"result","subtype":"success","is_error":false,"structured_output":{"decision":"low risk","reasons":["small"]}}') {
+  const root = mkdtempSync(join(tmpdir(), 'assessor-'));
+  const dir = join(root, 'assess');
+  mkdirSync(dir);
+  const seen = join(root, 'seen.json');
+  const claude = join(root, 'claude');
+  writeFileSync(claude, `#!/usr/bin/env node
+require('fs').writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ cwd: process.cwd(), env: process.env, args: process.argv.slice(2) }));
+process.stdout.write(${JSON.stringify(answer)});
+`);
+  chmodSync(claude, 0o755);
+  const run = (env) => spawnSync('bash', [join(BIN, 'run-assessor.sh'), dir, AGENT, join(root, 'answer.json')], { encoding: 'utf8', env: { PATH: process.env.PATH, CLAUDE_BIN: claude, ...env } });
+  return { root, dir, seen, run, answer: join(root, 'answer.json') };
+}
+
+test('the assessor runs in its materials with the Claude token alone and read-only tools', () => {
+  const s = setup();
+  writeFileSync(s.answer, 'a stale answer');
+  const r = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok', GH_TOKEN: 'secret', LINEAR_API_KEY: 'secret', MERGE_APP_KEY: 'secret' });
+  assert.equal(r.status, 0, r.stderr);
+  const { cwd, env, args } = JSON.parse(readFileSync(s.seen, 'utf8'));
+  assert.equal(cwd, s.dir);
+  assert.deepEqual(Object.keys(env).filter((k) => !['PATH', 'HOME', 'CLAUDE_CODE_OAUTH_TOKEN', 'PWD', 'SHLVL', '_'].includes(k)), []);
+  assert.equal(env.CLAUDE_CODE_OAUTH_TOKEN, 'tok');
+  assert.equal(args[args.indexOf('--tools') + 1], 'Read,Grep,Glob');
+  // No allow rule: a read outside the materials asks, and in -p is denied.
+  assert.ok(!args.some((a) => /^--allowed-?tools$/i.test(a)));
+  assert.equal(args[args.indexOf('--setting-sources') + 1], 'user');
+  // The agent's instructions without their frontmatter.
+  const prompt = args[args.indexOf('--append-system-prompt') + 1];
+  assert.match(prompt, /^\nYou decide whether a pull request/);
+  assert.doesNotMatch(prompt, /^name: risk-assessor/m);
+  assert.match(readFileSync(s.answer, 'utf8'), /"low risk"/);
+});
+
+test('with no token, or no claude to run, there is no answer and the step still passes', () => {
+  const s = setup();
+  writeFileSync(s.answer, 'a stale answer');
+  const r = s.run({});
+  assert.equal(r.status, 0);
+  assert.match(r.stdout, /No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment/);
+  assert.ok(!existsSync(s.answer));
+  writeFileSync(s.answer, 'a stale answer');
+  const broken = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok', CLAUDE_BIN: join(s.root, 'missing') });
+  assert.equal(broken.status, 0);
+  assert.notEqual(readFileSync(s.answer, 'utf8'), 'a stale answer');
+  assert.match(broken.stdout, /isn't JSON/);
+});

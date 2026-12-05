@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-58",
+  "round": 5,
+  "result": "pass",
+  "recorded_at": "2026-12-04T04:42:49.738Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "4a3a42c"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-58-ci"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "14 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "476 lines changed, counting 141 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 4a3a42c"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "11 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:13: workflows listed 'PR review gate', but callers name the PR review workflow 'PR review', so its completion never started a decision. (Now [CI, PR review]; the comment says to list every PR workflow.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/auto-merge.yaml: the wiring AC-5 to AC-8 depend on had no test. (The assessor step is now bin/run-assessor.sh, tested with a stand-in claude: it runs in the materials dir with only PATH, HOME and the Claude token, Read/Grep/Glob and no allow rule, the agent body without frontmatter, clears a stale answer, and passes with no token or no claude. finish now ignores an answer unless prepare asked for one (prepared.json assess), tested. A run by hand by branch is tested. The scratch-repo run of the real workflow is Verify's end-to-end check, waiting on the owner's App, secrets and repo.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/auto-merge.yaml:122: a failed npm install of Claude Code failed the step and skipped Decide and merge, so no record or ask. (run-assessor.sh never fails; no answer means owner needed.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:19: the concurrency key was the PR number by hand but the branch on workflow_run. (A run by hand now names the branch; auto-merge.mjs finds its open PR; one group per branch.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "Template and README said anything but 'on' is off, but unset is on. (Both now say unset or 'on' leaves it on, any other value turns it off.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs isFinal (found while fixing the above): a decision that failed a check also lacked the assessor's answer, so it was final and never retried after a re-run went green. (A failed check with no answer is not final; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs http(): every Linear call sent Accept: application/vnd.github+json and Linear answered 406, so records_posted always failed and no ask reached the ticket (found live on agentic-sdlc#21, run 47265582256). (Linear calls now send Accept: application/json; the fake Linear in auto-merge.test.mjs answers 406 to any other type, as Linear does, and 8 tests fail without the fix.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs isFinal: every refused merge became non-final, so a permanent refusal (conflict, branch protection) re-asked the owner on each re-run. (Now only a merge the App could not attempt, not set up or token refused, stays open; a merge GitHub refused stays final; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs ownerAsk: after a non-final decision the owner was told it was left to them, though a re-run could still merge. (The ask now says the decision is not final and a later run at that commit may merge it; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs: the missing-grant test did not show that no token was requested. (The fake now counts token requests; the test asserts none and no merge.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs: priorDecisions was only fed a hand-built body, so a change to the comment fence could silently stop the re-judging. (A round trip through prComment with an older final=true marker now comes back non-final.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

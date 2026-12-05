@@ -1,0 +1,166 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-58",
+  "round": 11,
+  "result": "fail",
+  "recorded_at": "2026-12-05T18:10:00.782Z",
+  "inputs": {
+    "branch": "feat/tru-58-ci",
+    "commit": "72df4af",
+    "build_record": ".sdlc/records/TRU-58/build-14.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-58/build-14.json says pass at f2a04a0"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since f2a04a0"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 72df4af"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 72df4af"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-5, AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-7 is unverified (The newest-attempt-per-suite logic is tested in both directions. Three mutations each fail 'a pending or failing check at the head holds the merge': keying by name alone (a success in another suite hides a failure), dropping the dedupe (a re-run never clears), and keeping the oldest attempt instead of the newest. For statuses, a failure under a later success still fails: dropping the failed set fails two tests. The bypass in the blocking finding comes from reading the code and GitHub's documented behaviour. It was not observed: confirming it would mean creating a check run on GitHub, which this role may not do.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "12 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "11 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked passed: node --test --test-name-pattern=\"^a record with no gate comment on the ticket needs the owner, and the assessor is never asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone passed: node --test --test-name-pattern=\"^a held ticket stays with the owner for any change on any PR, with its label and comments gone$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:records under another name for the ticket go to the owner, and the hold is posted under the issue's id passed: node --test --test-name-pattern=\"^records under another name for the ticket go to the owner\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked passed: node --test --test-name-pattern=\"^switched off: nothing is decided, posted, held or asked$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record edited after it was written needs the owner passed: node --test --test-name-pattern=\"^a gate record edited after it was written needs the owner$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge passed: node --test --test-name-pattern=\"^a pending or failing check at the head holds the merge$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a commit status that failed at the head fails the checks, whatever was posted over it passed: node --test --test-name-pattern=\"^a commit status that failed at the head fails the checks, whatever was posted over it$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing run on the second page of check runs is seen passed: node --test --test-name-pattern=\"^a failing run on the second page of check runs is seen$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"^a low-risk ticket PR with every check green squash merges its head and posts the record$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:each decision logs one structured line passed: node --test --test-name-pattern=\"^each decision logs one structured line$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/check-merge.mjs:101-103: the check run judged is now the one with the highest id per (check_suite.id, name), so any check run that lands in CI's suite under a failing job's name, with a higher id, replaces the real failure. A re-run is not the only way to put one there. A workflow on any agent branch can POST /check-runs with GITHUB_TOKEN (checks: write), using head_sha set to the PR head, the failing job's name and conclusion success. The API cannot pick the suite: GitHub reuses an existing suite of the github-actions app at that commit, which the GitHub community reports as chosen arbitrarily (discussion 24616, and Sematext's 'check run fix' doc). That suite can be CI's. Unlike an honest re-run, no code runs again. README step 3 itself says 'Any branch can post a check or status under the same name'. Before efb1ba2 every failure counted, so such a check run hid nothing. Not observed live (writing check runs is out of bounds for this role). A suggested fix: let a newer attempt replace an older one only when its details_url names the same workflow run (/actions/runs/<id>/) as the attempt it replaces, or read the attempts from the Actions jobs API."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:101-103: the check run judged is now the one with the highest id per (check_suite.id, name), so any check run that lands in CI's suite under a failing job's name, with a higher id, replaces the real failure. A re-run is not the only way to put one there. A workflow on any agent branch can POST /check-runs with GITHUB_TOKEN (checks: write), using head_sha set to the PR head, the failing job's name and conclusion success. The API cannot pick the suite: GitHub reuses an existing suite of the github-actions app at that commit, which the GitHub community reports as chosen arbitrarily (discussion 24616, and Sematext's 'check run fix' doc). That suite can be CI's. Unlike an honest re-run, no code runs again. README step 3 itself says 'Any branch can post a check or status under the same name'. Before efb1ba2 every failure counted, so such a check run hid nothing. Not observed live (writing check runs is out of bounds for this role). A suggested fix: let a newer attempt replace an older one only when its details_url names the same workflow run (/actions/runs/<id>/) as the attempt it replaces, or read the attempts from the Actions jobs API."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:116-117 (step 3) still says the job 'counts every failed one at the head'. For check runs it now counts only the newest attempt of each name in each suite. The code comments say the same old thing: auto-merge.mjs:230 'Every run, not the latest per name: a later success can't hide a failure' and check-merge.mjs:93 '(the latest of each)'. Everything else in README Auto-merge matches the code, including line 98 'A failed or cancelled check counts until its own workflow run is re-run'."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:232: reading the head's statuses through pages(..., null, 100) is not tested. Two mutations survive: reading only the first page with gh(), and swallowing a read error with .catch(() => []). The fake API at auto-merge.test.mjs:113 serves head statuses only on page 1. By inspection the behaviour matches the old allStatuses: up to 100 pages, then a throw. The cap and paging are tested through the hold read and the check-run read."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "An agent with actions: write can re-run a flaky CI job until it passes, and the pass clears the earlier failure. Only the same code at the same commit runs again, so this is the same as an honest re-run. It is the intended trade-off from adversarial finding 1."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "Moved to TRU-66 by the owner, listed here only: draining the GITHUB_TOKEN quota, holds kept per ticket rather than per change, transient failures that become permanent holds with no way to list or release them, the caps on check suites and statuses, and re-asking the assessor after seeing its answer in the log."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: PASS",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:a record with no gate comment on the ticket needs the owner, and the assessor is never asked: PASS",
+    "AC-5 inspection npm test (repo root): 177 tests pass, 0 fail. node --test on auto-merge, check-merge and run-assessor tests: 87 pass",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held ticket stays with the owner for any change on any PR, with its label and comments gone: PASS; fails when leftToOwner ignores the hold (mutation B3, which also fails 3 other hold tests)",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:records under another name for the ticket go to the owner, and the hold is posted under the issue's id: PASS; fails when the ticketNamed identifier check is removed",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked: PASS; fails when prepare's off check is removed",
+    "AC-6 test plugins/sdlc/bin/check-merge.test.mjs:a gate record edited after it was written needs the owner: PASS",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge: PASS; fails under each of the mutations: name-only key, no dedupe, oldest attempt kept, latest status only",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a commit status that failed at the head fails the checks, whatever was posted over it: PASS; fails when the any-failure status set is removed",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing run on the second page of check runs is seen: PASS",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: PASS",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:each decision logs one structured line: PASS"
+  ]
+}
