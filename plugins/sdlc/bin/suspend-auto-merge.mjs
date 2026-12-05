@@ -1,9 +1,6 @@
 #!/usr/bin/env node
-// Suspends auto-merge for a repo when a release the pipeline auto-merged
-// fails its Rollout or Outcome gate:
-//
+// Suspends auto-merge after an auto-merged release fails its Rollout or Outcome gate:
 //   node bin/suspend-auto-merge.mjs --pr <N> --ticket <ID> --stage rollout|outcome [--record <url>]
-//
 // When an app merged the PR, it opens (or comments on) the issue labelled
 // sdlc-auto-merge-suspended and names it in a status on the base branch's
 // first commit, which no token can delete. Run it in a clone holding the
@@ -18,8 +15,7 @@ export const STATUS_PREFIX = `${SUSPENDED}/`;
 const api = () => process.env.GITHUB_API_URL || 'https://api.github.com';
 
 async function gh(path, { method = 'GET', body } = {}) {
-  const res = await fetch(`${api()}/repos/${process.env.GITHUB_REPOSITORY}${path}`, {
-    method,
+  const res = await fetch(`${api()}/repos/${process.env.GITHUB_REPOSITORY}${path}`, { method,
     headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${process.env.GH_TOKEN}`, 'User-Agent': 'sdlc-auto-merge', 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000),
   });

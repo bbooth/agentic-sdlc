@@ -272,9 +272,8 @@ async function ticketOf(id) {
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
 }
 
-// The repo's suspension issues, by label or by the anchor's marks (which a
-// relabel can't undo), with who closed each closed one; undefined when
-// they can't be read. There are few, read one at a time.
+// The suspension issues, by label or by the anchor's marks (which a relabel
+// can't undo), with who closed each; undefined when they can't be read.
 async function suspensions(marked = []) {
   try {
     const labelled = (await pages(`/issues?state=all&labels=${SUSPENDED}`)).filter((i) => !i.pull_request).map((i) => i.number);
@@ -342,9 +341,8 @@ export async function prepare(out) {
   process.exitCode = 0;
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
-  if (off) {
+  if (off) { // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
     summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false');
-    // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
     const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
     if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
       try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.` } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
