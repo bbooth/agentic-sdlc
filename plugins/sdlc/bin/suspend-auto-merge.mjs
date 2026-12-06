@@ -25,7 +25,6 @@ async function gh(path, { method = 'GET', body } = {}) {
 // merged_by can't be edited, unlike the job's comment; any app's merge counts.
 export const autoMerged = (pr) => Boolean(pr?.merged) && pr.merged_by?.type === 'Bot';
 
-// The issue, named where no token can take it back.
 async function mark(pr, number) {
   const shallow = spawnSync('git', ['rev-parse', '--is-shallow-repository'], { encoding: 'utf8' }).stdout.trim() !== 'false';
   const root = spawnSync('git', ['rev-list', '--first-parent', '--max-parents=0', pr.merge_commit_sha], { encoding: 'utf8' });
