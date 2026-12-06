@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+// Lists and releases auto-merge's holds, run by the repo owner in a clone of the repo:
+//   node bin/holds.mjs list [--repo owner/name] [--anchor <sha>]
+//   node bin/holds.mjs release <KEY> [--repo owner/name] [--anchor <sha>]
+// A hold is a status on the default branch's first commit, keyed by a ticket's id,
+// CHANGE-<change> or SPEC-<spec's id>. Statuses can't be deleted: a release is a
+// newer success status on the same context, which counts only when the repo-owning
+// user posts it. Env: GH_TOKEN (the owner's own, e.g. `gh auth token`),
+// GITHUB_REPOSITORY (or --repo), GITHUB_API_URL. Exits 1 when it couldn't do it.
+
+import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+import { HOLD_CONTEXT, holdsFrom } from './auto-merge.mjs';
+
+const api = () => process.env.GITHUB_API_URL || 'https://api.github.com';
+
+async function gh(path, { method = 'GET', body } = {}) {
+  const res = await fetch(`${api()}${path}`, { method,
+    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${process.env.GH_TOKEN}`, 'User-Agent': 'sdlc-holds', 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30_000),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`GitHub ${method} ${path}: ${res.status} ${json?.message ?? ''}`.trim());
+  return json;
+}
+
+// The anchor as auto-merge finds it: the default branch's first commit, along first parents.
+function anchorOf(branch) {
+  const git = (...args) => spawnSync('git', args, { encoding: 'utf8' });
+  if (git('rev-parse', '--is-shallow-repository').stdout.trim() !== 'false') throw new Error('Run this in a full clone of the repo (not shallow), or pass --anchor <sha>');
+  git('fetch', '-q', 'origin', branch);
+  const root = git('rev-list', '--first-parent', '--max-parents=0', `origin/${branch}`);
+  const sha = root.status === 0 ? root.stdout.trim().split('\n')[0] : '';
+  if (!sha) throw new Error(`Couldn't find origin/${branch}'s first commit: run this in a clone of the repo, or pass --anchor <sha>`);
+  return sha;
+}
+
+async function context(flags) {
+  const repo = flags.repo ?? process.env.GITHUB_REPOSITORY;
+  if (!repo) throw new Error('Name the repo: --repo owner/name');
+  if (!process.env.GH_TOKEN) throw new Error('Set GH_TOKEN to your own token (e.g. GH_TOKEN=$(gh auth token))');
+  const r = await gh(`/repos/${repo}`);
+  const anchor = flags.anchor ?? anchorOf(r.default_branch);
+  // Auto-merge reads at most 100 pages; so does this.
+  const statuses = [];
+  for (let page = 1; page <= 100; page++) {
+    const got = await gh(`/repos/${repo}/commits/${anchor}/statuses?per_page=100&page=${page}`);
+    statuses.push(...got);
+    if (got.length < 100) break;
+  }
+  const owner = r.owner?.type === 'User' ? r.owner.login : undefined;
+  return { repo, anchor, owner, ownerType: r.owner?.type, holds: holdsFrom(statuses, owner) };
+}
+
+export async function list(flags) {
+  const c = await context(flags);
+  const lines = [...c.holds].map(([key, s]) => `${key}\n  ${s.description ?? ''}\n  held ${s.created_at ?? '?'} by ${s.creator?.login ?? '?'}${s.target_url ? `\n  ${s.target_url}` : ''}`);
+  const released = [...c.holds.released].map(([key, at]) => `${key} (released ${at})`);
+  return [
+    lines.length ? `${lines.length} held on ${c.repo} (anchor ${c.anchor.slice(0, 7)}):\n\n${lines.join('\n\n')}` : `Nothing held on ${c.repo} (anchor ${c.anchor.slice(0, 7)}).`,
+    ...(released.length ? [`\nReleased:\n${released.join('\n')}`] : []),
+  ].join('\n');
+}
+
+export async function release(key, flags) {
+  if (!key) throw new Error('Name the hold to release: holds.mjs release <KEY> (holds.mjs list shows them)');
+  const c = await context(flags);
+  const id = key.replace(new RegExp(`^${HOLD_CONTEXT}`), '').toUpperCase();
+  if (!c.owner) throw new Error(`${c.repo} is owned by an ${c.ownerType ?? 'unknown account'}, not a user: auto-merge counts only a user owner's release, so this hold can't be released here`);
+  const held = c.holds.get(id);
+  if (!held) throw new Error(c.holds.released.has(id) ? `${id} is already released` : `Nothing is held under ${id} (holds.mjs list shows what is)`);
+  const me = await gh('/user');
+  if (me.login !== c.owner) throw new Error(`Only ${c.owner}, who owns ${c.repo}, can release a hold; GH_TOKEN is ${me.login}'s`);
+  // The held status's own context, so the release lands on the same one whatever its case.
+  await gh(`/repos/${c.repo}/statuses/${c.anchor}`, { method: 'POST', body: { state: 'success', context: held.context, description: `Released by ${me.login}`.slice(0, 140) } });
+  return `Released ${id} (${held.description ?? ''}). Re-run the Auto-merge job for its PR to decide it again.`;
+}
+
+async function main(argv) {
+  const [step, ...rest] = argv.slice(2);
+  const args = [];
+  const flags = {};
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i].startsWith('--')) flags[rest[i].slice(2)] = rest[++i];
+    else args.push(rest[i]);
+  }
+  if (step === 'list') { console.log(await list(flags)); return 0; }
+  if (step === 'release') { console.log(await release(args[0], flags)); return 0; }
+  console.error('usage: holds.mjs list|release <KEY> [--repo owner/name] [--anchor <sha>]');
+  return 2;
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main(process.argv).then((code) => { process.exitCode = code; }, (e) => { console.error(e.message); process.exitCode = 1; });
+}

@@ -92,13 +92,33 @@ A ticket's PR merges without the owner when every gate passed, every check
 at its head is green, no rule in `bin/check-merge.mjs` needs the owner, and
 the risk assessor (`agents/risk-assessor.md`), which never saw the work
 built, answers "low risk". Anything else asks the owner on the ticket with
-the `Waiting on owner` label and holds the ticket with a commit status
-`sdlc-merge-hold/<Linear issue id>` on the base branch's first commit, so
-none of its PRs merges on its own again. Statuses can't be deleted and any
-on that context holds, so removing the label or comments doesn't lift it.
-Records not under the ticket's identifier go to the owner. Each decision is
-a `merge` gate record on the PR and the ticket; one a re-run can change (a
-failed check, an unreadable ticket, an App that couldn't merge) asks no one.
+the `Waiting on owner` label and holds it with commit statuses on the base
+branch's first commit: `sdlc-merge-hold/<Linear issue id>` for the ticket,
+`sdlc-merge-hold/CHANGE-<change>` for the change (so it stays held when put
+up again under a new ticket) and `sdlc-merge-hold/SPEC-<parent issue id>`
+for its spec (so the spec's other tasks go to the owner too). Statuses can't
+be deleted and any on a hold context holds, so removing the label or
+comments doesn't lift it. Records not under the ticket's identifier go to
+the owner. Each decision is a `merge` gate record on the PR and the ticket;
+one a re-run can change (a failed check, an unreadable ticket, an App that
+couldn't merge, GitHub answering a merge with 409 or 5xx, no usable answer
+from the assessor) asks no one and holds nothing, and fails the job. After
+no usable answer, a re-run asks the assessor again.
+
+To see and lift holds, run in a full clone of the repo, as the user who
+owns it:
+
+```sh
+GH_TOKEN=$(gh auth token) node plugins/sdlc/bin/holds.mjs list --repo owner/name
+GH_TOKEN=$(gh auth token) node plugins/sdlc/bin/holds.mjs release <KEY> --repo owner/name
+```
+
+`list` shows each key with its ticket, PR, failed checks and link. `release`
+posts a newer success status on that key, which counts only from the user
+who owns the repo (an organization's repos can't release holds); then
+re-run the PR's Auto-merge job. Releasing the ticket or the change also lets
+the assessor be asked about the change again. Release every key the PR is
+held by: `list` names them.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor

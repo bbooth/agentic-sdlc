@@ -74,9 +74,11 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main' }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8' }) {
   const postStatuses = [holdPostStatus].flat();
-  const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], asks: [], answers: [], order: [] };
+  const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], keyHolds: [], asks: [], answers: [], voids: [], order: [] };
+  // GitHub's created_at, later for each status posted.
+  const stamp = () => new Date(STAMP_BASE + 1000 * stamps++).toISOString().replace('.000', '');
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
   const server = createServer((req, res) => {
     let body = '';
@@ -95,7 +97,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (/commentCreate|issueAddLabel/.test(query)) seen.order.push(/Waiting on owner:/.test(JSON.stringify(variables)) ? 'ask' : /issueAddLabel/.test(query) ? 'label' : 'ticket record');
         if (query.includes('issue(id')) seen.issueReads = (seen.issueReads ?? 0) + 1;
         if (linearDown || seen.issueReads > linearDownAfter) return send(503, { errors: [{ message: 'down' }] });
-        if (query.includes('issue(id')) return send(200, { data: { issue: { id: 'uuid-9', identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: { identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
+        if (query.includes('issue(id')) return send(200, { data: { issue: { id: ticketId, identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: { id: parentId, identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
         if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: labelsMissing ? [] : [{ id: 'waiting', team: { id: 'team' } }] } } });
         if (query.includes('issueAddLabel')) { seen.labels.push(variables); return send(200, { data: { issueAddLabel: { success: true } } }); }
         if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
@@ -136,11 +138,15 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ ...checkRuns.find((r) => r.id === id), id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
-      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...holds, ...seen.asks, ...seen.answers, ...seen.holds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
+      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...holds, ...seen.asks, ...seen.answers, ...seen.voids, ...seen.holds, ...seen.keyHolds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
       const anchorPost = url.pathname.match(/^\/repos\/o\/r\/statuses\/([0-9a-f]{40})$/);
-      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-ask/')) { if (askPostStatus !== 201) return send(askPostStatus, { message: 'Validation Failed' }); seen.asks.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
-      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-answer/')) { seen.answers.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
-      if (anchorPost && req.method === 'POST') { seen.holdPosts = (seen.holdPosts ?? 0) + 1; const st = postStatuses.length > 1 ? postStatuses.shift() : postStatuses[0]; if (st !== 201) return send(st, { message: 'Resource not accessible by integration' }); seen.order.push('hold'); seen.holds.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-ask/')) { if (askPostStatus !== 201) return send(askPostStatus, { message: 'Validation Failed' }); seen.asks.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-answer/')) { seen.answers.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-void/')) { seen.voids.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST') { seen.holdPosts = (seen.holdPosts ?? 0) + 1; const st = postStatuses.length > 1 ? postStatuses.shift() : postStatuses[0]; if (st !== 201) return send(st, { message: 'Resource not accessible by integration' }); const posted = { ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() };
+        // The ticket's hold in `holds`; the change's and the spec's beside it.
+        if (/^sdlc-merge-hold\/(CHANGE|SPEC)-/.test(posted.context)) seen.keyHolds.push(posted); else { seen.order.push('hold'); seen.holds.push(posted); }
+        return send(201, {}); }
       if (url.pathname === '/app') return send(jwtOk(req, publicKey) ? 200 : 401, { slug: 'sdlc-merge' });
       if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
       if (url.pathname === '/app/installations/7/access_tokens' && req.method === 'POST') {
@@ -176,10 +182,13 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch } = {}) {
+// One clock for every scenario, so a later scenario's statuses are newer than an earlier one's.
+const STAMP_BASE = Math.floor(Date.now() / 1000) * 1000;
+let stamps = 0;
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -275,25 +284,49 @@ test('a record with no gate comment on the ticket needs the owner, and the asses
   assert.equal(seen.labels.length, 1);
 });
 
-test('an "owner needed" answer, or one about another commit, merges nothing', async () => {
-  for (const over of [{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, { answer: null }, { prepared: { pr: 1, head: '0'.repeat(40), assess: true } }, { prepared: (head) => ({ pr: 1, head, assess: false }) }]) {
-    const { seen } = await scenario(over);
+test('an "owner needed" answer, or one about another commit, merges nothing; only "owner needed" holds', async () => {
+  for (const [over, final] of [[{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, true], [{ answer: null }, false], [{ prepared: { pr: 1, head: '0'.repeat(40), assess: true } }, false], [{ prepared: (head) => ({ pr: 1, head, assess: false }) }, false]]) {
+    const { seen, fin } = await scenario(over);
     assert.deepEqual(seen.merges, [], JSON.stringify(over));
     const record = recordIn(seen.prComments[0]);
     assert.deepEqual(record.checks.filter((c) => !c.pass).map((c) => c.name), ['assessed_low_risk'], JSON.stringify(over));
-    assert.equal(seen.labels.length, 1);
+    assert.deepEqual([seen.labels.length, seen.holds.length > 0, isFinal(record), fin.code], [final ? 1 : 0, final, final, final ? 0 : 1], JSON.stringify(over));
   }
 });
 
-test('a push after the decision: GitHub refuses the merge and the owner is asked', async () => {
-  const { seen } = await scenario({ mergeStatus: 409 });
-  assert.equal(seen.merges.length, 1);
-  const record = recordIn(seen.prComments[0]);
-  assert.equal(record.result, 'fail');
-  assert.match(record.checks.find((c) => c.name === 'merged').detail, /GitHub refused the merge \(409\): Head branch was modified/);
-  assert.equal(record.inputs.merge_commit, undefined);
-  assert.equal(seen.labels.length, 1);
-  assert.match(seen.prComments[0], /final=true -->/);
+test('no usable answer from the assessor holds nothing, says so, and lets a re-run ask again', async () => {
+  const first = await scenario({ answer: { type: 'result', subtype: 'error_during_execution', is_error: true } });
+  assert.equal(first.fin.code, 1);
+  assert.match(first.fin.stdout, /the risk assessor gave no usable answer \(its step's log says why\); re-run the job/);
+  assert.deepEqual([first.seen.holds, first.seen.labels, first.seen.merges], [[], [], []]);
+  const change = recordIn(first.seen.prComments[0]).inputs.change;
+  assert.deepEqual([first.seen.voids.length, first.seen.voids[0].context, first.seen.voids[0].creator.login], [1, `sdlc-merge-void/${change}`, APP_BOT]);
+  // The re-run (another attempt) finds the ask spent and asks again; it merges on a low risk.
+  const older = (st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 99/0:') });
+  const again = await scenario({ holds: [older(first.seen.asks[0]), older(first.seen.voids[0])] });
+  assert.deepEqual([again.outputs.assess, again.seen.asks.length, again.seen.merges.length], ['true', 1, 1]);
+  // A note no one but the App made spends nothing: the owner decides.
+  const forged = await scenario({ holds: [older(first.seen.asks[0]), { ...older(first.seen.voids[0]), creator: { login: 'github-actions[bot]', type: 'Bot' } }] });
+  assert.deepEqual([forged.outputs.assess, forged.seen.merges.length], ['false', 0]);
+});
+
+test('a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again', async () => {
+  for (const mergeStatus of [409, 502]) {
+    const { seen, fin } = await scenario({ mergeStatus });
+    assert.equal(seen.merges.length, 1);
+    const record = recordIn(seen.prComments[0]);
+    assert.equal(record.result, 'fail');
+    assert.match(record.checks.find((c) => c.name === 'merged').detail, new RegExp(`^GitHub refused the merge \\(${mergeStatus}\\): Head branch was modified`));
+    assert.equal(record.inputs.merge_commit, undefined);
+    assert.deepEqual([seen.labels.length, seen.holds.length, fin.code], [0, 0, 1]);
+    assert.match(seen.prComments[0], /final=false -->/);
+    // The re-run finds the low risk on record and merges, asking no one.
+    const again = await scenario({ holds: [...seen.asks, ...seen.answers].map((st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 99/0:') })) });
+    assert.deepEqual([again.seen.asks.length, again.seen.merges.length, again.fin.code], [0, 1, 0], String(mergeStatus));
+  }
+  // A refusal that a re-run can't change still goes to the owner.
+  const { seen } = await scenario({ mergeStatus: 422 });
+  assert.deepEqual([seen.labels.length, seen.holds.length > 0], [1, true]);
 });
 
 test("without the merge App's token nothing is decided, asked, held or posted, and the run shows red", async () => {
@@ -411,7 +444,8 @@ test("earlier decisions are read only from the merge App's comments, and only fa
   const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }])), false);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false }])), false);
-  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false }])), true);
+  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false }])), false);
+  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false, detail: 'The risk assessor said owner needed' }])), true);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'size', pass: false }])), true);
   assert.equal(isFinal(rec([{ name: 'merged', pass: false, detail: "The merge App couldn't merge: no token" }])), false);
   assert.equal(isFinal(rec([{ name: 'merged', pass: false, detail: 'GitHub refused the merge (405): Pull Request is not mergeable' }])), true);
@@ -437,7 +471,7 @@ test('a change left to the owner stays with the owner after a commit that leaves
   assert.equal(record.checks.find((c) => c.name === 'not_left_to_owner').pass, false);
   // A different change is decided on its own.
   const other = await scenario({ comments: [{ user: bot, body: earlier.replaceAll(first.inputs.change, 'd'.repeat(64)) }] });
-  assert.equal(other.seen.merges.length, 1);
+  assert.equal(other.seen.merges.length, 1, JSON.stringify(recordIn(other.seen.prComments[0])?.checks.filter((c) => !c.pass)));
   assert.equal(recordIn(other.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, true);
 });
 
@@ -545,7 +579,7 @@ test("an \"owner needed\" holds the ticket with a status on the base branch's fi
   const { p, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Touches the merge path'] } });
   assert.equal(seen.holds.length, 1);
   assert.deepEqual([seen.holds[0].sha, seen.holds[0].context, seen.holds[0].state, seen.holds[0].target_url], [rootOf(p), 'sdlc-merge-hold/UUID-9', 'failure', 'https://github.example/o/r/pull/1']);
-  assert.match(seen.holds[0].description, /^TRU-9: PR #1 at [0-9a-f]{7}, run 99$/);
+  assert.match(seen.holds[0].description, /^TRU-9: PR #1 at [0-9a-f]{7}, run 99: assessed_low_risk$/);
   assert.deepEqual(seen.order, ['hold', 'PR record', 'ticket record', 'ask', 'label']);
   // Decisions a re-run can change hold nothing, and a merge holds nothing.
   for (const over of [{ tokenStatus: 422 }, {}]) assert.equal((await scenario(over)).seen.holds.length, 0, JSON.stringify(over));
@@ -656,13 +690,50 @@ test('a hold outlives a move of the ticket to another team', async () => {
     const moved = await scenario({ ...over, recordsDir: 'ABC-5', holds: [hold] });
     assert.equal(moved.outputs.assess, 'false', JSON.stringify(over));
     assert.equal(moved.seen.merges.length, 0, JSON.stringify(over));
-    // Already held under the id: nothing more is posted.
-    assert.equal(moved.seen.holdPosts, undefined, JSON.stringify(over));
+    // Already held under the id: only the change and spec keys it lacked are posted.
+    assert.equal(moved.seen.holds.length, 0, JSON.stringify(over));
+    assert.deepEqual(moved.seen.keyHolds.map((h) => h.context).sort(), asked.seen.keyHolds.map((h) => h.context).sort(), JSON.stringify(over));
+    assert.deepEqual(asked.seen.keyHolds.map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort(), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8']);
     assert.match(recordIn(moved.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^ABC-5 was left to the owner \(TRU-9: PR #1/);
   }
   // A hold an older version posted under the old name still holds.
   const old = await scenario({ identifier: 'ABC-5', previousIdentifiers: ['TRU-9'], recordsDir: 'ABC-5', holds: [{ ...hold, context: 'sdlc-merge-hold/TRU-9' }] });
   assert.equal(old.seen.merges.length, 0);
+});
+
+test('a held change stays held on a new ticket, and a held spec holds its other tasks', async () => {
+  const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] } });
+  const byKey = (k) => asked.seen.keyHolds.find((h) => h.context.startsWith(`sdlc-merge-hold/${k}-`));
+  // The same change, put up again under a new ticket of another spec.
+  const again = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7', holds: [byKey('CHANGE')] });
+  assert.equal(again.outputs.assess, 'false');
+  assert.equal(again.seen.merges.length, 0);
+  assert.match(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^This change was left to the owner \(TRU-9: PR #1 at \w{7}, run 99: assessed_low_risk\)/);
+  // A new task under the held spec.
+  const sibling = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: [byKey('SPEC')] });
+  assert.equal(sibling.seen.merges.length, 0);
+  assert.match(recordIn(sibling.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-8's spec was left to the owner \(TRU-9: PR #1/);
+  // Neither key reaches a ticket of another spec with another change.
+  const other = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7', holds: [byKey('SPEC')] });
+  assert.equal(other.seen.merges.length, 1, JSON.stringify(recordIn(other.seen.prComments[0])?.checks.filter((c) => !c.pass)));
+});
+
+test("the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing", async () => {
+  const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] } });
+  const all = [...asked.seen.holds, ...asked.seen.keyHolds];
+  const later = (h, s) => new Date(Date.parse(h.created_at) + s * 1000).toISOString().replace('.000', '');
+  const release = (h, login, s) => ({ context: h.context, state: 'success', description: 'released', creator: { login, type: 'User' }, created_at: later(h, s) });
+  const released = await scenario({ ticketLabels: [], holds: [...all, ...all.map((h) => release(h, 'o', 100))] });
+  assert.equal(released.outputs.assess, 'true');
+  assert.equal(released.seen.merges.length, 1, JSON.stringify(recordIn(released.seen.prComments[0])?.checks.filter((c) => !c.pass)));
+  // Released holds aren't posted again.
+  assert.equal(released.seen.holds.length + released.seen.keyHolds.length, 0);
+  const byOther = await scenario({ holds: [...all, ...all.map((h) => release(h, 'mallory', 100))] });
+  assert.equal(byOther.seen.merges.length, 0);
+  assert.equal(byOther.outputs.assess, 'false');
+  // A release older than the hold: the hold is newest, so it holds.
+  const stale = await scenario({ holds: [...all.map((h) => release(h, 'o', -100)), ...all] });
+  assert.equal(stale.seen.merges.length, 0);
 });
 
 test("an \"owner needed\" when Linear can't be read at finish still holds the ticket, under the name its records give", async () => {
