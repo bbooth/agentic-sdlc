@@ -127,8 +127,7 @@ To opt a repo in:
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
    that runs on the repo's PRs under `workflows`. Move `rollout-watch.yaml`
-   to the same pin with `issues: write` and `statuses: write`, or a failed
-   release won't suspend auto-merge.
+   to the same pin too (below), or failed releases won't suspend it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
 
@@ -136,6 +135,8 @@ To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (u
 or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
+Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
+and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
 
 ## What a project keeps
 
