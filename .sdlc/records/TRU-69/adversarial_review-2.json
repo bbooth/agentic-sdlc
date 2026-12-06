@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-69",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-06T19:18:07.800Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "35d5e7c",
+    "verify_record": ".sdlc/records/TRU-69/verify-6.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/verify-6.json says pass at 72669fc"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 72669fc"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 35d5e7c"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 35d5e7c"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "5 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 5 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:254: /commits/{sha}/pulls doesn't return closed, unmerged PRs. I checked this with gh api on closed PRs lab-notebook#343 and booking#58 and #4: each returned []. So the 'by the head commit, which a branch rename can't change' guard misses any closed decoy PR. That leaves line 253, a lookup by each PR's current head.ref, as the only guard. Possible sequence: (1) the agent makes branch Z from main with gutted ci.yaml and pr-review.yaml. (2) It opens decoy PR P from X to Z alongside the real PR A from X to main. (3) A workflow on a scratch branch moves X to head H with GITHUB_TOKEN, so A gets no real run at H. (4) The agent closes and reopens P, which starts gutted pull_request runs at H with head_branch X. (5) It renames X to X2 with both PRs open, closes P, then renames X2 back to X, so P's head.ref stays X2. After that, byBranch finds only A, bySha finds only A, A's base never changed, and GitHub fills A into P's runs' pull_requests, so ours() at check-merge.mjs:136 counts P's gutted runs for A. This depends on GitHub moving an open PR's head.ref when its head branch is renamed, which I didn't confirm. Possible fix: also read each run's own PR, e.g. the run's check suite or event payload, and reject the run unless it's this PR's, rather than relying only on PR listings.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:32: AC-1 asks for a real, successful pull_request run of each listed file, but DEFAULT_HIGH_RISK doesn't cover the test-runner configs those runs read. Examples: vite.config.* or vitest.config.* (booking/web/vite.config.mjs drives `npm test`), eslint.config.*, tsconfig.json, playwright.config.*, jest.config.*, conftest.py or pytest.ini. A Go TestMain that calls os.Exit(0) has the same effect. A builder can set the test include list to nothing with passWithNoTests, or turn off lint. The unchanged, unmodified ci.yaml then makes a genuine successful run, and only the risk assessor stands between it and a merge. (This is in the existing list, not in this diff's lines.)",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:441: when the base re-read fails, mergeHead returns status -1, and line 477 records it as NO_ANSWER: 'No answer from GitHub to the merge, and the PR shows no merge yet: couldn't read the PR's base...'. No merge was attempted. The job goes red and the owner is told to wonder whether a merge went through. In the same way, a base change found at line 442 is recorded as 'GitHub refused the merge (409)', although GitHub refused nothing. The job stopped it, and that record is final, so it holds the ticket and asks the owner under wording that blames GitHub.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:254: /commits/{head}/pulls lists every PR that contains the commit, not only PRs whose head is that commit. Checked on bbooth/agentic-sdlc: the first commit of PR 29 returns [29]. So a PR opened from another branch built on this PR's branch (a stacked branch) lands in otherPrs. Every listed workflow then fails checks_green non-final, with no ask and a green job, for as long as that PR exists. check-merge.mjs:150 then tells the owner that PR also 'came from <this branch> or its head', which is false. README.md:139 ('no other PR ever came from the branch or its head commit') doesn't warn about branches stacked on this one.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:271: a capped read is permanent, since check suites, statuses, workflow runs, events and PRs at a head only grow. It still fails checks_green non-final: no ask, no hold, and brokenInput (auto-merge.mjs:295) returns null, so the job stays green. Every later CI or PR review completion reposts the same non-final record on the PR and the ticket, and the PR never reaches the owner's Needs you list. Also, README.md:103 says these limits are 'than GitHub lists', but check runs (2,000), statuses (10,000), PR events and PRs (2,000 each) stop at the script's own page caps.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
