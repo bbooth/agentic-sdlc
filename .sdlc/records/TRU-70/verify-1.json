@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-70",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-06T21:53:01.518Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "d90bc65",
+    "build_record": ".sdlc/records/TRU-70/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-70/build-1.json says pass at bb788b9"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since bb788b9"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at d90bc65"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged d90bc65"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3, AC-4, AC-5"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "9 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "6 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again passed: node --test --test-name-pattern=\"a change the assessor was asked about with no answer recorded goes to the owner\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the merge App records the ask on the base branch\\'s first commit before the assessor runs passed: node --test --test-name-pattern=\"the merge App records the ask\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:the assessor's answer appears in neither the step's output nor its errors passed: node --test --test-name-pattern=\"appears in neither\" plugins/sdlc/bin/run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer passed: node --test --test-name-pattern=\"a decision posted nowhere\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are still recorded, and nothing merges passed: node --test --test-name-pattern=\"with the GITHUB_TOKEN quota used up\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:without the merge App's token nothing is decided, asked, held or posted, and the run shows red passed: node --test --test-name-pattern=\"without the merge App's token nothing is decided\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "2 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:463: GITHUB_TOKEN can post statuses to the anchor, so a branch workflow can fill sdlc-merge-ask/<change> with 1,000 statuses first. The change hash can be computed from the branch. After that the App's ask is refused (422) on every run, and prepare exits 1 with nothing decided. The owner is never asked on the ticket and sees only red runs. This fails closed (nothing merges), but the PR stalls silently instead of going to the owner."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:87: the App-token read fallback fires only when the 403/429 body text matches /rate limit/. GitHub documents x-ratelimit-remaining: 0 (or retry-after) as the signal. A rate-limited response without that wording throws, and the run decides nothing (exit 2). That fails closed, but AC-5's recording would be lost in that case."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again: pass 1. It fails (fail 1) with not_asked_before forced to pass, with 'mine' forced true, with the attempt dropped from RUN_TAG, and with asksFrom accepting any creator.",
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:the merge App records the ask on the base branch\\'s first commit before the assessor runs: pass 1. It fails with the App's ask post removed. With the ask post refused (422), prepare exits 1 with act=false and assess=false.",
+    "AC-3 inspection scratch test appended to a copy of auto-merge.test.mjs (/tmp/claude-0/s/v70-1/x.test.mjs): Ran a real prepare-only run as the cancelled run 99/1; its ask was posted by sdlc-merge[bot] on the anchor. A later run 50/1 at a new head with the same change: 0 merges, 0 new asks, 1 hold, assess=false.",
+    "AC-3 inspection plugins/sdlc/bin/auto-merge.mjs:177-197,388-390,535: Only App-bot asks count. An answer from the file is used only when every ask for the change carries this run's 'run ID/ATTEMPT:' tag and prepared.json says this head was assessed. The recorded 'low risk' is read only from App-authored PR comments. Details are made one-line in mergeRecord, so no injected ```json block can come before the record's own.",
+    "AC-4 test plugins/sdlc/bin/run-assessor.test.mjs:the assessor's answer appears in neither the step's output nor its errors: pass 1. It fails (fail 1) when run-assessor.sh also prints the claude process's stderr.",
+    "AC-4 test plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer: pass 1. It fails when finish prints the record whether or not it was posted.",
+    "AC-4 inspection .github/workflows/auto-merge.yaml:106-131: No tee, artifact, debug or summary write in the assessor step. The answer stays in $OUT/answer.json outside the project checkout.",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are still recorded, and nothing merges: pass 1. It fails (fail 1) with the App-token read fallback in gh() disabled.",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:without the merge App's token nothing is decided, asked, held or posted, and the run shows red: pass 1 (in the full npm test run: 200/200 pass)"
+  ]
+}
