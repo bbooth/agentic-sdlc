@@ -248,10 +248,10 @@ async function context(out) {
   // This job's own check runs, by the ids Actions gives its jobs: a details_url is the poster's to choose.
   const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
   const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean);
-  // What tells this PR's pull_request runs apart: any other PR from its branch, and its last change of base.
+  // What tells this PR's pull_request runs apart: any other PR from its branch, and any change of its base.
   const otherPrs = (await pages(`/pulls?state=all&head=${encodeURIComponent(`${pr.head.repo.full_name.split('/')[0]}:${pr.head.ref}`)}`)).map((p) => p.number).filter((n) => n !== pr.number);
-  const baseChangedAt = (await pages(`/issues/${pr.number}/events`)).filter((e) => e.event === 'base_ref_changed').map((e) => e.created_at).sort().at(-1);
-  const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped, pr: { ...pr, otherPrs, baseChangedAt } };
+  const baseChanged = (await pages(`/issues/${pr.number}/events`)).some((e) => e.event === 'base_ref_changed' || String(e.event).startsWith('automatic_base_change_'));
+  const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped, pr: { ...pr, otherPrs, baseChanged } };
   // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
   for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
     for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) Object.assign(r, { workflowRun: id, status: j.status, conclusion: j.conclusion });
@@ -417,7 +417,10 @@ async function mergeHead(pr, head) {
     if (!env.MERGE_APP_ID || !env.MERGE_APP_KEY) throw new Error('The merge App isn\'t set up (repo variable SDLC_MERGE_APP_ID, secret SDLC_MERGE_APP_KEY in the sdlc-auto-merge Environment)');
     token = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY });
   } catch (e) { return { ok: false, status: 0, json: { message: e.message } }; }
-  // GitHub refuses it if the head has moved past the commit judged.
+  // GitHub refuses it if the head has moved past the commit judged; the PUT can't name the
+  // base, so look again just before it.
+  const now = await gh(`/pulls/${pr.number}`, { allowFail: true }).catch(() => null);
+  if (now?.json?.base?.ref !== pr.base.ref) return { ok: false, status: 409, json: { message: `the PR's base is now ${now?.json?.base?.ref ?? 'unknown'}, not ${pr.base.ref} as judged` } };
   try {
     return await http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
   } catch (e) {

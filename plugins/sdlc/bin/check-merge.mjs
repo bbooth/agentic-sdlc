@@ -131,20 +131,24 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
   // a GITHUB_TOKEN push starts none, and any branch can post statuses and check runs.
   // A run counts only from this PR's own branch and repo. A pull_request run runs its base's
   // workflow file, and GitHub fills its pull_requests in when read, with every open PR of that
-  // branch: so it counts only while no other PR ever came from the branch, and only if it
-  // started after the PR's last change of base.
+  // branch: so it counts only while no other PR ever came from the branch and the PR's base
+  // never changed (a run's timestamp can't show which base it ran against).
   const ours = (w) => Boolean(pr) && w.head_sha === pr.head?.sha && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name
-    && (w.event === 'push' || (w.event === 'pull_request' && !pr.otherPrs?.length && (!pr.baseChangedAt || String(w.created_at ?? '') > String(pr.baseChangedAt))
+    && (w.event === 'push' || (w.event === 'pull_request' && !pr.otherPrs?.length && !pr.baseChanged
       && (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref)));
   if (required) {
     required = required.map(workflowFile);
     if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
-    if (pr?.otherPrs?.length) failing.push(`pull_request runs (${pr.head?.ref} also has PR ${list(pr.otherPrs.map((n) => `#${n}`))}, whose runs can't be told from this PR's)`);
     for (const file of required) {
       const ran = workflowRuns.filter((w) => workflowFile(w) === file && ours(w));
       if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
       if (ran.some((w) => w.status !== 'completed')) pending.push(file);
-      else failing.push(`${file} (no successful run at the head for this PR or a push of its branch)`);
+      else {
+        // Say why this PR's pull_request runs couldn't count, when that's why.
+        const why = pr?.otherPrs?.length ? `; ${pr.head?.ref} also has PR ${list(pr.otherPrs.map((n) => `#${n}`))}, whose pull_request runs can't be told from this PR's`
+          : pr?.baseChanged ? `; PR #${pr.number}'s base was changed, so its pull_request runs can't be shown to have run against ${pr.base?.ref}` : '';
+        failing.push(`${file} (no successful run at the head for this PR or a push of its branch${why})`);
+      }
     }
   }
   return { count, pending, failing, capped, ...(required ? { required } : {}) };
