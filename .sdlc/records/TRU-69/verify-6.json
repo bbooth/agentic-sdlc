@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-69",
+  "round": 6,
+  "result": "pass",
+  "recorded_at": "2026-12-06T19:13:46.895Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "72669fc",
+    "build_record": ".sdlc/records/TRU-69/build-6.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/build-6.json says pass at 2e6be7f"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 2e6be7f"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 72669fc"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 72669fc"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "7 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow passed: node --test --test-name-pattern=\"CI that never ran at the head merges nothing\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a `workflows` input that lists nothing, or a file the base has no workflow of, is recorded and then fails the job passed: node --test --test-name-pattern=\"is recorded and then fails the job\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern=\"a low-risk ticket PR with every check green\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing passed: node --test --test-name-pattern=\"1,000 check suites\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full passed: node --test --test-name-pattern=\"past what GitHub lists\" auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "7 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:152: the posted decision record (on the PR and the ticket) still says 'CI never started, or the `workflows` input names it wrongly' for both causes. The new misnamed/never-started distinction appears only in finish's job summary (auto-merge.mjs:298), so someone reading the record on the ticket still can't tell which cause applies."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:289: `git cat-file -e` accepts any object, including a tree. A listed name that resolves to a directory under the base's .github/workflows (e.g. '.github/workflows/', which workflowFile maps to '') is reported as 'never started at <sha>' rather than as a bad name. Using `${...}^{blob}` would fix this. It only affects wording; the PR still doesn't merge."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:186: the harness still doesn't model the Risk assessor step failing (Actions then skips 'Decide and merge'), and it passes --assessment even when the workflow would rm answer.json. This is harmless for AC-1 (assess=false, and finish drops an answer not asked for), but the harness isn't yet a full model of the step conditions."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:469: finish returns before brokenInput on its no-ticket, waiting and skip paths. Only a race between prepare and finish reaches them (prepare already exits non-zero on no-ticket), so a broken input can then end with a green job."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:440: carried from earlier rounds. The base is re-read, then the PUT is sent, and the base can still change in the instant between them."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:149: carried from earlier rounds. A PR with a second PR from its branch or head, or with a retargeted base, gets a non-final record and no owner ask (TRU-71)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/self-auto-merge.yaml:1: carried from earlier rounds. It must add `workflows: ci.yaml gate.yaml` when it moves its pin past this change, or nothing merges."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow: pass 1. It fails (1 fail) with prepare's old exit 1 restored, with finish's exitCode=1 removed, with misnamed forced to every unmatched file, and with the w.event==='pull_request' filter removed from check-merge.mjs (so the push-run case is now load-bearing)",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:a `workflows` input that lists nothing, or a file the base has no workflow of, is recorded and then fails the job: pass 1. It fails with prepare's exit 1 restored, with finish's exitCode=1 removed, and with misnamed forced empty",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: pass 1 when run alone. The full npm test run gave 196 pass, 0 fail",
+    "AC-1 inspection scratch test appended to a worktree copy at /tmp/claude-0/s/v69-6 (since removed): Four extra cases. (1) A run by hand (BRANCH) with no workflow runs, plus a success status and a success check run from a non-Actions app: prep 0, act=true, assess=false; fin 1; 0 merges; 1 PR record naming ci.yaml; non-final; no hold or label; the summary says 'names ci.yaml, which never started at <sha>'. (2) A push run of ci.yaml that lists the PR: no merge; fin 0. (3) workflows 'ci.yaml gate.yaml' with only ci.yaml run and gate.yaml missing on base: no merge; fin 1; the summary says 'gate.yaml, which isn't a workflow file on main'. (4) workflows '.github/workflows/': no merge; fin 1; the summary says 'names , which never started'.",
+    "AC-1 inspection git cat-file -e on odd names in a scratch repo: '../../.sdlc/config.json', './ci.yaml', '../workflows/ci.yaml' and '-x' all exit 128: git doesn't resolve '..' in a tree path, and spawnSync passes the args with no shell. An empty name resolves to the .github/workflows tree (exit 0). This only changes the wording of the message, never the decision.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing: pass. With 1000 suites or 1000 statuses in ci: act=true, no merge, and the record says 'The checks at the head couldn't be read in full: ...'; non-final. With 999 of each: 1 merge",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full: pass"
+  ]
+}
