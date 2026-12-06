@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-53",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-06T03:44:16.459Z",
+  "inputs": {
+    "branch": "feat/tru-53-suspend",
+    "commit": "bac8e35",
+    "verify_record": ".sdlc/records/TRU-53/verify-5.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-53/verify-5.json says pass at 9dd18a6"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 9dd18a6"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at bac8e35"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read bac8e35"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "11 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 11 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/rollout-watch.yaml:167 (with plugins/sdlc/templates/workflows/rollout-watch.yaml:13-15 and plugins/sdlc/skills/watch-rollout/SKILL.md:78-80): moved to TRU-66 by the owner (it was blocking in round 2). A Rollout watch run that is cancelled, or never starts, writes no gate code, so the Suspend step never fires. Three ways that happens: an agent cancels the run through a branch workflow (GITHUB_TOKEN with actions: write) or with the owner's token; an agent's workflow_dispatch replaces the pending run in the rollout-watch concurrency group; or an Image Updater push replaces it. The only fallback is the agent running suspend-auto-merge.mjs itself, and nothing checks that it did. The agent's next PR then auto-merges after its failed auto-merged release.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/measure-outcome/SKILL.md:56-60: a failed Outcome gate suspends auto-merge only if the agent running measure-outcome runs suspend-auto-merge.mjs with the owner's token. No workflow or job checks that it did. An agent whose auto-merged PR failed its outcome can skip the command, and auto-merge stays on for its later PRs. The README presents the suspension as covering any failed release. Either say there that the outcome suspension depends on the agent, or let the auto-merge decision read the Outcome records.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:178: not_suspended looks only at failures already recorded. Nothing holds a decision while an auto-merged PR's canary is still running (up to 90 min in the watch), so an agent can get more PRs auto-merged before an earlier auto-merged release fails. The suspension then stops later merges, but those PRs are already on main. Say in the README's Auto-merge section that this is intended, or treat an auto-merged base commit whose Rollout watch hasn't finished as holding.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:261 (CI avoided or the squash message, TRU-66): a '[skip ci]' from an earlier commit can reach main through the default squash message. That push starts no Rollout watch, so a failed auto-merged release opens no suspension. This makes the moved class worse, but it is the same class.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:253-255 (caps, TRU-66): a branch workflow with statuses: write can post statuses on the base root. A context like 'sdlc-auto-merge-suspended/0' or a non-number makes the issue lookup 404. Flooding the root's statuses, or an issue's events, past the page caps has the same effect. Either way every decision becomes 'couldn't be read; re-run', with no ask to the owner. This denies merges but never gets one.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/suspend-auto-merge.mjs:55-61 (forged records or comments, TRU-66): GITHUB_TOKEN with issues: write can comment on the suspension issue or edit its body, and use that to talk the owner into closing it by hand. Only the constitution line forbids this, and nothing detects it.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:138-139 (finding 1 from round 2, about .github/workflows/rollout-watch.yaml:40-45; it was blocking in round 2): the new note tells rollout-watch callers pinned before suspension, and names booking and lab-notebook, to add `issues: write` and `statuses: write` in the PR that moves the pin, 'or every watch fails at startup'. README.md:130 points to that note from opt-in step 4. That covers the startup failure that was missing before. onboard-project step 8 replaces an existing caller's job from the template, so a re-onboard gets both grants too.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:138-139: the upgrade note sits under '## Auto-merge', after the switch-off and Environment notes. Someone moving booking's or lab-notebook's pins for an unrelated agentic-sdlc fix, with no plan to opt into auto-merge, looks at 'Using it in a project' steps 3-4 (README.md:72-81). Step 4 there only describes the template's grants and doesn't point to the note. Those repos still break at startup when the pin moves for any other reason. A one-line pointer at README.md:80-81 would close that.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/templates/workflows/rollout-watch.yaml:13-15 (feeding .github/workflows/rollout-watch.yaml:167): the owner moved this to TRU-66. `concurrency: rollout-watch` with `cancel-in-progress: false` cancels an older pending watch when a newer merge queues. So with three quick auto-merges, the middle merge's watch never runs, and its failed release never suspends auto-merge. lab-notebook's caller comment at :29-30 ('a later merge waits its turn') describes behavior GitHub doesn't have.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:341-349: when auto-merge is off or the repo isn't opted in, and Linear can't be read (ticketOf returns null and sets exitCode 1), line 341 resets exitCode to 0 and line 347 skips the ask because `ticket` is null. The run is green and asks no one. finish doesn't run, and nothing retries once every CI workflow has completed. review-ticket/SKILL.md:58-61 now tells the agent not to ask when the repo has an Auto-merge workflow, so a Linear blip at that moment leaves the PR waiting with no ask and nothing in red to show it. The off path should leave the run red when the ticket couldn't be read, as the unread-suspension path at :352-353 does.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/rollout-watch.yaml:78,104,167: `pr` is only looked up when RECORD is true, and the Suspend step needs `pr`. A watch run by hand through workflow_dispatch leaves `record` false by default, so a failed rollout (exit 1) doesn't suspend auto-merge. The run is red and nothing says the suspension was skipped. That is the way lab-notebook's caller (:10-11) and booking's describe re-watching a merge, and it is how someone would re-run after the push run's 'not finished after three waits' (exit 3, :158). On that path a canary stuck paused also never suspends, and with auto-merge no person is told except through a comment on an already-merged PR. watch-rollout step 6 covers this only if an agent runs the skill. Suspend whenever a PR can be found, whatever `record` says, or say in the dispatch input that record=false also skips the suspension.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
