@@ -4,7 +4,8 @@
 # Run with the materials dir as its only readable place: Claude Code gets
 # Read, Grep and Glob and no allow rules, so a read outside it is denied.
 # Its env is the Claude token, PATH and an empty HOME, nothing else. It
-# never fails: no answer, or an unusable one, is "owner needed" to finish.
+# never fails: finish judges what it left (no usable answer is red, holds
+# nothing, and lets a re-run ask again, up to auto-merge.mjs's MAX_VOIDS).
 # It prints nothing of the answer: until finish records it, no log may show it.
 # CLAUDE_BIN names a claude to run (tests); else VERSION is installed.
 set -u

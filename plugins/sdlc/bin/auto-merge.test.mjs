@@ -208,6 +208,7 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   return { p, prep, fin, outputs, seen: api.seen, out };
 }
 
+const later = (h, s) => new Date(Date.parse(h.created_at) + s * 1000).toISOString().replace('.000', '');
 const recordIn = (body) => JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
 
 test('a low-risk ticket PR with every check green squash merges its head and posts the record', async () => {
@@ -312,6 +313,11 @@ test('no usable answer from the assessor holds nothing, says so, and lets a re-r
   const older = (st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 99/0:') });
   const again = await scenario({ holds: [older(first.seen.asks[0]), older(first.seen.voids[0])] });
   assert.deepEqual([again.outputs.assess, again.seen.asks.length, again.seen.merges.length], ['true', 1, 1]);
+  // After MAX_VOIDS unusable answers the change goes to the owner, not to the assessor again.
+  const run = (st, n) => ({ ...st, description: st.description.replace(/^run 99\/1:/, `run ${n}/1:`) });
+  const voided = await scenario({ holds: [run(first.seen.asks[0], 90), run(first.seen.voids[0], 90), run(first.seen.asks[0], 91), { ...run(first.seen.voids[0], 91), created_at: later(first.seen.voids[0], 5) }] });
+  assert.deepEqual([voided.outputs.assess, voided.seen.asks.length, voided.seen.merges.length], ['false', 0, 0]);
+  assert.match(recordIn(voided.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /^The assessor gave no usable answer about this change 2 times; the owner decides$/);
   // A note no one but the App made spends nothing: the owner decides.
   const forged = await scenario({ holds: [older(first.seen.asks[0]), { ...older(first.seen.voids[0]), creator: { login: 'github-actions[bot]', type: 'Bot' } }] });
   assert.deepEqual([forged.outputs.assess, forged.seen.merges.length], ['false', 0]);
@@ -728,7 +734,6 @@ test('a held change stays held on a new ticket, and a held spec holds its other 
 test("the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing", async () => {
   const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] } });
   const all = [...asked.seen.holds, ...asked.seen.keyHolds];
-  const later = (h, s) => new Date(Date.parse(h.created_at) + s * 1000).toISOString().replace('.000', '');
   const release = (h, login, s) => ({ context: h.context, state: 'success', description: 'released', creator: { login, type: 'User' }, created_at: later(h, s) });
   const released = await scenario({ ticketLabels: [], holds: [...all, ...all.map((h) => release(h, 'o', 100))] });
   assert.equal(released.outputs.assess, 'true');

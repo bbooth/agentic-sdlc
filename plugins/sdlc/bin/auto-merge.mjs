@@ -191,7 +191,8 @@ export function asksFrom(statuses, appLogin, prefix = ASK_CONTEXT) {
 // record (cancelled, made draft, the head moved meanwhile): the owner decides, not a new ask.
 // Asks up to `since` (the App's note that an ask got no usable answer, or the owner's
 // release) are spent.
-export function askedBefore(asksIn = [], recorded, since = '') {
+export const MAX_VOIDS = 2;
+export function askedBefore(asksIn = [], recorded, since = '', voided = 0) {
   // This run's own ask always counts: a clock can put it before a release made just ahead of it.
   const asks = since ? asksIn.filter((a) => String(a.description).startsWith(RUN_TAG()) || String(a.created_at ?? '') > since) : asksIn;
   const mine = asks.length > 0 && asks.every((a) => String(a.description).startsWith(RUN_TAG()));
@@ -199,7 +200,8 @@ export function askedBefore(asksIn = [], recorded, since = '') {
   const detail = recorded ? "The assessor's answer about this change is on record"
     : !asks.length ? "The assessor wasn't asked about this change before"
       : mine ? 'The assessor was asked about this change in this run'
-        : `The assessor was asked about this change (${asks.find((a) => !String(a.description).startsWith(RUN_TAG())).description}) and no answer was recorded; the owner decides`;
+        : voided ? `The assessor gave no usable answer about this change ${voided} times; the owner decides`
+          : `The assessor was asked about this change (${asks.find((a) => !String(a.description).startsWith(RUN_TAG())).description}) and no answer was recorded; the owner decides`;
   return { check: { name: 'not_asked_before', pass, detail }, mine };
 }
 
@@ -429,8 +431,12 @@ async function decide(ctxIn, answer) {
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
   // Asks spent: by a usable-answer failure the App noted, or by the owner's release of the ticket or change.
   const keys = holdKeys(ticket?.id ?? ctx.ticket, change);
-  const since = [...(change ? ctxIn.voids?.get(change) ?? [] : []).map((v) => String(v.created_at ?? '')), ...keys.map((k) => ctxIn.holds?.released?.get(k) ?? '')].sort().at(-1) ?? '';
-  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, since);
+  const releasedAt = keys.map((k) => ctxIn.holds?.released?.get(k) ?? '').sort().at(-1) ?? '';
+  // After MAX_VOIDS unusable answers about a change (since the owner's last
+  // release) it goes to the owner, so a diff shaped to time the assessor out can't re-roll it.
+  const voids = (change ? ctxIn.voids?.get(change) ?? [] : []).map((v) => String(v.created_at ?? '')).filter((t) => t > releasedAt).sort();
+  const since = voids.length >= MAX_VOIDS ? releasedAt : [releasedAt, ...voids].sort().at(-1);
+  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, since, voids.length >= MAX_VOIDS ? voids.length : 0);
   const assessment = recorded ?? (asked.mine ? answer : null);
   let record = judge(ctx, {
     round, checks, assessment,
