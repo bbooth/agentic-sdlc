@@ -188,7 +188,7 @@ export function asksFrom(statuses, appLogin, prefix = ASK_CONTEXT) {
 }
 
 // The assessor is asked once per change. Asked in an earlier run with no answer on
-// record (cancelled, made draft, a new commit): the owner decides, not a new ask.
+// record (cancelled, made draft, the head moved meanwhile): the owner decides, not a new ask.
 // Asks up to `since` (the App's note that an ask got no usable answer, or the owner's
 // release) are spent.
 export function askedBefore(asksIn = [], recorded, since = '') {
@@ -232,14 +232,17 @@ export function leftToOwner(prior, change, ticket, holds = new Map()) {
   const ticketKeys = ticket ? [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => String(k).toUpperCase()) : [];
   const hold = ticketKeys.map((k) => holds.get(k)).find(Boolean);
   if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
+  // The owner's release of the ticket or the change outranks change and spec holds made before it,
+  // as one decision posts all three: releasing the ticket frees it and keeps the spec's other tasks held.
+  const releasedAt = [...ticketKeys, change && `CHANGE-${change}`.toUpperCase()].map((k) => (k && holds.released?.get(k)) || '').sort().at(-1) ?? '';
+  const after = (s) => (s && (!releasedAt || String(s.created_at ?? '') > releasedAt) ? s : undefined);
   // The same code on another ticket, or another ticket under the same approved spec.
-  const byChange = change && holds.get(`CHANGE-${change}`.toUpperCase());
+  const byChange = change && after(holds.get(`CHANGE-${change}`.toUpperCase()));
   if (byChange) return { name: 'not_left_to_owner', pass: false, detail: `This change was left to the owner (${byChange.description}); the owner merges it` };
-  const spec = ticket?.parent && [ticket.parent.id, ticket.parent.identifier].filter(Boolean).map((k) => holds.get(`SPEC-${k}`.toUpperCase())).find(Boolean);
+  const spec = ticket?.parent && [ticket.parent.id, ticket.parent.identifier].filter(Boolean).map((k) => after(holds.get(`SPEC-${k}`.toUpperCase()))).find(Boolean);
   if (spec) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.parent.identifier}'s spec was left to the owner (${spec.description}); the owner merges its tasks' PRs` };
   // The owner's release of the ticket or the change outranks the label and earlier comments.
-  const released = [...ticketKeys, change && `CHANGE-${change}`.toUpperCase()].some((k) => k && holds.released?.has(k));
-  if (released) return { name: 'not_left_to_owner', pass: true, detail: 'The owner released the hold on this ticket or change' };
+  if (releasedAt) return { name: 'not_left_to_owner', pass: true, detail: 'The owner released the hold on this ticket or change' };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
   const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
@@ -580,6 +583,8 @@ export async function finish(out, answerPath) {
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
   // The answer counts only if prepare asked for it, at this head.
+  // An answer about another head is dropped, not void: it may have been "owner needed".
+  const headMoved = Boolean(prepared?.assess) && prepared.pr === c.pr.number && prepared.head !== c.head;
   if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
   // A check started meanwhile: a decision is recorded only to keep the answer, and can't merge.
   if (c.waiting && !answer) { summary(c.waiting); return 0; }
@@ -592,10 +597,14 @@ export async function finish(out, answerPath) {
   }
   // Asked in this run with no usable answer (an expired token, an outage, a timeout): nothing is
   // held, the run is red, and the App notes it so a re-run may ask again. Unnoted, it goes to the owner.
-  if (unanswered) {
+  if (unanswered && headMoved) {
+    summary(`PR #${c.pr.number}: the head moved while the risk assessor ran, so its answer is dropped; the next run leaves this change to the owner`);
+    process.exitCode = 1;
+  } else if (unanswered) {
     summary(`PR #${c.pr.number}: the risk assessor gave no usable answer (its step's log says why); re-run the job`);
     process.exitCode = 1;
-    try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} no usable answer for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
+    // Only an ask this run's prepare says it made is spent; else the next run leaves the change to the owner.
+    if (prepared?.assess && prepared.pr === c.pr.number) try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} no usable answer for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
   }
   const inputs = record.inputs;
   if (record.result === 'pass') {

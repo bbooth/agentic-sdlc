@@ -116,9 +116,10 @@ GH_TOKEN=$(gh auth token) node plugins/sdlc/bin/holds.mjs release <KEY> --repo o
 `list` shows each key with its ticket, PR, failed checks and link. `release`
 posts a newer success status on that key, which counts only from the user
 who owns the repo (an organization's repos can't release holds); then
-re-run the PR's Auto-merge job. Releasing the ticket or the change also lets
-the assessor be asked about the change again. Release every key the PR is
-held by: `list` names them.
+re-run the PR's Auto-merge job. Releasing the ticket (or the change) frees
+it from the change and spec holds made before the release, and lets the
+assessor be asked about the change again; the spec's other tasks stay held
+until you release the spec's key.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor

@@ -26,9 +26,10 @@ async function gh(path, { method = 'GET', body } = {}) {
 
 // The anchor as auto-merge finds it: the default branch's first commit, along first parents.
 function anchorOf(branch) {
-  const git = (...args) => spawnSync('git', args, { encoding: 'utf8' });
+  const git = (...args) => spawnSync('git', args, { encoding: 'utf8', timeout: 60_000 });
   if (git('rev-parse', '--is-shallow-repository').stdout.trim() !== 'false') throw new Error('Run this in a full clone of the repo (not shallow), or pass --anchor <sha>');
-  git('fetch', '-q', 'origin', branch);
+  const fetched = git('fetch', '-q', 'origin', branch);
+  if (fetched.status !== 0) throw new Error(`Couldn't fetch origin/${branch} (${fetched.error?.message ?? fetched.stderr.trim().split('\n').at(-1)}): pass --anchor <sha> instead`);
   const root = git('rev-list', '--first-parent', '--max-parents=0', `origin/${branch}`);
   const sha = root.status === 0 ? root.stdout.trim().split('\n')[0] : '';
   if (!sha) throw new Error(`Couldn't find origin/${branch}'s first commit: run this in a clone of the repo, or pass --anchor <sha>`);
@@ -41,9 +42,10 @@ async function context(flags) {
   if (!process.env.GH_TOKEN) throw new Error('Set GH_TOKEN to your own token (e.g. GH_TOKEN=$(gh auth token))');
   const r = await gh(`/repos/${repo}`);
   const anchor = flags.anchor ?? anchorOf(r.default_branch);
-  // Auto-merge reads at most 100 pages; so does this.
+  // Auto-merge reads at most 100 pages, and past that decides nothing; so does this.
   const statuses = [];
-  for (let page = 1; page <= 100; page++) {
+  for (let page = 1; ; page++) {
+    if (page > 100) throw new Error(`${anchor.slice(0, 7)} has more statuses than GitHub lists, so holds can't be read in full (nor does auto-merge decide)`);
     const got = await gh(`/repos/${repo}/commits/${anchor}/statuses?per_page=100&page=${page}`);
     statuses.push(...got);
     if (got.length < 100) break;

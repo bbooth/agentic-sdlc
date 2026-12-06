@@ -103,3 +103,22 @@ test("without --anchor it reads the default branch's first commit along first pa
   assert.deepEqual(api.seen.anchors, [first]);
   assert.match(stdout, /^Nothing held on o\/r/);
 });
+
+test("a clone that can't fetch, or an anchor with more statuses than GitHub lists, reads nothing", async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'holds-'));
+  const git = (cwd, ...args) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8' });
+  git(dir, 'init', '-q', 'w');
+  writeFileSync(join(dir, 'w', 'a'), '1');
+  git(join(dir, 'w'), 'add', '.');
+  git(join(dir, 'w'), 'commit', '-qm', 'first');
+  git(join(dir, 'w'), 'remote', 'add', 'origin', join(dir, 'missing.git'));
+  const api = await fake();
+  const unfetched = await run(['list'], api, join(dir, 'w'));
+  assert.equal(unfetched.code, 1);
+  assert.match(unfetched.stderr, /^Couldn't fetch origin\/main \(.*\): pass --anchor <sha> instead/);
+  assert.deepEqual(api.seen.anchors, []);
+  const flooded = await fake({ statuses: Array.from({ length: 10_000 }, (_, i) => ({ ...hold('UUID-9', 0), context: `x/${i}` })) });
+  const over = await run(['list', '--anchor', ANCHOR], flooded);
+  assert.equal(over.code, 1);
+  assert.match(over.stderr, /more statuses than GitHub lists/);
+});

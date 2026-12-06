@@ -291,7 +291,14 @@ test('an "owner needed" answer, or one about another commit, merges nothing; onl
     const record = recordIn(seen.prComments[0]);
     assert.deepEqual(record.checks.filter((c) => !c.pass).map((c) => c.name), ['assessed_low_risk'], JSON.stringify(over));
     assert.deepEqual([seen.labels.length, seen.holds.length > 0, isFinal(record), fin.code], [final ? 1 : 0, final, final, final ? 0 : 1], JSON.stringify(over));
+    // Only a run that got no answer at its own head spends the ask; one whose head moved leaves the change to the owner.
+    assert.equal(seen.voids.length, over.answer === null ? 1 : 0, JSON.stringify(over));
   }
+  const moved = await scenario({ prepared: { pr: 1, head: '0'.repeat(40), assess: true }, answer: { decision: 'owner needed', reasons: ['Risky'] } });
+  assert.match(moved.fin.stdout, /the head moved while the risk assessor ran/);
+  const next = await scenario({ holds: moved.seen.asks.map((a) => ({ ...a, description: a.description.replace(/^run 99\/1:/, 'run 98/1:') })) });
+  assert.deepEqual([next.outputs.assess, next.seen.merges.length], ['false', 0]);
+  assert.match(recordIn(next.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /no answer was recorded; the owner decides/);
 });
 
 test('no usable answer from the assessor holds nothing, says so, and lets a re-run ask again', async () => {
@@ -728,6 +735,16 @@ test("the repo owner's release lets the next run decide; anyone else's, or an ol
   assert.equal(released.seen.merges.length, 1, JSON.stringify(recordIn(released.seen.prComments[0])?.checks.filter((c) => !c.pass)));
   // Released holds aren't posted again.
   assert.equal(released.seen.holds.length + released.seen.keyHolds.length, 0);
+  // Releasing the ticket's hold alone frees it from the change and spec holds the same decision posted...
+  const ticketHold = asked.seen.holds[0];
+  const one = await scenario({ holds: [...all, release(ticketHold, 'o', 100)] });
+  assert.equal(one.seen.merges.length, 1, JSON.stringify(recordIn(one.seen.prComments[0])?.checks.filter((c) => !c.pass)));
+  // ...while the spec's other tasks stay held, and a spec hold made after the release still holds.
+  const sibling = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: [...all, release(ticketHold, 'o', 100)] });
+  assert.equal(sibling.seen.merges.length, 0);
+  const specHold = asked.seen.keyHolds.find((h) => h.context.includes('SPEC-'));
+  const newer = await scenario({ holds: [...all, release(ticketHold, 'o', 100), { ...specHold, created_at: later(specHold, 200) }] });
+  assert.equal(newer.seen.merges.length, 0);
   const byOther = await scenario({ holds: [...all, ...all.map((h) => release(h, 'mallory', 100))] });
   assert.equal(byOther.seen.merges.length, 0);
   assert.equal(byOther.outputs.assess, 'false');
