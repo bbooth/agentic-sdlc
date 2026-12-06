@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-69",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-06T18:16:46.638Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "3be75b0",
+    "build_record": ".sdlc/records/TRU-69/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/build-2.json says pass at 20aad5c"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 20aad5c"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 3be75b0"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 3be75b0"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-1 is not_met (The basic scenario works. A head covered only by hand-posted success statuses, with no push or pull_request run of ci.yaml, is not merged, and the decision names ci.yaml. The test for that fails when check-merge.mjs is put back to 00e8e02, and the CLI now treats a checks file without `required` as listing no workflows. The round-1 bypass is still open, though. ours() (check-merge.mjs:134-135) accepts a pull_request run when its pull_requests array lists this PR's number and base. GitHub fills that array when the run is read, with every open PR whose head matches the run. GitHub's docs say these PRs 'do not necessarily indicate pull requests that triggered the run'. I checked this live with read-only REST calls. pull_request runs of merged PRs in bbooth/agentic-sdlc (for example 47604783541 and 47571042375) now show pull_requests: []. Runs of open PRs (#25 in agentic-sdlc, #347 in lab-notebook) list the PR. So the array is not a stored record of the PR that triggered the run. Here is the attack. Open PR #2 with the same head into a branch whose ci.yaml has been gutted. The pull_request workflow file comes from the merge commit, so that gutted ci.yaml runs and succeeds. The run's pull_requests array then also lists the real PR #1 with base main, and the run counts for #1. A simpler route: open PR #1 into the gutted base and retarget it to main before the run finishes. The live array then reads base main. A scratch probe confirmed checksAtHead accepts a run that lists [{number:2, base:evil-base}, {number:1, base:main}] with failing=[]. The repo's test models pull_requests as only the PR that triggered the run, so it can't catch this. Other routes I tried fail closed: push runs on another branch or repo, a push to the base at the same SHA, workflow_dispatch, a path with a different file or another repo's path (a ruleset workflow), forks (context() skips them), and runs at another SHA. Re-run attempts are judged by the run's latest status. The `@ref` suffix is dropped from paths, but GitHub's real paths here carry none.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "4 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow passed: node --test --test-name-pattern=\"CI that never ran\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green passed: node --test --test-name-pattern=\"each listed workflow needs\" check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing passed: node --test --test-name-pattern=\"1,000 check suites\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full passed: node --test --test-name-pattern=\"past what GitHub lists\" auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 open: plugins/sdlc/bin/check-merge.mjs:135: the round-1 bypass is still open. A pull_request run counts when its pull_requests array lists this PR's number and base. GitHub fills that array when the run is read, with every open PR whose head matches. It is not the PR that triggered the run: runs of merged PRs now show [], and runs of open PRs list them. So a second PR of the same head into a base with a gutted ci.yaml, or opening the PR into that base and retargeting it to main before CI finishes, still yields a run that counts. A scratch probe confirmed checksAtHead accepts such a run. AC-1 isn't met.; plugins/sdlc/bin/auto-merge.test.mjs:707: the second-PR case models pull_requests as only the PR that triggered the run ([{number:77, base:'evil-base'}]). GitHub lists every open PR with a matching head, so the test can't fail for the real bypass. It needs a run whose pull_requests also lists PR #1 with base main."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:135: the round-1 bypass is still open. A pull_request run counts when its pull_requests array lists this PR's number and base. GitHub fills that array when the run is read, with every open PR whose head matches. It is not the PR that triggered the run: runs of merged PRs now show [], and runs of open PRs list them. So a second PR of the same head into a base with a gutted ci.yaml, or opening the PR into that base and retargeting it to main before CI finishes, still yields a run that counts. A scratch probe confirmed checksAtHead accepts such a run. AC-1 isn't met."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:707: the second-PR case models pull_requests as only the PR that triggered the run ([{number:77, base:'evil-base'}]). GitHub lists every open PR with a matching head, so the test can't fail for the real bypass. It needs a run whose pull_requests also lists PR #1 with base main."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow: PASS at 3be75b0. Fails with check-merge.mjs from 00e8e02. Its second-PR case uses pull_requests: [{number:77, base:evil-base}], which models only the PR that triggered the run, not the array GitHub returns.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green: PASS (inside the full run: check-merge.test.mjs and auto-merge.test.mjs, 95/95; npm test 193/193; check:examples OK)",
+    "AC-1 inspection gh api repos/bbooth/agentic-sdlc/actions/runs (read-only); repos/bbooth/lab-notebook/actions/runs?head_sha=b07127b: pull_request runs of merged PRs now return pull_requests: []. Runs of open PRs #25 and #347 list them. So the array is worked out when the run is read, from the PRs open now, not stored from the trigger.",
+    "AC-1 inspection scratch /tmp/claude-0/s/v69-2/probe.mjs calling checksAtHead: A pull_request run at the head listing [{number:2, base:'evil-base'}, {number:1, base:'main'}] for PR #1 (base main) gives failing=[]: CI counts as having run.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing: PASS at 3be75b0. Fails with both `>= 1000` capped pushes in auto-merge.mjs disabled (scratch copy).",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full: PASS: no merge, and checks_green names the capped read"
+  ]
+}
