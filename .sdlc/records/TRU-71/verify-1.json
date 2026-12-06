@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-06T23:52:18.173Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "ebe1eca",
+    "build_record": ".sdlc/records/TRU-71/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-1.json says pass at 89f3976"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 89f3976"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at ebe1eca"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged ebe1eca"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-8 is not_met (The letter of the criterion is met. holds.mjs list shows each key with the ticket and PR from the description, the reason (failed check names), who posted it and the PR link. I ran it live (read-only) on bbooth/agentic-sdlc and it listed the 2 real holds, TRU-70/PR #31 and TRU-69/PR #30. Those older holds show no reason. A success status from the repo-owning User releases a hold, while one from github-actions[bot], another user, or an owner release older than the hold changes nothing. The substance is not met. In this cloud session, every GitHub call is authenticated as the owner: gh api user and Node fetch to /user both return bbooth (type User); bbooth owns the repo (type User); and PRs #30 and #31 were opened and merged as bbooth, while the code commits are authored by 'Claude'. holds.mjs's me.login === owner check therefore passes for the builder agent, and isRelease(creator bbooth/User) is true. An agent can run the README's release command itself, or post the success status directly. That frees the ticket and lets the assessor be asked again, with no owner involved. The release check cannot tell the owner from an agent holding the owner's token, and no agent or constitution rule forbids an agent from releasing. Context: main has no branch protection, so the same token could also merge directly. I posted no release.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "13 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "7 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"a held change stays held on a new ticket, and a held spec holds its other tasks\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"no usable answer from the assessor holds nothing, says so, and lets a re-run ask again\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"list shows each hold with its reason and PR, and what the owner released\" holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=\"anyone's release but the repo owner's leaves the hold listed\" holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release refuses another user's token, an unheld key and an org's repo, posting nothing passed: node --test --test-name-pattern=\"release refuses another user's token, an unheld key and an org's repo, posting nothing\" holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 open: plugins/sdlc/bin/holds.mjs:75: the owner check (me.login === repo owner), and isRelease at auto-merge.mjs:209, accept any token of the owner's account. In cloud sessions the builder agent's GitHub calls run as bbooth (gh api user and Node fetch /user both return bbooth/User; PRs #30/#31 were opened and merged as bbooth). The agent can therefore run README.md:113's release itself, free a ticket, and get the assessor asked again with no owner involved. The release check cannot tell the owner from an agent holding the owner's token, so AC-8's 'a release by anyone but the owner changes nothing' does not hold in substance. Neither the constitution nor any agent rule forbids an agent from releasing a hold or posting on sdlc-merge-hold/ contexts, as it does for sdlc-auto-merge-suspended. At minimum, add that rule, or have the owner accept the limitation explicitly.; plugins/sdlc/bin/auto-merge.mjs:196: every App void (posted at :607) spends all earlier asks, and nothing caps how many times one change can be re-asked. A probe with 50 asks, each voided, still allowed another ask. The builder controls the diff the assessor reads, and the assessor has --max-turns 40 and a 900s timeout (run-assessor.sh), so the builder can shape runs to end with no usable answer and re-run until an answer lands. This re-rolls the 'asked once per change' safeguard without limit, against the constitution's 'Retries are bounded'. It also adds 2 statuses to the anchor per re-run, so the anchor can drift toward the 100-page read cap, after which auto-merge decides nothing anywhere. Suggest: after N voids for a change, leave it to the owner."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:75: the owner check (me.login === repo owner), and isRelease at auto-merge.mjs:209, accept any token of the owner's account. In cloud sessions the builder agent's GitHub calls run as bbooth (gh api user and Node fetch /user both return bbooth/User; PRs #30/#31 were opened and merged as bbooth). The agent can therefore run README.md:113's release itself, free a ticket, and get the assessor asked again with no owner involved. The release check cannot tell the owner from an agent holding the owner's token, so AC-8's 'a release by anyone but the owner changes nothing' does not hold in substance. Neither the constitution nor any agent rule forbids an agent from releasing a hold or posting on sdlc-merge-hold/ contexts, as it does for sdlc-auto-merge-suspended. At minimum, add that rule, or have the owner accept the limitation explicitly."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:196: every App void (posted at :607) spends all earlier asks, and nothing caps how many times one change can be re-asked. A probe with 50 asks, each voided, still allowed another ask. The builder controls the diff the assessor reads, and the assessor has --max-turns 40 and a 900s timeout (run-assessor.sh), so the builder can shape runs to end with no usable answer and re-run until an answer lands. This re-rolls the 'asked once per change' safeguard without limit, against the constitution's 'Retries are bounded'. It also adds 2 statuses to the anchor per re-run, so the anchor can drift toward the 100-page read cap, after which auto-merge decides nothing anywhere. Suggest: after N voids for a change, leave it to the owner."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:242: the SPEC hold is matched on ticket.parent, read live from Linear (:123). The agent writes to Linear as the owner, so it can create the follow-up ticket without a parent, or re-parent it, and the SPEC hold never applies. Combined with any diff tweak, which yields a new CHANGE id, held work can come back on a new ticket with no hold. AC-6's 'same code' is still met, since a CHANGE hold only matches the exact diff."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:59: the reason list shows is only the failed check names, appended to the description and cut at 140 chars, not the assessor's reasons. Holds posted before TRU-71 show no reason at all: the live list of bbooth/agentic-sdlc showed TRU-70/TRU-69 holds with ticket and PR but no reason. README.md:116 says list shows 'failed checks', but older holds don't have them."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:7: the header still says 'no answer, or an unusable one, is \"owner needed\" to finish'. After TRU-71, finish instead treats it as non-final, posts sdlc-merge-void and re-asks, so the comment is now wrong."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: pass 1 fail 0 at ebe1eca; fail 1 with this test file run against base 975804e",
+    "AC-6 inspection scratch /tmp/claude-0/s/v71-1/probe.mjs (holdsFrom + leftToOwner): same change on new ticket: pass=false (held); tweaked change id: pass=true; sibling with parent uuid-8: pass=false; same sibling with parent removed: pass=true",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: pass 1 fail 0; fails against base 975804e",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: pass 1 fail 0; fails against base 975804e",
+    "AC-7 inspection scratch /tmp/claude-0/s/v71-1/probe.mjs and probe2.mjs (isFinal, askedBefore): isFinal for merged 409/500/503/599/-1: false; 422/405/429/408: true. askedBefore with 50 asks and the latest void after them: pass=true (asks again)",
+    "AC-7 inspection npm test (repo root): 212 pass, 0 fail",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1 fail 0; fails against base 975804e",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release refuses another user's token, an unheld key and an org's repo, posting nothing: pass 1 fail 0",
+    "AC-8 inspection node plugins/sdlc/bin/holds.mjs list --repo bbooth/agentic-sdlc --anchor e23a256 (live, read-only): 2 held: 2F03CCF7... 'TRU-70: PR #31 at f320115, run 47712241983' by github-actions[bot] + PR link; 3BE0E948... 'TRU-69: PR #30 ...'; no reason on these pre-TRU-71 holds",
+    "AC-8 inspection gh api user; gh api repos/bbooth/agentic-sdlc; pulls/30, pulls/31; Node fetch /user via proxy: session identity bbooth (User) = repo owner (User); PR #30/#31 user and merged_by bbooth; Node fetch /user returns 200 bbooth User, so holds.mjs release's owner check would pass for this agent session",
+    "AC-8 inspection scratch /tmp/claude-0/s/v71-1/probe.mjs: holdsFrom/leftToOwner: newest success by github-actions[bot] over a ticket hold still holds (pass=false); success by bbooth/User releases (pass=true, 'The owner released the hold on this ticket or change')"
+  ]
+}
