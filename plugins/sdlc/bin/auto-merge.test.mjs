@@ -76,7 +76,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 // GitHub's and Linear's APIs, as far as the job uses them.
 function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201 }) {
   const postStatuses = [holdPostStatus].flat();
-  const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], asks: [], order: [] };
+  const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], asks: [], answers: [], order: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
   const server = createServer((req, res) => {
     let body = '';
@@ -135,9 +135,10 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ ...checkRuns.find((r) => r.id === id), id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
-      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...holds, ...seen.asks, ...seen.holds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
+      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...holds, ...seen.asks, ...seen.answers, ...seen.holds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
       const anchorPost = url.pathname.match(/^\/repos\/o\/r\/statuses\/([0-9a-f]{40})$/);
       if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-ask/')) { if (askPostStatus !== 201) return send(askPostStatus, { message: 'Validation Failed' }); seen.asks.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-answer/')) { seen.answers.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
       if (anchorPost && req.method === 'POST') { seen.holdPosts = (seen.holdPosts ?? 0) + 1; const st = postStatuses.length > 1 ? postStatuses.shift() : postStatuses[0]; if (st !== 201) return send(st, { message: 'Resource not accessible by integration' }); seen.order.push('hold'); seen.holds.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
       if (url.pathname === '/app') return send(jwtOk(req, publicKey) ? 200 : 401, { slug: 'sdlc-merge' });
       if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
@@ -299,9 +300,15 @@ test("without the merge App's token nothing is decided, asked, held or posted, a
     const { seen, prep, outputs } = await scenario(over);
     assert.deepEqual([prep.code, outputs.act, outputs.assess], [1, 'false', 'false']);
     assert.match(prep.stdout, said);
-    assert.deepEqual([seen.merges, seen.prComments, seen.holds, seen.asks, seen.labels], [[], [], [], [], []]);
-    assert.ok(!seen.linear.some((l) => /commentCreate/.test(l.query)));
+    assert.deepEqual([seen.merges, seen.prComments, seen.holds, seen.asks], [[], [], [], []]);
+    // The owner is asked once on the ticket, since a red run reaches whoever triggered it; nothing is held.
+    const asks = seen.linear.filter((l) => /commentCreate/.test(l.query));
+    assert.equal(asks.length, 1);
+    assert.match(JSON.stringify(asks[0].variables), /Waiting on owner: merge PR #1 .*Auto-merge can't decide: The merge App/);
+    assert.equal(seen.labels.length, 1);
   }
+  const askedBefore = await scenario({ tokenStatus: 422, posted: (p) => [...p, 'Waiting on owner: merge PR #1 (https://github.example/o/r/pull/1)\n\nearlier'] });
+  assert.ok(!askedBefore.seen.linear.some((l) => /commentCreate/.test(l.query)));
   // A missing grant is named before a token is asked for; prepare's token only posts statuses.
   assert.deepEqual((await scenario({ installPerms: { contents: 'write', pull_requests: 'read' } })).seen.tokens, []);
   const reads = { contents: 'read', pull_requests: 'read', checks: 'read', actions: 'read', issues: 'read', statuses: 'read' };
@@ -312,13 +319,13 @@ test('a decision an earlier version marked final is retried when its record says
   const bot = { type: 'Bot', login: APP_BOT };
   const body = (head, detail) => `<!-- sdlc-merge-decision head=${head} final=true -->\n### Gate\n\n\`\`\`json\n${JSON.stringify({ result: 'fail', checks: [{ name: 'ci', pass: true }, { name: 'merged', pass: false, detail }] })}\n\`\`\``;
   const h = 'b'.repeat(40);
-  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null, answer: null }]);
-  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }], APP_BOT), [{ head: h, final: true, ownerNeeded: true, change: null, answer: null }]);
+  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }], APP_BOT), [{ head: h, final: true, ownerNeeded: true, change: null }]);
   // A real comment, as prComment writes it, with the marker an older version wrote.
   const old = mergeRecord({ ticket: 'TRU-9', inputs: { pr: '#1', head: h }, checks: [{ name: 'ci', pass: true, detail: 'ok' }, { name: 'merged', pass: false, detail: "GitHub refused the merge (0): The merge App's token was refused (422): not granted" }] });
   const real = prComment(old, h, comment).replace('final=false', 'final=true');
   assert.match(real, /final=true -->/);
-  assert.deepEqual(priorDecisions([{ user: bot, body: real }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null, answer: null }]);
+  assert.deepEqual(priorDecisions([{ user: bot, body: real }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null }]);
   // End to end: the job decides that head again and merges it.
   const retry = await scenario({ comments: (head) => [{ user: bot, body: body(head, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }] });
   assert.equal(retry.seen.merges.length, 1);
@@ -397,7 +404,7 @@ test("earlier decisions are read only from the merge App's comments, and only fa
     { user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->` },
     { user: { type: 'Bot', login: APP_BOT }, body: `<!-- sdlc-merge-decision head=${head} final=false -->\n### Gate` },
   ];
-  assert.deepEqual(priorDecisions(comments, APP_BOT), [{ head, final: false, ownerNeeded: false, change: null, answer: null }]);
+  assert.deepEqual(priorDecisions(comments, APP_BOT), [{ head, final: false, ownerNeeded: false, change: null }]);
   // Without the App's name, nothing counts.
   assert.deepEqual(priorDecisions(comments, undefined), []);
   const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
@@ -443,11 +450,28 @@ test("a check that starts after the assessor was asked: the answer is recorded, 
   const record = recordIn(seen.prComments[0]);
   assert.match(record.checks.find((c) => c.name === 'checks_green').detail, /ci-rerun/);
   assert.match(record.checks.find((c) => c.name === 'assessed_low_risk').detail, /^The risk assessor said low risk: A one-line change with a test$/);
+  // Kept where no one can edit it.
+  assert.deepEqual([seen.answers.length, seen.answers[0].context, seen.answers[0].state, seen.answers[0].creator.login], [1, `sdlc-merge-answer/${record.inputs.change}`, 'success', APP_BOT]);
   // The next run, once the check passed: the ask is there, so is the answer.
-  const ask = { ...seen.asks[0], description: seen.asks[0].description.replace(/^run 99\/1:/, 'run 98/1:') };
-  const next = await scenario({ comments: [{ user: { type: 'Bot', login: APP_BOT }, body: seen.prComments[0] }], holds: [ask], answer: null });
+  const older = (st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 98/1:') });
+  const next = await scenario({ holds: [older(seen.asks[0]), older(seen.answers[0])], answer: null });
   assert.deepEqual([next.outputs.assess, next.seen.asks.length, next.seen.merges.length], ['false', 0, 1]);
   assert.equal(recordIn(next.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, "The assessor's answer about this change is on record");
+  // The answer in an edited decision comment, or in a status not the App's, is no answer: the owner decides.
+  const forgedRecord = { ...record, inputs: { ...record.inputs, assessment: 'low risk' } };
+  const edited = seen.prComments[0].replace(/```json\n[\s\S]*?\n```/, `\`\`\`json\n${JSON.stringify(forgedRecord)}\n\`\`\``);
+  for (const over of [{ comments: [{ user: { type: 'Bot', login: APP_BOT }, body: edited, created_at: '2026-12-06T10:00:00Z', updated_at: '2026-12-06T10:05:00Z' }], holds: [older(seen.asks[0])] }, { holds: [older(seen.asks[0]), { ...older(seen.answers[0]), creator: { login: 'github-actions[bot]', type: 'Bot' } }] }]) {
+    const forged = await scenario({ ...over, answer: null });
+    assert.deepEqual([forged.outputs.assess, forged.seen.merges.length], ['false', 0]);
+    assert.equal(recordIn(forged.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').pass, false);
+  }
+});
+
+test('with the GITHUB_TOKEN quota used up, a low-risk change still merges through the App', async () => {
+  const { seen } = await scenario({ drained: true });
+  assert.equal(seen.merges.length, 1);
+  assert.equal(seen.merges[0].auth, 'Bearer app-token');
+  assert.deepEqual(seen.prCommenters, [APP_BOT]);
 });
 
 test('a ticket waiting on the owner holds a new PR for it, and the assessor is never asked', async () => {

@@ -39,6 +39,7 @@ code=$?
 echo "The assessor exited $code."
 mv "$answer.tmp" "$answer"
 # How it ended, never what it said: the result's kind, and on a failure stderr's last line.
-node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(`Result: ${a.subtype ?? "none"}${a.is_error ? " (error)" : ""}`)' "$answer" 2>/dev/null || echo "Result: not JSON"
+# An error's result is its message, not an answer: say it.
+node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(`Result: ${a.subtype ?? "none"}${a.is_error ? ` (error): ${String(a.result ?? "").slice(0, 300)}` : ""}`)' "$answer" 2>/dev/null || echo "Result: not JSON"
 if [ "$code" != 0 ]; then tail -n 1 "$tmp/stderr" | cut -c1-300; fi
 exit 0

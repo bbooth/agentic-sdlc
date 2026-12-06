@@ -105,7 +105,8 @@ draining it; only its bot user's records and asks count. Before the assessor
 runs, the App records the ask (`sdlc-merge-ask/<change>` on the first
 commit); the answer appears in no log until the decision is posted. A change
 asked about whose answer was never recorded goes to the owner, never to the
-assessor again; a recorded "low risk" is reused. Without the App, nothing is
+assessor again; a "low risk" kept as `sdlc-merge-answer/<change>` is reused.
+Edited decision comments count for nothing. Without the App, nothing is
 decided and the job fails.
 A failed or cancelled check counts until its own workflow run is re-run.
 A head with 1,000 check suites, 1,000 statuses in one context, or more
@@ -158,11 +159,14 @@ To opt a repo in:
 
 To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (unset
 or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
+A run cancelled after it asked the assessor leaves that change to you once it's back on.
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
 Moving past the App-made records: grant the App step 1's permissions first.
-Decisions `github-actions[bot]` posted no longer count (holds still do).
+Decisions `github-actions[bot]` posted no longer count (holds still do): open
+PRs get decided and asked about again, and a change held only by such a
+comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
 

@@ -72,4 +72,7 @@ test("the assessor's answer appears in neither the step's output nor its errors"
   writeFileSync(join(s.root, 'claude'), '#!/usr/bin/env node\nprocess.stderr.write("Invalid API key\\n"); process.exit(1);\n');
   const failed = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok' });
   assert.match(failed.stdout, /^The assessor exited 1\.\nResult: not JSON\nInvalid API key\n$/);
+  // One that reports its error in the result, with nothing on stderr.
+  writeFileSync(join(s.root, 'claude'), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'OAuth token has expired' }))}); process.exit(1);\n`);
+  assert.match(s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok' }).stdout, /^The assessor exited 1\.\nResult: success \(error\): OAuth token has expired\n$/);
 });

@@ -52,8 +52,10 @@ const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) 
 // A status on the base branch's first commit holds a ticket: statuses
 // can't be deleted, and any on the context holds, whoever posted it.
 export const HOLD_CONTEXT = 'sdlc-merge-hold/';
-// On the anchor too, one context per change: the merge App asked the assessor about it.
+// On the anchor too, one context per change: the merge App asked the assessor about it,
+// and the assessor said "low risk". Statuses can't be edited, unlike comments.
 export const ASK_CONTEXT = 'sdlc-merge-ask/';
+export const ANSWER_CONTEXT = 'sdlc-merge-answer/';
 const RUN_TAG = () => `run ${env.GITHUB_RUN_ID}/${env.GITHUB_RUN_ATTEMPT ?? 1}:`;
 // What each step's App token may do: both read what the job reads, should
 // GITHUB_TOKEN's quota run out; prepare writes only the ask.
@@ -128,9 +130,11 @@ export async function ticketFromLinear(id) {
 }
 
 // Earlier decisions on this PR from the merge App's comments, judged again by today's rules.
+// Anyone who can write to the repo can edit a comment: an edited one counts for nothing.
 export function priorDecisions(comments, appLogin) {
   return comments
     .filter((c) => (typeof appLogin === 'function' ? appLogin(c) : Boolean(appLogin) && c.user?.type === 'Bot' && c.user?.login === appLogin))
+    .filter((c) => !c.updated_at || !c.created_at || c.updated_at === c.created_at)
     .map((c) => {
       const body = String(c.body);
       const m = body.match(MARKER);
@@ -138,18 +142,14 @@ export function priorDecisions(comments, appLogin) {
       let final = m[2] === 'true';
       let ownerNeeded = false;
       let change = null;
-      let answer = null;
       try {
         const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
         if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
         // A decision whose hold failed still holds its change.
         ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
         if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
-        // The assessor's "low risk", as recorded: a later run reuses it rather than ask again.
-        const said = record.checks.find((c) => c.name === 'assessed_low_risk' && c.pass);
-        if (said && record.inputs?.assessment === 'low risk') answer = { decision: 'low risk', reasons: [String(said.detail).replace(/^The risk assessor said low risk:? ?/, '') || 'as recorded'] };
       } catch { /* no readable record: keep the marker's word */ }
-      return { head: m[1], final, ownerNeeded, change, answer };
+      return { head: m[1], final, ownerNeeded, change };
     })
     .filter(Boolean);
 }
@@ -174,11 +174,11 @@ export function isFinal(record) {
 
 // The holds on the anchor, by ticket.
 // The merge App's asks on the anchor, by change; no one else's count.
-export function asksFrom(statuses, appLogin) {
+export function asksFrom(statuses, appLogin, prefix = ASK_CONTEXT) {
   const asked = new Map();
   for (const s of statuses) {
-    if (!String(s.context).startsWith(ASK_CONTEXT) || !appLogin || s.creator?.type !== 'Bot' || s.creator?.login !== appLogin) continue;
-    const change = String(s.context).slice(ASK_CONTEXT.length);
+    if (!String(s.context).startsWith(prefix) || !appLogin || s.creator?.type !== 'Bot' || s.creator?.login !== appLogin) continue;
+    const change = String(s.context).slice(prefix.length);
     asked.set(change, [...(asked.get(change) ?? []), s]);
   }
   return asked;
@@ -322,6 +322,8 @@ async function context(out, grants) {
   const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
   const holds = holdsFrom(marks);
   const asks = asksFrom(marks, app?.login);
+  // A recorded "low risk" is reused rather than asked again.
+  const answers = asksFrom(marks, app?.login, ANSWER_CONTEXT);
   const suspendedBy = [...new Set(marks.map((s) => String(s.context)).filter((c) => c.startsWith(STATUS_PREFIX)).map((c) => Number(c.slice(STATUS_PREFIX.length))))];
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
@@ -335,7 +337,7 @@ async function context(out, grants) {
   const waiting = pending.length && !capped.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
   // Listed files the base has no workflow of: named wrongly, not CI that never started.
   const misnamed = ci.unmatched.filter((f) => spawnSync('git', ['cat-file', '-e', `origin/${pr.base.ref}:.github/workflows/${f}`]).status !== 0);
-  return { pr, head, prior, waiting, anchor, holds, asks, app, appError, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
+  return { pr, head, prior, waiting, anchor, holds, asks, answers, app, appError, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
 }
 
 // A broken `workflows` input, or CI that never started: finish records it, then fails the job.
@@ -385,7 +387,8 @@ async function decide(ctxIn, answer) {
   let ctx;
   try { ctx = gather(pr); } catch (e) { return { record: unjudged(`Couldn't judge the PR: ${e.message.split('\n')[0]}`, { round, inputs: { pr: `#${pr.number}`, commit: ctxIn.head } }) }; }
   const change = ctx.inputs?.change;
-  const recorded = (ctxIn.prior ?? []).find((d) => d.answer && change && d.change === change)?.answer;
+  const said = change ? ctxIn.answers?.get(change)?.[0] : undefined;
+  const recorded = said ? { decision: 'low risk', reasons: [`as recorded (${said.description})`] } : undefined;
   const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded);
   const assessment = recorded ?? (asked.mine ? answer : null);
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
@@ -397,7 +400,7 @@ async function decide(ctxIn, answer) {
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
   record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
-  return { ctx, ticket, record, change };
+  return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk' };
 }
 
 // What the assessor reads, in a directory of its own.
@@ -454,7 +457,15 @@ export async function prepare(out) {
   const unread = record.checks.find((x) => !x.pass && x.name === 'not_suspended' && / couldn't be read$/.test(x.detail));
   if (unread) { summary(`PR #${c.pr.number}: nothing decided, ${unread.detail}; re-run the job`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1; return 0; }
   // Only the App can record the decision and the hold: without it nothing is decided.
-  if (c.appError) { summary(`PR #${c.pr.number}: nothing decided, ${c.appError}`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1; return 0; }
+  if (c.appError) {
+    summary(`PR #${c.pr.number}: nothing decided, ${c.appError}`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1;
+    // A red run reaches whoever triggered it: ask the owner once per PR, holding nothing.
+    const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
+    if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
+      try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: `${ask}\n\nAuto-merge can't decide: ${c.appError}.` } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); }
+    }
+    return 0;
+  }
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
   const assess = Boolean(ctx?.ticket && ticket && change) && left.length === 1 && left[0] === 'assessed_low_risk';
   if (assess) {
@@ -536,8 +547,12 @@ export async function finish(out, answerPath) {
   // A check started meanwhile: a decision is recorded only to keep the answer, and can't merge.
   if (c.waiting && !answer) { summary(c.waiting); return 0; }
 
-  let { ctx, ticket, record } = await decide(c, answer);
+  let { ctx, ticket, record, change, fresh } = await decide(c, answer);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }
+  // This run's "low risk", kept where no one can edit it, before anything else: a later run reuses it.
+  if (fresh) {
+    try { await postMark(c, { state: 'success', context: `${ANSWER_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} low risk for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't keep the assessor's answer for later runs: ${e.message}`); process.exitCode = 1; }
+  }
   const inputs = record.inputs;
   if (record.result === 'pass') {
     const merge = await mergeHead(c.pr, c.head, c.app.token);
@@ -592,8 +607,8 @@ export async function finish(out, answerPath) {
   else summary(`PR #${c.pr.number}: the decision couldn't be posted anywhere, so it isn't shown`);
   const broken = brokenInput(c);
   if (broken) { summary(broken); process.exitCode = 1; }
-  // One line per decision, to count them by result and failed rule.
-  log(`sdlc-merge-decision ${JSON.stringify({ repo: env.GITHUB_REPOSITORY, pr: c.pr.number, head: c.head, ticket: record.ticket, round: record.round, result: record.result, failed: record.checks.filter((x) => !x.pass).map((x) => x.name), merge_commit: record.inputs.merge_commit ?? null })}`);
+  // One line per posted decision, to count them by result and failed rule.
+  if (posted) log(`sdlc-merge-decision ${JSON.stringify({ repo: env.GITHUB_REPOSITORY, pr: c.pr.number, head: c.head, ticket: record.ticket, round: record.round, result: record.result, failed: record.checks.filter((x) => !x.pass).map((x) => x.name), merge_commit: record.inputs.merge_commit ?? null })}`);
   return 0;
 }
 
