@@ -1,0 +1,153 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-69",
+  "round": 5,
+  "result": "fail",
+  "recorded_at": "2026-12-06T19:00:50.316Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "095d2a7",
+    "build_record": ".sdlc/records/TRU-69/build-5.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/build-5.json says pass at b3afccb"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since b3afccb"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 095d2a7"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 095d2a7"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-1 is not_met (The exact AC-1 case: a GITHUB_TOKEN push with hand-posted success statuses has no run of ci.yaml at the head, so it lands in `unmatched`. Prepare (auto-merge.mjs:368) then sets exitCode 1 and still outputs act=true. I reproduced this: prep exit 1, outputs {act:true, assess:false}. In GitHub Actions, the 'Decide and merge' step's `if: steps.prepare.outputs.act == 'true'` (.github/workflows/auto-merge.yaml:113) contains no status function, so GitHub adds an implicit success(). Because prepare failed, finish never runs. Nothing merges, which meets the first half of Then. But no merge gate record goes to the PR or the ticket, and the owner isn't asked. The README defines the decision as that record. The only place ci.yaml is named is the red job's step summary. The record naming ci.yaml shows up only because the test harness runs finish whenever act=true, whatever prepare's exit code. Real GitHub Actions never runs that path. Round 4 (44788a8) did post the record in this case; b3afccb removed it. The variants that do have some run of ci.yaml at the head do post a record naming ci.yaml and don't merge: a workflow_dispatch or push run, another PR, another base, a changed base. On misspelled versus never ran: the message is identical, so an agent can't tell them apart from it. Neither a re-run nor dispatching ci.yaml at the head can produce a merge: a dispatch run only turns the red job into a recorded failure. On (2): all four onboarded repos run every CI workflow on pull_request. booking ci/pr-review, lab-notebook ci/pr-review/android/ios (the last two path-filtered), sdlc-board ci/pr-review, agentic-sdlc ci/gate. Push runs only on main (and ux), so dropping push runs blocks nothing. On (3): I found no fail-open in the new reads. Capped reads return [], but capped already makes checks_green fail. Other read errors throw, and prepare crashes closed. A missing otherPrs or baseChanged counts nothing (tested in check-merge.test.mjs). Of the mutations I tried, every one but one breaks the tests; the exception is removing the event==='pull_request' check (see findings).)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "9 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow passed: node --test --test-name-pattern='^CI that never ran at the head' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a `workflows` input that lists nothing, or a file with no run at the head, fails the job and says so passed: node --test --test-name-pattern='^a .workflows. input that lists nothing' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green passed: node --test --test-name-pattern='^each listed workflow needs' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing passed: node --test --test-name-pattern='^1,000 check suites' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full passed: node --test --test-name-pattern='^check runs, statuses or workflow runs past' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 open: plugins/sdlc/bin/auto-merge.mjs:368: in the AC-1 case itself (a listed file with no run at the head, such as a GITHUB_TOKEN push with hand-posted statuses), prepare exits 1 with act=true. The 'Decide and merge' step's `if` at .github/workflows/auto-merge.yaml:113 has an implicit success(), so finish is skipped: no merge record is posted on the PR or the ticket, and the owner gets no ask. The workflow is named only in a red job's step summary, so AC-1's 'its decision names the workflow' isn't met. Round 4 did post that record.; plugins/sdlc/bin/auto-merge.test.mjs:181: the harness runs finish whenever act=true, ignoring prepare's exit code, which Actions never does. The tests at :698 (first case, workflowRuns []) and :783 (asserts prep.code 1 together with a posted record) pass on behavior the real workflow can't produce, so they couldn't catch the AC-1 regression above."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:368: in the AC-1 case itself (a listed file with no run at the head, such as a GITHUB_TOKEN push with hand-posted statuses), prepare exits 1 with act=true. The 'Decide and merge' step's `if` at .github/workflows/auto-merge.yaml:113 has an implicit success(), so finish is skipped: no merge record is posted on the PR or the ticket, and the owner gets no ask. The workflow is named only in a red job's step summary, so AC-1's 'its decision names the workflow' isn't met. Round 4 did post that record."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:181: the harness runs finish whenever act=true, ignoring prepare's exit code, which Actions never does. The tests at :698 (first case, workflowRuns []) and :783 (asserts prep.code 1 together with a posted record) pass on behavior the real workflow can't produce, so they couldn't catch the AC-1 regression above."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:137: the `w.event === 'pull_request'` filter isn't load-bearing in any test. The fake API (auto-merge.test.mjs:125) gives non-pull_request runs pull_requests: [], so the 'push run can't count' case at :717 still passes with the filter removed. Real GitHub fills pull_requests on push runs of a branch with an open PR."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/auto-merge.yaml:24: the `workflows` input description still says each file needs 'a successful push or pull_request run'; only this PR's pull_request runs count now. The test name at check-merge.test.mjs:225 says the same."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:368: the message for 'misspelled' and 'CI never ran' is identical, so neither the owner nor an agent can tell them apart from it. Checking the listed file against the base's .github/workflows would separate them. Re-runs can't be used to get a merge either way."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:103: the cap list names workflow runs, check runs, statuses and PR events, but not the PR lists read by branch and by head commit, which are capped too."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:425: carried from earlier rounds. The base is re-read and then the PUT is sent, and the base can still change in the instant between them."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:149: carried from earlier rounds. A PR with a second PR from its branch or head, or a retargeted base, gets a non-final record and no owner ask (TRU-71)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/self-auto-merge.yaml:1: carried from earlier rounds. It must add `workflows: ci.yaml gate.yaml` when it moves its pin past this change, or nothing merges."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow: PASS. It fails with `if (required)` disabled, with `pr.baseChanged === false` replaced by true, and with `pr.otherPrs.length === 0` replaced by true. It still passes with `w.event === 'pull_request'` removed. Its first case asserts a posted record even though prepare exits 1 there.",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:a `workflows` input that lists nothing, or a file with no run at the head, fails the job and says so: PASS. It asserts prep.code === 1 and also a posted record from finish. Actions can't produce both, because a failed prepare skips finish.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green: PASS",
+    "AC-1 inspection scratch copy of the harness at 095d2a7: scenario({ workflowRuns: [], checkRuns: [], headStatuses: [ci success, pr-review success] }): prepCode 1, outputs {act:'true', assess:'false'}. The summary says \"The Auto-merge caller's `workflows` input names ci.yaml, which has no run at a606e0b: CI never started there, or the name is wrong\", then \"owner needed (checks_green, assessed_low_risk)\".",
+    "AC-1 inspection .github/workflows/auto-merge.yaml:113 and auto-merge.mjs:524: main() keeps exitCode 1, so the Rules step fails. The 'Decide and merge' step has `if: steps.prepare.outputs.act == 'true'` with no always()/failure() and no continue-on-error, so GitHub's implicit success() skips it, and finish never posts the record.",
+    "AC-1 inspection on: blocks of .github/workflows/* in booking, lab-notebook, sdlc-board, agentic-sdlc: Every CI workflow has a pull_request trigger, and push is limited to main (and ux), so no repo has branch CI that runs only on push.",
+    "AC-1 inspection npm test at 095d2a7 (scratch worktree): 196 tests, 196 pass",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing: PASS. It fails with `if (suites >= 1000)` disabled, with `if (n >= 1000) capped` disabled, and with `!ci.capped?.length` dropped from checks_green.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full: PASS: prep exit 0, act true, no merge, the record names the capped read"
+  ]
+}
