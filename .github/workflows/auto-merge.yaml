@@ -92,12 +92,15 @@ jobs:
         with:
           node-version: 22
       # Decides nothing while a check at the head runs; the next workflow
-      # to finish starts this again. The config is the base branch's.
+      # to finish starts this again. The config is the base branch's. The
+      # App records the ask before the assessor runs (a statuses-only token).
       - name: Rules
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
           LINEAR_API_KEY: ${{ secrets.linear-api-key }}
+          MERGE_APP_ID: ${{ inputs.merge-app-id }}
+          MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
         run: node "$GATE/auto-merge.mjs" prepare --out "$OUT"
       # Only the Claude token is here; the assessor reads only its own directory.
       - name: Risk assessor
@@ -108,7 +111,8 @@ jobs:
           VERSION: ${{ inputs.claude-code-version }}
           MODEL: ${{ inputs.assessor-model }}
           AGENT: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc/agents/risk-assessor.md
-        run: bash "$GATE/run-assessor.sh" . "$AGENT" "$OUT/answer.json" | tee -a "$GITHUB_STEP_SUMMARY"
+        # It prints nothing of the answer: finish records it first.
+        run: bash "$GATE/run-assessor.sh" . "$AGENT" "$OUT/answer.json"
       - name: Decide and merge
         if: steps.prepare.outputs.act == 'true'
         env:

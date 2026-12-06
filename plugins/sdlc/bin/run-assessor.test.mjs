@@ -56,5 +56,16 @@ test('with no token, or no claude to run, there is no answer and the step still 
   const broken = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok', CLAUDE_BIN: join(s.root, 'missing') });
   assert.equal(broken.status, 0);
   assert.notEqual(readFileSync(s.answer, 'utf8'), 'a stale answer');
-  assert.match(broken.stdout, /isn't JSON/);
+});
+
+test("the assessor's answer appears in neither the step's output nor its errors", () => {
+  const secret = 'zebra-17 is the reason';
+  const s = setup(JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: { decision: 'owner needed', reasons: [secret] } }));
+  // A claude that also says it on stderr.
+  writeFileSync(join(s.root, 'claude'), readFileSync(join(s.root, 'claude'), 'utf8').replace('process.stdout.write(', `process.stderr.write(${JSON.stringify(secret)}); process.stdout.write(`));
+  const r = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok' });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(readFileSync(s.answer, 'utf8'), /zebra-17/);
+  for (const text of [r.stdout, r.stderr]) assert.doesNotMatch(text, /zebra-17|owner needed/);
+  assert.match(r.stdout, /^The assessor exited 0\.\n$/);
 });
