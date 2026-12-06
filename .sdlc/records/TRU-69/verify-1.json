@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-69",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-06T18:05:23.081Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "fc6658b",
+    "build_record": ".sdlc/records/TRU-69/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/build-1.json says pass at 35456f7"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 35456f7"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at fc6658b"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged fc6658b"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-1 is not_met (The case in the AC's Given works. A head with only hand-posted success statuses and no workflow runs is not merged, and the decision names ci.yaml. Runs from workflow_dispatch, workflow_run, pull_request_target, repository_dispatch, merge_group or schedule never count. A cancelled or failed run doesn't count, and an unfinished one is waited for. An empty or blank `workflows` input (' ', ',', newline) fails closed with \"lists none\". A re-run whose latest attempt succeeded counts, and one whose latest attempt failed doesn't. The rule keys on the run's path, its event, and status plus conclusion. head_sha is enforced only by the API query, and the code checks no branch, base or PR. Bypass reproduced against the fake API: a pull_request run of ci.yaml at the same sha from a PR into another base (pull_requests base ref 'evil-base', 77 instead of #1), with no check runs and a hand-posted 'ci' success status, merged. On GitHub a pull_request run takes ci.yaml from the merge into that other base, so an agent can gut the CI file on its own branch and open a second PR from the same head. This reopens the verify-14 path: a GITHUB_TOKEN push to the real PR starts no runs, the gutted run stands in for CI, and forged statuses cover the rest. See the blocking finding. Mutation checks: forcing `if (required)` false, or dropping the event filter, makes the AC-1 test fail, so the test can fail.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "9 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": false,
+      "detail": "scratch does not exist; scratch does not exist; ref is \"path/to/test_file:TestName\""
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow passed: node --test --test-name-pattern=\"CI that never ran at the head\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a listed workflow still running at the head is waited for passed: node --test --test-name-pattern=\"a listed workflow still running at the head\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green passed: node --test --test-name-pattern=\"each listed workflow needs a successful push\" check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": false,
+      "detail": "scratch: auto-merge.test.mjs scenario with a pull_request run of ci.yaml whose pull_requests base is 'evil-base' (#77), checkRuns [] and a hand-posted 'ci' success status could not run: spawnSync node ENOENT"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing passed: node --test --test-name-pattern=\"1,000 check suites\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full passed: node --test --test-name-pattern=\"past what GitHub lists\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": false,
+      "detail": "scratch: auto-merge.test.mjs scenarios with suites 1001, 1000 'junk' statuses, and 999+999 statuses in two contexts could not run: spawnSync node ENOENT"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": false,
+      "detail": "npm test (all plugin tests) failed: # pass 176 | # fail 17 | # cancelled 0 | # skipped 0 | # todo 0 | # duration_ms 64414.972941"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/check-merge.mjs:136: the required-run match checks the file path, the event (push or pull_request) and completed/success, but not that the run belongs to this PR. A pull_request run from a PR of the same head into another base passes. GitHub runs that PR's ci.yaml from the merge into the attacker's base, so the file can be gutted. Reproduced against the fake API: a run with pull_requests [{number: 77, base: {ref: 'evil-base'}}], no check runs and a hand-posted 'ci' success status merged. With a GITHUB_TOKEN push to the real PR (which starts no runs), this is the verify-14 attack again. Fix: for pull_request runs, require that pull_requests includes this PR number and base; for push runs, require head_branch to equal the PR's head ref or base ref, and check head_repository; also check w.head_sha === head rather than trusting the query."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:136: the required-run match checks the file path, the event (push or pull_request) and completed/success, but not that the run belongs to this PR. A pull_request run from a PR of the same head into another base passes. GitHub runs that PR's ci.yaml from the merge into the attacker's base, so the file can be gutted. Reproduced against the fake API: a run with pull_requests [{number: 77, base: {ref: 'evil-base'}}], no check runs and a hand-posted 'ci' success status merged. With a GITHUB_TOKEN push to the real PR (which starts no runs), this is the verify-14 attack again. Fix: for pull_request runs, require that pull_requests includes this PR number and base; for push runs, require head_branch to equal the PR's head ref or base ref, and check head_repository; also check w.head_sha === head rather than trusting the query."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:454: the by-hand CLI passes `required: ci.required`. A checks.json without `required` skips the CI-ran rule entirely and fails open. The job path always passes an array, and no skill or workflow calls the CLI. Treat a missing `required` as an empty list (fails closed), as the job does."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/self-auto-merge.yaml:35: the plan's T-1 Changes say the self caller lists ci.yaml, but it doesn't. Its pin f313407 has no `workflows` input, so this is deferred until the re-pin, and until then nothing merges (fails closed). The PR that re-pins must add `workflows: ci.yaml gate.yaml`: this repo's PR gate is gate.yaml, not the template's pr-review.yaml."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow: PASS. Fails with checksAtHead's `if (required)` forced false, and fails with the push/pull_request event filter removed (scratch copy)",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:a listed workflow still running at the head is waited for: PASS: act=false, 'Waiting for 1 checks ... ci.yaml', no comment posted",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green: PASS",
+    "AC-1 test scratch: auto-merge.test.mjs scenario with a pull_request run of ci.yaml whose pull_requests base is 'evil-base' (#77), checkRuns [] and a hand-posted 'ci' success status: merges 1: a run from a PR into another base stands in for the PR's own CI",
+    "AC-1 inspection plugins/sdlc/bin/check-merge.mjs:132-141, plugins/sdlc/bin/auto-merge.mjs:244-247: SDLC_WORKFLOWS is always split into an array, so the job never skips the rule. Only the by-hand check-merge.mjs CLI skips it, when checks.json has no `required`.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing: PASS. Fails with the capped term removed from checks_green, with the suites>=1000 cap disabled, or with the per-context n>=1000 cap disabled (scratch copy)",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full: PASS",
+    "AC-2 test scratch: auto-merge.test.mjs scenarios with suites 1001, 1000 'junk' statuses, and 999+999 statuses in two contexts: 1001 suites: merges 0, final false, assessor not asked. 1000 junk statuses: merges 0, final false. 999x2: merges 1",
+    "AC-2 test npm test (all plugin tests): npm test: 193 pass, 0 fail. actionlint v1.7.7 exit 0. npm run check:examples passes"
+  ]
+}
