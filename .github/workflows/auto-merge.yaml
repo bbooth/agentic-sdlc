@@ -20,6 +20,10 @@ on:
         description: Run by hand only. The branch of the PR to decide
         type: string
         default: ''
+      workflows:
+        description: The CI workflow files (e.g. "ci.yaml pr-review.yaml") that must each have a successful push or pull_request run at a PR's head; none listed merges nothing
+        type: string
+        default: ''
       switch:
         description: The kill switch, the repo variable SDLC_AUTO_MERGE. Unset or "on" leaves auto-merge on; any other value turns it off
         type: string
@@ -66,6 +70,7 @@ jobs:
       OUT: ${{ github.workspace }}/merge
       BRANCH: ${{ inputs.branch }}
       SDLC_AUTO_MERGE: ${{ inputs.switch }}
+      SDLC_WORKFLOWS: ${{ inputs.workflows }}
     defaults:
       run:
         working-directory: project

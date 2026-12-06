@@ -45,6 +45,8 @@ const NO_APP = "The merge App couldn't merge: ";
 const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge yet: ';
 // Status 0 was how earlier versions wrote the same failure.
 const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
+// A workflow run's file, as the caller's `workflows` input names it.
+const workflowFile = (w) => String(w.path ?? w).replace(/@.*$/, '').replace(/^\.github\/workflows\//, '');
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 // A status on the base branch's first commit holds a ticket: statuses
 // can't be deleted, and any on the context holds, whoever posted it.
@@ -231,13 +233,21 @@ async function context(out) {
   // Every run, not the latest per name: only a re-run of the same job hides a failure.
   const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
   const statuses = await pages(`/commits/${head}/statuses`, null, 100);
-  const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
-  const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };
+  // This job's own check runs, by the ids Actions gives its jobs: a details_url is the poster's to choose.
+  const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
+  const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean).map(workflowFile);
+  const workflowRuns = await pages(`/actions/runs?head_sha=${head}`, 'workflow_runs');
+  // GitHub lists check runs from only the newest 1,000 suites, and takes no 1,001st status in a context.
+  const suites = (await gh(`/commits/${head}/check-suites?per_page=1`)).json?.total_count ?? 0;
+  const perContext = new Map();
+  for (const s of statuses) perContext.set(s.context, (perContext.get(s.context) ?? 0) + 1);
+  const capped = [...(suites >= 1000 ? [`${suites} check suites at the head`] : []), ...[...perContext].filter(([, n]) => n >= 1000).map(([ctx, n]) => `${n} statuses in ${ctx}`)];
+  const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped };
   // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
   for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
     for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) Object.assign(r, { workflowRun: id, status: j.status, conclusion: j.conclusion });
   }
-  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
+  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...workflowRuns.filter((w) => w.status !== 'completed' && required.includes(workflowFile(w))).map((w) => workflowFile(w)), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
   const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
 
   // The head GitHub has for the PR, never the branch as it is by now.

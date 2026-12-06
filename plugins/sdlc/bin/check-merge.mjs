@@ -95,7 +95,7 @@ export function readAssessment(text) {
 
 // Every check on the head commit: each check run (only a re-run in its own workflow
 // run replaces one) and every commit status. `ignore` leaves out the job's own.
-export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false }) {
+export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false, required, workflowRuns = [], capped = [] }) {
   const pending = [];
   const failing = [];
   let count = 0;
@@ -124,7 +124,18 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
     else if (state === 'pending') pending.push(ctx);
     else if (state !== 'success') failing.push(`${ctx} (${state})`);
   }
-  return { count, pending, failing };
+  // CI ran only if a push or pull_request run of each listed workflow passed at the head:
+  // a GITHUB_TOKEN push starts none, and any branch can post statuses and check runs.
+  if (required) {
+    if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
+    for (const file of required) {
+      const ran = workflowRuns.filter((w) => String(w.path ?? '').replace(/@.*$/, '') === `.github/workflows/${file}` && ['push', 'pull_request'].includes(w.event));
+      if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
+      if (ran.some((w) => w.status !== 'completed')) pending.push(file);
+      else failing.push(`${file} (no successful push or pull_request run at the head)`);
+    }
+  }
+  return { count, pending, failing, capped };
 }
 
 const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v]) => [v.toLowerCase(), k]));
@@ -237,8 +248,9 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
     gaps.length ? gaps.join('; ') : shipping.length ? `${shipping.length} shipped files, each in an image with canary analysis` : 'Nothing that ships changed');
 
   // Every check, not only the required ones: GitHub may not mark any.
-  const green = Boolean(ci) && ci.count > 0 && ci.pending.length === 0 && ci.failing.length === 0;
+  const green = Boolean(ci) && !ci.capped?.length && ci.count > 0 && ci.pending.length === 0 && ci.failing.length === 0;
   add('checks_green', green, !ci ? 'The checks at the head weren\'t read'
+    : ci.capped?.length ? `The checks at the head couldn't be read in full: ${list(ci.capped)}`
     : ci.count === 0 ? 'No check ran at the head'
       : ci.failing.length ? `Failing at the head: ${list(ci.failing)}`
         : ci.pending.length ? `Still running at the head: ${list(ci.pending)}` : `All ${ci.count} checks at the head passed`);
@@ -435,7 +447,7 @@ function main(argv) {
       round,
       assessment: flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null,
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
-      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [] }) : undefined,
+      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required, workflowRuns: ci.workflow_runs ?? [] }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
       suspensions: Array.isArray(held) ? held : undefined,
     }), flags);
