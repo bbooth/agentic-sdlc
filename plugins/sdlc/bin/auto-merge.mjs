@@ -248,7 +248,10 @@ async function context(out) {
   // This job's own check runs, by the ids Actions gives its jobs: a details_url is the poster's to choose.
   const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
   const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean);
-  const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped, pr };
+  // What tells this PR's pull_request runs apart: any other PR from its branch, and its last change of base.
+  const otherPrs = (await pages(`/pulls?state=all&head=${encodeURIComponent(`${pr.head.repo.full_name.split('/')[0]}:${pr.head.ref}`)}`)).map((p) => p.number).filter((n) => n !== pr.number);
+  const baseChangedAt = (await pages(`/issues/${pr.number}/events`)).filter((e) => e.event === 'base_ref_changed').map((e) => e.created_at).sort().at(-1);
+  const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped, pr: { ...pr, otherPrs, baseChangedAt } };
   // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
   for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
     for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) Object.assign(r, { workflowRun: id, status: j.status, conclusion: j.conclusion });

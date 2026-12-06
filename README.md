@@ -131,7 +131,10 @@ To opt a repo in:
    that runs on the repo's PRs by name under `on.workflow_run.workflows`
    and by file under `with.workflows`. Each listed file needs a successful
    run at the head, for that PR or a push of its branch: a push made with `GITHUB_TOKEN`
-   starts none, so statuses posted by hand can't stand in for CI. Move `rollout-watch.yaml`
+   starts none, so statuses posted by hand can't stand in for CI. A
+   pull_request run runs its base's file, so it counts only if no other PR
+   ever came from the branch and it started after the PR's last change of
+   base; open a new branch rather than a second PR from one. Move `rollout-watch.yaml`
    to the same pin too (below), or failed releases won't suspend it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.

@@ -224,7 +224,7 @@ test("the assessor's answer only counts when it can be read and says low risk", 
 
 test('each listed workflow needs a successful push or pull_request run at the head; a capped read is never green', () => {
   const pr = { number: 3, head: { sha: 'h', ref: 'b', repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
-  const wr = (path, event, status = 'completed', conclusion = 'success') => ({ path: `.github/workflows/${path}`, event, status, conclusion, head_sha: 'h', head_branch: 'b', head_repository: { full_name: 'o/r' }, pull_requests: [{ number: 3, base: { ref: 'main' } }] });
+  const wr = (path, event, status = 'completed', conclusion = 'success') => ({ path: `.github/workflows/${path}`, event, status, conclusion, head_sha: 'h', head_branch: 'b', head_repository: { full_name: 'o/r' }, created_at: '2026-12-06T10:00:00Z', pull_requests: [{ number: 3, base: { ref: 'main' } }] });
   const statuses = [{ context: 'ci', state: 'success' }];
   assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'pull_request')] }).failing, []);
   assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'workflow_dispatch')] }).failing, ['ci.yaml (no successful run at the head for this PR or a push of its branch)']);
@@ -367,12 +367,12 @@ function repo() {
   };
   const run = (env = { SDLC_CONFIG: config }, args = [], prOver = {}) => {
     const pr = join(dir, '..', `${dir.split('/').pop()}-pr.json`);
-    writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD') }, base: { ref: 'main' }, ...prOver }));
+    writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD'), ref: 'fix/x', repo: { full_name: 'o/r' } }, base: { ref: 'main' }, ...prOver }));
     const answer = join(dir, '..', `${dir.split('/').pop()}-answer.json`);
     writeFileSync(answer, '{"decision":"low risk","reasons":["small"]}');
     const checks = join(dir, '..', `${dir.split('/').pop()}-checks.json`);
     const headSha = git('rev-parse', 'HEAD');
-    writeFileSync(checks, JSON.stringify({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }], statuses: [], required: ['ci.yaml'], workflow_runs: [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: prOver.head?.sha ?? headSha, pull_requests: [{ number: 1, base: { ref: 'main' } }] }] }));
+    writeFileSync(checks, JSON.stringify({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }], statuses: [], required: ['ci.yaml'], workflow_runs: [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: prOver.head?.sha ?? headSha, head_branch: 'fix/x', head_repository: { full_name: 'o/r' }, pull_requests: [{ number: 1, base: { ref: 'main' } }] }] }));
     // The gate comments posted for every record the branch has.
     const comments = join(dir, '..', `${dir.split('/').pop()}-comments.json`);
     const bodies = git('ls-tree', '-r', '--name-only', 'HEAD', '.sdlc/records').split('\n').filter((p) => p.endsWith('.json')).map((p) => {

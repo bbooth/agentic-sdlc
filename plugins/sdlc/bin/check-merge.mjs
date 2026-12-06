@@ -129,14 +129,17 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
   }
   // CI ran only if a push or pull_request run of each listed workflow passed at the head:
   // a GITHUB_TOKEN push starts none, and any branch can post statuses and check runs.
-  // A run counts only for this PR into this base, or a push of its own branch: another
-  // PR of the same head into another base runs that base's workflow file.
-  const ours = (w) => Boolean(pr) && w.head_sha === pr.head?.sha && (w.event === 'pull_request'
-    ? (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref)
-    : w.event === 'push' && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name);
+  // A run counts only from this PR's own branch and repo. A pull_request run runs its base's
+  // workflow file, and GitHub fills its pull_requests in when read, with every open PR of that
+  // branch: so it counts only while no other PR ever came from the branch, and only if it
+  // started after the PR's last change of base.
+  const ours = (w) => Boolean(pr) && w.head_sha === pr.head?.sha && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name
+    && (w.event === 'push' || (w.event === 'pull_request' && !pr.otherPrs?.length && (!pr.baseChangedAt || String(w.created_at ?? '') > String(pr.baseChangedAt))
+      && (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref)));
   if (required) {
     required = required.map(workflowFile);
     if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
+    if (pr?.otherPrs?.length) failing.push(`pull_request runs (${pr.head?.ref} also has PR ${list(pr.otherPrs.map((n) => `#${n}`))}, whose runs can't be told from this PR's)`);
     for (const file of required) {
       const ran = workflowRuns.filter((w) => workflowFile(w) === file && ours(w));
       if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
