@@ -34,6 +34,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
   write('services/identity/a.go', 'package a\n');
   write('.sdlc/rollout.json', JSON.stringify({ services: { identity: { smoke: '/', metrics: true, inputs: ['services/identity/'] } } }));
   write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } }));
+  write('.github/workflows/ci.yaml', 'on: pull_request\n');
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'base');
   if (otherRoot) {
@@ -178,7 +179,8 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   const prep = await run(p.checkout, env, ['prepare', '--out', out]);
   const outputs = Object.fromEntries(readFileSync(ghOut, 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
   let fin = null;
-  if (outputs.act === 'true') {
+  // As in Actions: a failed prepare skips the steps after it.
+  if (outputs.act === 'true' && prep.code === 0) {
     if (answer) writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
     if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(typeof prepared === 'function' ? prepared(p.head) : prepared));
     fin = await run(p.checkout, { ...env, MERGE_APP_ID: '42', MERGE_APP_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }) }, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
@@ -697,14 +699,19 @@ test('a head that skips CI, or a GitHub Actions run no workflow run lists, fails
 
 test('CI that never ran at the head merges nothing, whatever statuses say, and names the workflow', async () => {
   const statuses = [{ context: 'ci', state: 'success' }, { context: 'pr-review', state: 'success' }];
-  for (const over of [
-    { workflowRuns: [], checkRuns: [], headStatuses: statuses },
-    { workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }] },
-    { workflowRuns: [{ path: '.github/workflows/other.yaml', event: 'push', status: 'completed', conclusion: 'success' }] },
-    { workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'push', status: 'completed', conclusion: 'cancelled' }] },
+  for (const over_ of [
+    [{ workflowRuns: [], checkRuns: [], headStatuses: statuses }, 1],
+    [{ workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }] }, 0],
+    [{ workflowRuns: [{ path: '.github/workflows/other.yaml', event: 'push', status: 'completed', conclusion: 'success' }] }, 1],
+    [{ workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'push', status: 'completed', conclusion: 'cancelled' }] }, 0],
   ]) {
-    const { seen, fin } = await scenario(over);
-    assert.equal(fin.code, 0, fin.stderr);
+    // CI that never started fails the job, after the record names the workflow on the PR and the ticket.
+    const [over, code] = over_;
+    const { seen, prep, fin } = await scenario(over);
+    assert.equal(prep.code, 0, prep.stderr);
+    assert.equal(fin.code, code, fin.stderr);
+    if (code) assert.match(fin.stdout, /`workflows` input names ci\.yaml, which never started at [0-9a-f]{7}/);
+    assert.ok(seen.linear.some((l) => /ci\.yaml \(no successful pull_request run/.test(JSON.stringify(l))));
     assert.deepEqual(seen.merges, [], JSON.stringify(over));
     assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci\.yaml \(no successful pull_request run at the head for this PR/);
   }
@@ -714,8 +721,9 @@ test('CI that never ran at the head merges nothing, whatever statuses say, and n
     const { seen } = await scenario({ workflowRuns: [w], checkRuns: [], headStatuses: statuses });
     assert.deepEqual(seen.merges, [], JSON.stringify(w));
   }
-  // A push run can't count: a path filter on a push compares only with the push before it.
-  assert.deepEqual((await scenario({ workflowRuns: [{ ...ci, event: 'push' }] })).seen.merges, []);
+  // A push run can't count, though GitHub lists the branch's open PR on it: a path filter on a
+  // push compares only with the push before it.
+  assert.deepEqual((await scenario({ workflowRuns: [{ ...ci, event: 'push', pull_requests: [{ number: 1, base: { ref: 'main' } }] }] })).seen.merges, []);
   // Another PR of the head commit, found by its sha whatever its branch is called now.
   assert.deepEqual((await scenario({ workflowRuns: [{ ...ci, event: 'pull_request' }], shaPrs: [5] })).seen.merges, []);
   // GitHub lists every open PR of the branch on a run, whichever triggered it: a second PR of
@@ -780,13 +788,21 @@ test("a base that can't be read just before the merge merges nothing, holds noth
   assert.equal(fin.code, 1);
 });
 
-test('a `workflows` input that lists nothing, or a file with no run at the head, fails the job and says so', async () => {
+test('a `workflows` input that lists nothing, or a file the base has no workflow of, is recorded and then fails the job', async () => {
   const misspelled = await scenario({ workflows: 'ci.yml' });
-  assert.equal(misspelled.prep.code, 1);
-  assert.match(misspelled.prep.stdout, /names ci\.yml, which has no run at [0-9a-f]{7}: CI never started there, or the name is wrong/);
+  assert.equal(misspelled.prep.code, 0, misspelled.prep.stderr);
+  assert.equal(misspelled.fin.code, 1);
+  assert.match(misspelled.fin.stdout, /names ci\.yml, which isn't a workflow file on main/);
   assert.match(recordIn(misspelled.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci\.yml \(.*the `workflows` input names it wrongly\)/);
+  assert.ok(misspelled.seen.linear.some((l) => /ci\.yml \(no successful pull_request run/.test(JSON.stringify(l))));
   const none = await scenario({ workflows: '' });
-  assert.equal(none.prep.code, 1);
-  assert.match(none.prep.stdout, /lists no CI workflows/);
-  assert.equal((await scenario()).prep.code, 0);
+  assert.equal(none.fin.code, 1);
+  assert.match(none.fin.stdout, /lists no CI workflows/);
+  assert.equal(none.seen.prComments.length, 1);
+  const ok = await scenario();
+  assert.deepEqual([ok.prep.code, ok.fin.code], [0, 0]);
+  // Where finish won't run, prepare fails the job itself.
+  const off = await scenario({ workflows: 'ci.yml', switchValue: 'off' });
+  assert.deepEqual([off.outputs.act, off.prep.code, off.fin], ['false', 1, null]);
+  assert.match(off.prep.stdout, /names ci\.yml, which isn't a workflow file on main/);
 });

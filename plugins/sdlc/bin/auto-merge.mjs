@@ -285,7 +285,18 @@ async function context(out) {
   // Listed workflows still running at the head, as the rules count them; a capped read is decided now.
   pending.push(...ci.pending.filter((p) => ci.required.includes(p)));
   const waiting = pending.length && !capped.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
-  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: ci, round: prior.length + 1 };
+  // Listed files the base has no workflow of: named wrongly, not CI that never started.
+  const misnamed = ci.unmatched.filter((f) => spawnSync('git', ['cat-file', '-e', `origin/${pr.base.ref}:.github/workflows/${f}`]).status !== 0);
+  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
+}
+
+// A broken `workflows` input, or CI that never started: finish records it, then fails the job.
+function brokenInput(c) {
+  if (c.checks.capped.length) return null;
+  if (!c.checks.required.length) return "The Auto-merge caller's `workflows` input lists no CI workflows";
+  const ran = c.checks.unmatched.filter((f) => !c.misnamed.includes(f));
+  const said = [c.misnamed.length && `names ${c.misnamed.join(', ')}, which isn't a workflow file on ${c.pr.base.ref}`, ran.length && `names ${ran.join(', ')}, which never started at ${c.head.slice(0, 7)}`].filter(Boolean);
+  return said.length ? `The Auto-merge caller's \`workflows\` input ${said.join('; it ')}` : null;
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -363,13 +374,15 @@ export async function prepare(out) {
   if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
-  // finish decides again; only an unread suspension list, or listed CI with no run at all, fails this job.
+  // finish decides again and fails the job on a broken input once its record is posted:
+  // a failed prepare would skip it. Only where finish won't run does prepare fail.
   process.exitCode = 0;
-  if (!c.checks.capped.length && (!c.checks.required.length || c.checks.unmatched.length)) { summary(`The Auto-merge caller's \`workflows\` input ${c.checks.required.length ? `names ${c.checks.unmatched.join(', ')}, which has no run at ${c.head.slice(0, 7)}: CI never started there, or the name is wrong` : 'lists no CI workflows'}`); process.exitCode = 1; }
-  if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
+  const broken = brokenInput(c);
+  if (broken) summary(broken);
+  if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); if (broken) process.exitCode = 1; return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
   if (off) { // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
-    summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false');
+    summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); if (broken) process.exitCode = 1;
     const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
     if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
       try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.` } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
@@ -502,6 +515,8 @@ export async function finish(out, answerPath) {
     }
   }
   summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
+  const broken = brokenInput(c);
+  if (broken) { summary(broken); process.exitCode = 1; }
   // One line per decision, to count them by result and failed rule.
   log(`sdlc-merge-decision ${JSON.stringify({ repo: env.GITHUB_REPOSITORY, pr: c.pr.number, head: c.head, ticket: record.ticket, round: record.round, result: record.result, failed: record.checks.filter((x) => !x.pass).map((x) => x.name), merge_commit: record.inputs.merge_commit ?? null })}`);
   return 0;

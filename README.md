@@ -101,8 +101,9 @@ a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 A failed or cancelled check counts until its own workflow run is re-run.
 A head with 1,000 check suites, 1,000 statuses in one context, or more
-workflow runs, check runs, statuses or PR events than GitHub lists, can't
-be read in full (GitHub hides or refuses the rest), so it merges nothing.
+workflow runs, check runs, statuses, PR events, or PRs from its branch or
+head commit than GitHub lists, can't be read in full (GitHub hides or
+refuses the rest), so it merges nothing.
 A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
 issue, named by a status on that first commit. Until the user who owns the
 repo (any person, if an organization does) closes it by hand, every ticket
@@ -138,8 +139,9 @@ To opt a repo in:
    base's file, so it counts only if no other PR ever came from the branch
    or its head commit and the PR's base never changed; open a new branch
    rather than a second PR from one, or a new PR rather than retargeting
-   one. A listed file with no run at all at the head fails the job. Move `rollout-watch.yaml`
-   to the same pin too (below), or failed releases won't suspend it.
+   one. A listed file with no run at all at the head is recorded, then
+   fails the job. Move `rollout-watch.yaml` to the same pin too (below),
+   or failed releases won't suspend it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
 

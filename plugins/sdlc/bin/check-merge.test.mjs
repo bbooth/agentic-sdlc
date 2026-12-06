@@ -222,7 +222,7 @@ test("the assessor's answer only counts when it can be read and says low risk", 
   assert.match(checks.find((c) => c.name === 'assessed_low_risk').detail, /owner needed: changes the payment flow/);
 });
 
-test('each listed workflow needs a successful push or pull_request run at the head; a capped read is never green', () => {
+test('each listed workflow needs a successful pull_request run of this PR at the head; a capped read is never green', () => {
   const pr = { number: 3, head: { sha: 'h', ref: 'b', repo: { full_name: 'o/r' } }, base: { ref: 'main' }, otherPrs: [], baseChanged: false };
   const wr = (path, event, status = 'completed', conclusion = 'success') => ({ path: `.github/workflows/${path}`, event, status, conclusion, head_sha: 'h', head_branch: 'b', head_repository: { full_name: 'o/r' }, created_at: '2026-12-06T10:00:00Z', pull_requests: [{ number: 3, base: { ref: 'main' } }] });
   const statuses = [{ context: 'ci', state: 'success' }];

@@ -21,7 +21,7 @@ on:
         type: string
         default: ''
       workflows:
-        description: The CI workflow files (e.g. "ci.yaml pr-review.yaml") that must each have a successful push or pull_request run at a PR's head; none listed merges nothing
+        description: The CI workflow files (e.g. "ci.yaml pr-review.yaml") that must each have a successful pull_request run of that PR at its head; none listed merges nothing
         type: string
         default: ''
       switch:
