@@ -223,11 +223,12 @@ test("the assessor's answer only counts when it can be read and says low risk", 
 });
 
 test('each listed workflow needs a successful push or pull_request run at the head; a capped read is never green', () => {
-  const wr = (path, event, status = 'completed', conclusion = 'success') => ({ path: `.github/workflows/${path}`, event, status, conclusion });
+  const pr = { number: 3, head: { sha: 'h', ref: 'b', repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
+  const wr = (path, event, status = 'completed', conclusion = 'success') => ({ path: `.github/workflows/${path}`, event, status, conclusion, head_sha: 'h', head_branch: 'b', head_repository: { full_name: 'o/r' }, pull_requests: [{ number: 3, base: { ref: 'main' } }] });
   const statuses = [{ context: 'ci', state: 'success' }];
-  assert.deepEqual(checksAtHead({ statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'pull_request')] }).failing, []);
-  assert.deepEqual(checksAtHead({ statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'workflow_dispatch')] }).failing, ['ci.yaml (no successful push or pull_request run at the head)']);
-  assert.deepEqual(checksAtHead({ statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'push', 'in_progress', null)] }).pending, ['ci.yaml']);
+  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'pull_request')] }).failing, []);
+  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'workflow_dispatch')] }).failing, ['ci.yaml (no successful run at the head for this PR or a push of its branch)']);
+  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'push', 'in_progress', null)] }).pending, ['ci.yaml']);
   assert.match(checksAtHead({ statuses, required: [] }).failing[0], /lists none/);
   const checks = mergeChecks(ok({ checks: checksAtHead({ statuses, capped: ['1000 statuses in ci'] }) }));
   assert.deepEqual(failed(checks), ['checks_green']);
@@ -370,7 +371,8 @@ function repo() {
     const answer = join(dir, '..', `${dir.split('/').pop()}-answer.json`);
     writeFileSync(answer, '{"decision":"low risk","reasons":["small"]}');
     const checks = join(dir, '..', `${dir.split('/').pop()}-checks.json`);
-    writeFileSync(checks, JSON.stringify({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }], statuses: [] }));
+    const headSha = git('rev-parse', 'HEAD');
+    writeFileSync(checks, JSON.stringify({ check_runs: [{ name: 'ci', status: 'completed', conclusion: 'success' }], statuses: [], required: ['ci.yaml'], workflow_runs: [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success', head_sha: prOver.head?.sha ?? headSha, pull_requests: [{ number: 1, base: { ref: 'main' } }] }] }));
     // The gate comments posted for every record the branch has.
     const comments = join(dir, '..', `${dir.split('/').pop()}-comments.json`);
     const bodies = git('ls-tree', '-r', '--name-only', 'HEAD', '.sdlc/records').split('\n').filter((p) => p.endsWith('.json')).map((p) => {

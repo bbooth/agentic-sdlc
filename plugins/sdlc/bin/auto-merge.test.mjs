@@ -73,7 +73,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1 }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0, holds: [], order: [] };
-  const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
+  const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (d) => { body += d; });
@@ -116,7 +116,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         return send(200, { total_count: all.length + hiddenRuns, check_runs: all.slice((page - 1) * 100, page * 100).map((r, i) => ({ id: (page - 1) * 100 + i, ...r })) });
       }
       if (url.pathname === `/repos/o/r/commits/${head}/statuses`) return send(200, headStatuses.slice((page - 1) * 100, page * 100));
-      if (url.pathname === '/repos/o/r/actions/runs' && req.method === 'GET') return send(200, url.searchParams.get('head_sha') !== head ? { total_count: 0, workflow_runs: [] } : { total_count: workflowRuns.length, workflow_runs: workflowRuns.slice((page - 1) * 100, page * 100).map((w, i) => ({ id: 1000 + i, head_sha: head, ...w })) });
+      if (url.pathname === '/repos/o/r/actions/runs' && req.method === 'GET') return send(200, url.searchParams.get('head_sha') !== head ? { total_count: 0, workflow_runs: [] } : { total_count: workflowRuns.length, workflow_runs: workflowRuns.slice((page - 1) * 100, page * 100).map((w, i) => ({ id: 1000 + i, head_sha: head, head_branch: 'fix/tru-9', head_repository: { full_name: 'o/r' }, pull_requests: w.event === 'pull_request' ? [{ number: 1, base: { ref: 'main' } }] : [], ...w })) });
       if (url.pathname === `/repos/o/r/commits/${head}/check-suites`) return send(200, { total_count: suites, check_suites: [] });
       const jobsOf = url.pathname.match(/^\/repos\/o\/r\/actions\/runs\/(\d+)\/jobs$/);
       if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ ...checkRuns.find((r) => r.id === id), id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
@@ -700,8 +700,15 @@ test('CI that never ran at the head merges nothing, whatever statuses say, and n
     const { seen, fin } = await scenario(over);
     assert.equal(fin.code, 0, fin.stderr);
     assert.deepEqual(seen.merges, [], JSON.stringify(over));
-    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci\.yaml \(no successful push or pull_request run at the head\)/);
+    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci\.yaml \(no successful run at the head for this PR or a push of its branch\)/);
   }
+  // Another PR of the same head into another base, another commit, or a push of another branch, proves nothing.
+  const ci = { path: '.github/workflows/ci.yaml', status: 'completed', conclusion: 'success' };
+  for (const w of [{ ...ci, event: 'pull_request', pull_requests: [{ number: 77, base: { ref: 'evil-base' } }] }, { ...ci, event: 'pull_request', pull_requests: [{ number: 1, base: { ref: 'evil-base' } }] }, { ...ci, event: 'pull_request', head_sha: '0'.repeat(40) }, { ...ci, event: 'push', head_branch: 'evil' }, { ...ci, event: 'push', head_repository: { full_name: 'x/r' } }]) {
+    const { seen } = await scenario({ workflowRuns: [w], checkRuns: [], headStatuses: statuses });
+    assert.deepEqual(seen.merges, [], JSON.stringify(w));
+  }
+  assert.equal((await scenario({ workflowRuns: [{ ...ci, event: 'push' }] })).seen.merges.length, 1);
   // A caller listing no workflows merges nothing either.
   const none = await scenario({ workflows: '' });
   assert.deepEqual(none.seen.merges, []);

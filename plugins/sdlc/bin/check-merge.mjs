@@ -98,7 +98,7 @@ export function readAssessment(text) {
 // A workflow run's file, or a file the caller's `workflows` input names, as `ci.yaml`.
 export const workflowFile = (w) => String(w?.path ?? w ?? '').replace(/@.*$/, '').replace(/^\.github\/workflows\//, '');
 
-export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false, required, workflowRuns = [], capped = [] }) {
+export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false, required, workflowRuns = [], capped = [], pr }) {
   const pending = [];
   const failing = [];
   let count = 0;
@@ -129,14 +129,19 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
   }
   // CI ran only if a push or pull_request run of each listed workflow passed at the head:
   // a GITHUB_TOKEN push starts none, and any branch can post statuses and check runs.
+  // A run counts only for this PR into this base, or a push of its own branch: another
+  // PR of the same head into another base runs that base's workflow file.
+  const ours = (w) => Boolean(pr) && w.head_sha === pr.head?.sha && (w.event === 'pull_request'
+    ? (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref)
+    : w.event === 'push' && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name);
   if (required) {
     required = required.map(workflowFile);
     if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
     for (const file of required) {
-      const ran = workflowRuns.filter((w) => workflowFile(w) === file && ['push', 'pull_request'].includes(w.event));
+      const ran = workflowRuns.filter((w) => workflowFile(w) === file && ours(w));
       if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
       if (ran.some((w) => w.status !== 'completed')) pending.push(file);
-      else failing.push(`${file} (no successful push or pull_request run at the head)`);
+      else failing.push(`${file} (no successful run at the head for this PR or a push of its branch)`);
     }
   }
   return { count, pending, failing, capped, ...(required ? { required } : {}) };
@@ -451,7 +456,7 @@ function main(argv) {
       round,
       assessment: flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null,
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
-      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required, workflowRuns: ci.workflow_runs ?? [], capped: ci.capped ?? [] }) : undefined,
+      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required ?? [], workflowRuns: ci.workflow_runs ?? [], capped: ci.capped ?? [], pr }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
       suspensions: Array.isArray(held) ? held : undefined,
     }), flags);

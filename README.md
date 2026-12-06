@@ -130,7 +130,7 @@ To opt a repo in:
    `.github/workflows/`, pinned like the others, and list every workflow
    that runs on the repo's PRs by name under `on.workflow_run.workflows`
    and by file under `with.workflows`. Each listed file needs a successful
-   push or pull_request run at the head: a push made with `GITHUB_TOKEN`
+   run at the head, for that PR or a push of its branch: a push made with `GITHUB_TOKEN`
    starts none, so statuses posted by hand can't stand in for CI. Move `rollout-watch.yaml`
    to the same pin too (below), or failed releases won't suspend it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
