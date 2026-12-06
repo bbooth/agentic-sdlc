@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-69",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-06T17:57:02.639Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "35456f7"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-69-ci-ran"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "7 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "128 lines changed, counting 104 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 35456f7"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "4 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:234-244: past 1,000 workflow runs, 2,000 check runs or 10,000 statuses the reads threw before the cap check, so prepare exited 2 with no decision. (The suite count is read first; a read that hits its limit records 'more than can be read of ...' as a capped read; tested for check runs, workflow runs and statuses.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:250: an unfinished workflow_dispatch run of a listed file held the decision. (The wait list takes only checksAtHead's pending listed files, which count push and pull_request runs alone; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:450: the CLI never passed capped. (It passes ci.capped; the JSON keys follow GitHub's own names plus required.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:132 and plugins/sdlc/bin/auto-merge.mjs:49: the workflow file rule was written twice. (check-merge.mjs exports workflowFile; auto-merge uses the normalized list checksAtHead returns.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
