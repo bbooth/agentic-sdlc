@@ -1,0 +1,215 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-53",
+  "round": 5,
+  "result": "pass",
+  "recorded_at": "2026-12-06T03:43:21.705Z",
+  "inputs": {
+    "branch": "feat/tru-53-suspend",
+    "commit": "9dd18a6",
+    "build_record": ".sdlc/records/TRU-53/build-6.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-53/build-6.json says pass at 784a505"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 784a505"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 9dd18a6"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 9dd18a6"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-9"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "11 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "9 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in passed: node --test --test-name-pattern '^off unless the base branch config opts in$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:earlier decisions are read only from bot comments, and only failed checks can be retried passed: node --test --test-name-pattern '^earlier decisions are read only from bot comments' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR passed: node --test --test-name-pattern '^the repo variable switches it off without a PR$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted or held; the owner is asked once passed: node --test --test-name-pattern '^switched off: nothing is decided, posted or held; the owner is asked once$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an open suspension issue, or one an app closed, makes the next PR owner needed passed: node --test --test-name-pattern '^an open suspension issue, or one an app closed, makes the next PR owner needed$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a failed auto-merged release suspends auto-merge until the owner closes the issue by hand passed: node --test --test-name-pattern '^a failed auto-merged release suspends auto-merge until the owner closes the issue by hand$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/suspend-auto-merge.test.mjs:a failed release of an auto-merged PR opens the suspension issue passed: node --test --test-name-pattern '^a failed release of an auto-merged PR opens the suspension issue$' plugins/sdlc/bin/suspend-auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/suspend-auto-merge.test.mjs:a PR the owner merged, or one not merged, suspends nothing passed: node --test --test-name-pattern '^a PR the owner merged, or one not merged, suspends nothing$' plugins/sdlc/bin/suspend-auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/suspend-auto-merge.test.mjs:a merge commit the clone doesn't hold fails the run after opening the issue passed: node --test --test-name-pattern \"^a merge commit the clone doesn't hold fails the run after opening the issue$\" plugins/sdlc/bin/suspend-auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "17 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:284: no test checks that the last event decides. The fake serves a single closed event, so changing `.at(-1)` to `[0]` (the first close) leaves every auto-merge test passing. Round 4's scratch probe found the code right: an owner close, then a Bot reopen and close, stays held; a page-2 502 decides nothing; 100 events then an empty page is read correctly. A test with a reopen and re-close, and one on a second page, would guard it. Carried from verify-4; the code is unchanged."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:285: commit_id is the only sign that a close came from a commit or a PR, and it can't be checked against GitHub here because this session has no GitHub API access. Unobserved: whether these closes always carry it: a PR merge with a closing keyword, a PR linked in the Development sidebar, and a cross-repo close. If one comes back with commit_id null and the owner as actor, the owner's own merge lifts the suspension. GraphQL ClosedEvent.closer would be a direct signal. Carried from verify-4."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:285 (known): an agent holding the owner's token can reopen and re-close the issue as the owner, with no commit_id, and that lifts the suspension. The code ignores performed_via_github_app. README.md:103-106 says only the owner's close by hand counts, but not that the owner's token on an agent's machine counts as the owner. Carried from verify-4."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/skills/watch-rollout/SKILL.md:81: still open from verify-3. The ask says only that auto-merge is suspended, not that the PR was auto-merged and then failed. AC-9 asks for that in the ticket's Waiting on owner. The issue text at suspend-auto-merge.mjs:42 does say it ('failed after PR #N was auto-merged')."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:284-285: a closing keyword no longer lifts a suspension. The last closed or reopened event decides, and a close with a commit_id counts as no one's. Re-observed this round: the test fails without the commit_id check."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:129-130,138-139: step 4 says to move rollout-watch.yaml to the same pin, and the upgrade note tells booking and lab-notebook to add issues: write and statuses: write in that PR. Checked against both callers' grants and the reusable workflow's permissions at their pins and at 9dd18a6. The template, plugins/sdlc/templates/workflows/rollout-watch.yaml:22-23, grants both."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": ".github/workflows/rollout-watch.yaml:167: a cancelled or dropped watch (TRU-66): Suspend runs only when the gate step's code is 1, so a cancelled or dropped rollout watch never suspends auto-merge. These are Adversarial review round 2 findings 1 and 2."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:77: quota (TRU-66): every run makes many paginated reads, now including one events list per suspension issue, and an exhausted API quota reads as 'couldn't be read'."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:170: holds per ticket (TRU-66): every ticket decided while auto-merge is suspended gets a permanent hold, so closing the issue doesn't release those tickets."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": ".github/workflows/rollout-watch.yaml:167: transient failures making holds final (TRU-66): Suspend runs on any exit 1 from check-rollout, so a transient cluster read error suspends auto-merge until the owner acts."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:158: listing or releasing holds (TRU-66): the owner has no command to list holds or release one."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:253: caps (TRU-66): the anchor's statuses are read up to 100 pages and events up to 20, then the read throws, so flooding either one stops all decisions."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:150: re-asking the assessor (TRU-66): which assessed_low_risk failures count as final, and when the assessor is asked again."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:400: CI avoided or the squash message (TRU-66): the squash merge sends no commit_title or commit_message, so the default message can carry the PR's commit messages to main. The skip-ci check at :258 reads only the head."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:110: step-made check runs (TRU-66): a check run that a workflow step posts through the API, in a run's name."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:234: the own-run filter (TRU-66): how the job leaves its own workflow run out of the head's checks."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:346: forged records or comments (TRU-66): the once-per-PR ask is skipped when any ticket comment starts with 'Waiting on owner: merge PR #N (url)', so an agent that posts that line first suppresses the ask."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:off unless the base branch config opts in: pass 1, fail 0. With opted_in changed to autoMerge?.enabled !== false the test fails (0 pass, 1 fail)",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:earlier decisions are read only from bot comments, and only failed checks can be retried: pass 1, fail 0",
+    "AC-2 test plugins/sdlc/bin/check-merge.test.mjs:the repo variable switches it off without a PR: pass 1, fail 0. With the switch changed so that only 'off' counts, the test fails (0 pass, 1 fail)",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted or held; the owner is asked once: pass 1, fail 0. With the opted_in/switched_on early return at auto-merge.mjs:144 removed, the test fails (0 pass, 1 fail)",
+    "AC-9 test plugins/sdlc/bin/auto-merge.test.mjs:an open suspension issue, or one an app closed, makes the next PR owner needed: pass 1, fail 0. With the !last.commit_id condition removed, the test fails (0 pass, 1 fail)",
+    "AC-9 test plugins/sdlc/bin/check-merge.test.mjs:a failed auto-merged release suspends auto-merge until the owner closes the issue by hand: pass 1, fail 0. With byOwner(closedBy) ignored, the test fails (0 pass, 1 fail)",
+    "AC-9 test plugins/sdlc/bin/suspend-auto-merge.test.mjs:a failed release of an auto-merged PR opens the suspension issue: pass 1, fail 0. With the mark() call after the new issue is created removed, the test fails (0 pass, 1 fail)",
+    "AC-9 test plugins/sdlc/bin/suspend-auto-merge.test.mjs:a PR the owner merged, or one not merged, suspends nothing: pass 1, fail 0. With autoMerged changed to ignore merged_by.type, the test fails (0 pass, 1 fail)",
+    "AC-9 test plugins/sdlc/bin/suspend-auto-merge.test.mjs:a merge commit the clone doesn't hold fails the run after opening the issue: pass 1, fail 0. With the !anchor throw disabled, the test fails (0 pass, 1 fail)",
+    "AC-9 inspection git diff 0bc82fa 784a505 -- . ':!.sdlc': Only README.md (step 4 rewording and the new upgrade note) and the removal of one comment line from plugins/sdlc/bin/suspend-auto-merge.mjs. auto-merge.mjs, check-merge.mjs, the workflows and the skills are unchanged.",
+    "AC-9 inspection plugins/sdlc/bin/auto-merge.mjs:77-87,277-289: pages() reads up to 20 pages of 100 and throws when a read fails or the list goes past that. suspensions() takes the last closed or reopened event and returns undefined on any error, which fails not_suspended. Unchanged since round 4."
+  ]
+}
