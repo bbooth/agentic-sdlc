@@ -143,7 +143,8 @@ export function priorDecisions(comments, appLogin) {
       let ownerNeeded = false;
       let change = null;
       try {
-        const record = JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
+        // The record is the comment's last block: check details above it can carry a branch's text.
+        const record = JSON.parse([...body.matchAll(/```json\n([\s\S]*?)\n```/g)].at(-1)[1]);
         if (Array.isArray(record.checks)) final = record.result === 'pass' || isFinal(record);
         // A decision whose hold failed still holds its change.
         ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
@@ -266,6 +267,10 @@ async function context(out, grants) {
   if (pr.state !== 'open' || pr.merged) return { skip: `PR #${pr.number} isn't open` };
   if (pr.draft) return { skip: `PR #${pr.number} is a draft` };
   if (pr.head?.repo?.full_name !== env.GITHUB_REPOSITORY) return { skip: `PR #${pr.number} is from a fork` };
+  // Only PRs into the default branch: any other base, with its config and CI, is the builder's to shape,
+  // and every branch shares the anchor that keeps asks and answers.
+  const { json: repo } = await gh('');
+  if (!repo?.default_branch || pr.base?.ref !== repo.default_branch) return { skip: `PR #${pr.number} is into ${pr.base?.ref}, not the default branch ${repo?.default_branch}: the owner merges it` };
   const head = pr.head.sha;
   if (which.sha && which.sha !== head) return { skip: `PR #${pr.number} has moved on from ${which.sha.slice(0, 7)}; its own runs decide` };
 
@@ -387,7 +392,8 @@ async function decide(ctxIn, answer) {
   let ctx;
   try { ctx = gather(pr); } catch (e) { return { record: unjudged(`Couldn't judge the PR: ${e.message.split('\n')[0]}`, { round, inputs: { pr: `#${pr.number}`, commit: ctxIn.head } }) }; }
   const change = ctx.inputs?.change;
-  const said = change ? ctxIn.answers?.get(change)?.[0] : undefined;
+  // An answer counts for the PR it was given on; the same change in another PR finds the ask and goes to the owner.
+  const said = change ? ctxIn.answers?.get(`${pr.number}/${change}`)?.[0] : undefined;
   const recorded = said ? { decision: 'low risk', reasons: [`as recorded (${said.description})`] } : undefined;
   const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded);
   const assessment = recorded ?? (asked.mine ? answer : null);
@@ -551,7 +557,7 @@ export async function finish(out, answerPath) {
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }
   // This run's "low risk", kept where no one can edit it, before anything else: a later run reuses it.
   if (fresh) {
-    try { await postMark(c, { state: 'success', context: `${ANSWER_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} low risk for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't keep the assessor's answer for later runs: ${e.message}`); process.exitCode = 1; }
+    try { await postMark(c, { state: 'success', context: `${ANSWER_CONTEXT}${c.pr.number}/${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} low risk for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't keep the assessor's answer for later runs: ${e.message}`); process.exitCode = 1; }
   }
   const inputs = record.inputs;
   if (record.result === 'pass') {

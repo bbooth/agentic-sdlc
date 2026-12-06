@@ -105,7 +105,8 @@ draining it; only its bot user's records and asks count. Before the assessor
 runs, the App records the ask (`sdlc-merge-ask/<change>` on the first
 commit); the answer appears in no log until the decision is posted. A change
 asked about whose answer was never recorded goes to the owner, never to the
-assessor again; a "low risk" kept as `sdlc-merge-answer/<change>` is reused.
+assessor again; a "low risk" kept as `sdlc-merge-answer/<PR>/<change>` is
+reused for that PR alone. Only PRs into the default branch are decided.
 Edited decision comments count for nothing. Without the App, nothing is
 decided and the job fails.
 A failed or cancelled check counts until its own workflow run is re-run.

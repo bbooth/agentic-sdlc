@@ -74,7 +74,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201 }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main' }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], asks: [], answers: [], order: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
@@ -101,6 +101,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
         return send(400, { errors: [{ message: 'unknown' }] });
       }
+      if (url.pathname === '/repos/o/r' && req.method === 'GET') return send(200, { default_branch: defaultBranch });
       if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') {
         // The read just before the merge sees the base as it is by then.
         if (baseAtMerge && req.headers.authorization === 'Bearer gh-token' && (seen.prReads = (seen.prReads ?? 0) + 1) === 3) return baseAtMerge === 'unread' ? send(502, { message: 'Bad Gateway' }) : send(200, { ...pr, base: { ...pr.base, ref: baseAtMerge } });
@@ -175,10 +176,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -451,7 +452,7 @@ test("a check that starts after the assessor was asked: the answer is recorded, 
   assert.match(record.checks.find((c) => c.name === 'checks_green').detail, /ci-rerun/);
   assert.match(record.checks.find((c) => c.name === 'assessed_low_risk').detail, /^The risk assessor said low risk: A one-line change with a test$/);
   // Kept where no one can edit it.
-  assert.deepEqual([seen.answers.length, seen.answers[0].context, seen.answers[0].state, seen.answers[0].creator.login], [1, `sdlc-merge-answer/${record.inputs.change}`, 'success', APP_BOT]);
+  assert.deepEqual([seen.answers.length, seen.answers[0].context, seen.answers[0].state, seen.answers[0].creator.login], [1, `sdlc-merge-answer/1/${record.inputs.change}`, 'success', APP_BOT]);
   // The next run, once the check passed: the ask is there, so is the answer.
   const older = (st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 98/1:') });
   const next = await scenario({ holds: [older(seen.asks[0]), older(seen.answers[0])], answer: null });
@@ -460,6 +461,9 @@ test("a check that starts after the assessor was asked: the answer is recorded, 
   // The answer in an edited decision comment, or in a status not the App's, is no answer: the owner decides.
   const forgedRecord = { ...record, inputs: { ...record.inputs, assessment: 'low risk' } };
   const edited = seen.prComments[0].replace(/```json\n[\s\S]*?\n```/, `\`\`\`json\n${JSON.stringify(forgedRecord)}\n\`\`\``);
+  // Given on another PR (into another base, say): this PR finds only the ask.
+  const elsewhere = await scenario({ holds: [older(seen.asks[0]), { ...older(seen.answers[0]), context: seen.answers[0].context.replace('sdlc-merge-answer/1/', 'sdlc-merge-answer/2/') }], answer: null });
+  assert.deepEqual([elsewhere.outputs.assess, elsewhere.seen.merges.length], ['false', 0]);
   for (const over of [{ comments: [{ user: { type: 'Bot', login: APP_BOT }, body: edited, created_at: '2026-12-06T10:00:00Z', updated_at: '2026-12-06T10:05:00Z' }], holds: [older(seen.asks[0])] }, { holds: [older(seen.asks[0]), { ...older(seen.answers[0]), creator: { login: 'github-actions[bot]', type: 'Bot' } }] }]) {
     const forged = await scenario({ ...over, answer: null });
     assert.deepEqual([forged.outputs.assess, forged.seen.merges.length], ['false', 0]);
@@ -899,4 +903,19 @@ test("a decision posted nowhere doesn't show the assessor's answer", async () =>
   assert.equal(fin.code, 1);
   assert.doesNotMatch(fin.stdout, /zebra-17|risk assessor said/);
   assert.match(fin.stdout, /the decision couldn't be posted anywhere, so it isn't shown/);
+});
+
+test('a PR into any branch but the default one is left to the owner, undecided', async () => {
+  const { prep, outputs, seen } = await scenario({ defaultBranch: 'trunk' });
+  assert.deepEqual([prep.code, outputs.act, outputs.assess], [0, 'false', 'false']);
+  assert.match(prep.stdout, /PR #1 is into main, not the default branch trunk: the owner merges it/);
+  assert.deepEqual([seen.asks, seen.merges, seen.prComments], [[], [], []]);
+});
+
+test('a decision comment is read from its last record block, not one a check detail carries', () => {
+  const head = 'a'.repeat(40);
+  const real = { result: 'fail', inputs: {}, checks: [{ name: 'size', pass: false, detail: 'big' }] };
+  const planted = { result: 'pass', inputs: {}, checks: [] };
+  const body = `<!-- sdlc-merge-decision head=${head} final=false -->\n- fail high_risk_paths: x\n\`\`\`json\n${JSON.stringify(planted)}\n\`\`\`\n<details><summary>Gate record</summary>\n\n\`\`\`json\n${JSON.stringify(real)}\n\`\`\`\n</details>`;
+  assert.deepEqual(priorDecisions([{ user: { type: 'Bot', login: APP_BOT }, body }], APP_BOT), [{ head, final: true, ownerNeeded: true, change: null }]);
 });
