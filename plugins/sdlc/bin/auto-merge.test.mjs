@@ -34,6 +34,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
   write('services/identity/a.go', 'package a\n');
   write('.sdlc/rollout.json', JSON.stringify({ services: { identity: { smoke: '/', metrics: true, inputs: ['services/identity/'] } } }));
   write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } }));
+  write('.github/workflows/ci.yaml', 'on: pull_request\n');
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'base');
   if (otherRoot) {
@@ -70,10 +71,10 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [] }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [] }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], linear: [], merges: [], labels: [], tokens: 0, holds: [], order: [] };
-  const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
+  const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
   const server = createServer((req, res) => {
     let body = '';
     req.on('data', (d) => { body += d; });
@@ -95,13 +96,19 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
         return send(400, { errors: [{ message: 'unknown' }] });
       }
-      if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') return send(200, pr);
+      if (url.pathname === '/repos/o/r/pulls/1' && req.method === 'GET') {
+        // The read just before the merge sees the base as it is by then.
+        if (baseAtMerge && req.headers.authorization === 'Bearer gh-token' && (seen.prReads = (seen.prReads ?? 0) + 1) === 3) return baseAtMerge === 'unread' ? send(502, { message: 'Bad Gateway' }) : send(200, { ...pr, base: { ...pr.base, ref: baseAtMerge } });
+        return send(200, pr);
+      }
       if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return issues === 'down' ? send(502, { message: 'Bad Gateway' }) : send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.filter((i) => !i.unlabelled).map(({ closed_by, ...i }) => i) : []);
       const evs = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}/events`);
       if (evs) return send(200, page > 1 ? [] : [{ event: 'closed', actor: evs.closed_by, commit_id: evs.commit_id ?? null }]);
       const one = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}`);
       if (one && req.method === 'GET') return send(200, one);
-      if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && url.searchParams.get('state') === 'open' ? [{ number: 1 }] : []);
+      if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && page === 1 ? [{ number: 1 }, ...(url.searchParams.get('state') === 'all' ? branchPrs.map((number) => ({ number })) : [])] : []);
+      if (url.pathname === `/repos/o/r/commits/${head}/pulls`) return send(200, page === 1 ? [{ number: 1 }, ...shaPrs.map((number) => ({ number }))] : []);
+      if (url.pathname === '/repos/o/r/issues/1/events') return send(200, page === 1 ? prEvents : []);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'GET') return send(200, page === 1 ? comments : []);
       if (url.pathname === '/repos/o/r/issues/1/comments' && req.method === 'POST') {
         if (prCommentStatus !== 201) return send(prCommentStatus, { message: 'Server Error' });
@@ -116,6 +123,8 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         return send(200, { total_count: all.length + hiddenRuns, check_runs: all.slice((page - 1) * 100, page * 100).map((r, i) => ({ id: (page - 1) * 100 + i, ...r })) });
       }
       if (url.pathname === `/repos/o/r/commits/${head}/statuses`) return send(200, headStatuses.slice((page - 1) * 100, page * 100));
+      if (url.pathname === '/repos/o/r/actions/runs' && req.method === 'GET') return send(200, url.searchParams.get('head_sha') !== head ? { total_count: 0, workflow_runs: [] } : { total_count: workflowRuns.length, workflow_runs: workflowRuns.slice((page - 1) * 100, page * 100).map((w, i) => ({ id: 1000 + i, head_sha: head, head_branch: 'fix/tru-9', head_repository: { full_name: 'o/r' }, created_at: '2026-12-06T10:00:00Z', pull_requests: w.event === 'pull_request' ? [{ number: 1, base: { ref: 'main' } }] : [], ...w })) });
+      if (url.pathname === `/repos/o/r/commits/${head}/check-suites`) return send(200, { total_count: suites, check_suites: [] });
       const jobsOf = url.pathname.match(/^\/repos\/o\/r\/actions\/runs\/(\d+)\/jobs$/);
       if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ ...checkRuns.find((r) => r.id === id), id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
@@ -157,20 +166,21 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
   const event = join(p.root, 'event.json');
   writeFileSync(event, JSON.stringify({ repository: { id: 1 }, workflow_run: { head_sha: p.head, pull_requests: [{ number: 1, base: { repo: { id: 1 } } }] } }));
-  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', SDLC_HOLD_RETRY_MS: '1', ...(switchValue ? { SDLC_AUTO_MERGE: switchValue } : {}), ...(branch ? { BRANCH: branch } : {}) };
+  const env = { GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', SDLC_HOLD_RETRY_MS: '1', SDLC_WORKFLOWS: workflows, ...(switchValue ? { SDLC_AUTO_MERGE: switchValue } : {}), ...(branch ? { BRANCH: branch } : {}) };
   const prep = await run(p.checkout, env, ['prepare', '--out', out]);
   const outputs = Object.fromEntries(readFileSync(ghOut, 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
   let fin = null;
-  if (outputs.act === 'true') {
+  // As in Actions: a failed prepare skips the steps after it.
+  if (outputs.act === 'true' && prep.code === 0) {
     if (answer) writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
     if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(typeof prepared === 'function' ? prepared(p.head) : prepared));
     fin = await run(p.checkout, { ...env, MERGE_APP_ID: '42', MERGE_APP_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }) }, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
@@ -223,8 +233,11 @@ test('a pending check holds the decision: nothing is judged, posted or merged', 
 });
 
 test("the job's own check run isn't waited on", async () => {
-  const { outputs } = await scenario({ checkRuns: [{ name: 'ci', status: 'completed', conclusion: 'success' }, { name: 'auto-merge', status: 'in_progress', details_url: 'https://github.example/o/r/actions/runs/99/job/1' }] });
-  assert.equal(outputs.act, 'true');
+  const checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }, { id: 500, name: 'auto-merge', status: 'in_progress' }];
+  assert.equal((await scenario({ checkRuns, jobs: { 99: [500] } })).outputs.act, 'true');
+  // Known by the id Actions gives the job, not by a details_url anyone can write.
+  const named = await scenario({ checkRuns: [checkRuns[0], { ...checkRuns[1], details_url: 'https://github.example/o/r/actions/runs/99/job/1' }] });
+  assert.equal(named.outputs.act, 'false');
 });
 
 test('a failing check is recorded on the ticket without holding it, and can be decided again once it passes', async () => {
@@ -639,15 +652,29 @@ test('switched off: nothing is decided, posted or held; the owner is asked once'
   assert.equal(isFinal({ checks: [{ name: 'switched_on', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'x' }] }), false);
 });
 
-test("check runs read only in part, or holds that can't be read, decide nothing", async () => {
+test("holds that can't be read decide nothing", async () => {
+  const { prep, outputs, seen } = await scenario({ holdReadStatus: 500 });
+  assert.equal(prep.code, 2);
+  assert.equal(outputs.act, undefined);
+  assert.deepEqual([seen.merges, seen.prComments], [[], []]);
+});
+
+test("check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full", async () => {
   const green = Array.from({ length: 2000 }, (_, i) => ({ name: `g${i}`, status: 'completed', conclusion: 'success' }));
-  for (const over of [{ checkRuns: green }, { hiddenRuns: 1 }, { holdReadStatus: 500 }]) {
+  const ok = { path: '.github/workflows/ci.yaml', event: 'push', status: 'completed', conclusion: 'success' };
+  const contexts = Array.from({ length: 10001 }, (_, i) => ({ context: `c${i % 11}`, state: 'success' }));
+  for (const [over, said] of [[{ checkRuns: green }, /check-runs/], [{ hiddenRuns: 1 }, /check-runs/], [{ workflowRuns: Array(1001).fill(ok) }, /actions\/runs/], [{ headStatuses: contexts }, /statuses/]]) {
     const { prep, outputs, seen } = await scenario(over);
-    assert.equal(prep.code, 2, Object.keys(over)[0]);
-    if (!over.holdReadStatus) assert.match(prep.stderr, /Couldn't read all of \/commits\/[0-9a-f]{40}\/check-runs/);
-    assert.equal(outputs.act, undefined);
-    assert.deepEqual([seen.merges, seen.prComments], [[], []]);
+    assert.equal(prep.code, 0, prep.stderr);
+    assert.deepEqual(outputs, { act: 'true', assess: 'false' }, String(said));
+    assert.deepEqual(seen.merges, []);
+    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, new RegExp(`^The checks at the head couldn't be read in full: more than can be read of .*${said.source}`));
   }
+});
+
+test('a listed workflow run on another event, still running, holds nothing up', async () => {
+  const runs = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }, { path: '.github/workflows/ci.yaml', event: 'workflow_dispatch', status: 'queued', conclusion: null }];
+  assert.equal((await scenario({ workflowRuns: runs })).seen.merges.length, 1);
 });
 
 test('a failing run on the second page of check runs is seen', async () => {
@@ -668,4 +695,114 @@ test('a head that skips CI, or a GitHub Actions run no workflow run lists, fails
   assert.match(recordIn(skipped.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /CI skipped by the head commit/);
   const forged = await scenario({ checkRuns: [{ id: 3, name: 'ci', status: 'completed', conclusion: 'success', app: { slug: 'github-actions' }, details_url: 'https://github.example/o/r/actions/runs/5/job/3' }] });
   assert.match(recordIn(forged.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci \(made outside any workflow run's jobs\)/);
+});
+
+test('CI that never ran at the head merges nothing, whatever statuses say, and names the workflow', async () => {
+  const statuses = [{ context: 'ci', state: 'success' }, { context: 'pr-review', state: 'success' }];
+  for (const over_ of [
+    [{ workflowRuns: [], checkRuns: [], headStatuses: statuses }, 1],
+    [{ workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'workflow_dispatch', status: 'completed', conclusion: 'success' }] }, 0],
+    [{ workflowRuns: [{ path: '.github/workflows/other.yaml', event: 'push', status: 'completed', conclusion: 'success' }] }, 1],
+    [{ workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'push', status: 'completed', conclusion: 'cancelled' }] }, 0],
+  ]) {
+    // CI that never started fails the job, after the record names the workflow on the PR and the ticket.
+    const [over, code] = over_;
+    const { seen, prep, fin } = await scenario(over);
+    assert.equal(prep.code, 0, prep.stderr);
+    assert.equal(fin.code, code, fin.stderr);
+    if (code) assert.match(fin.stdout, /`workflows` input names ci\.yaml, which never started at [0-9a-f]{7}/);
+    assert.ok(seen.linear.some((l) => /ci\.yaml \(no successful pull_request run/.test(JSON.stringify(l))));
+    assert.deepEqual(seen.merges, [], JSON.stringify(over));
+    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci\.yaml \(no successful pull_request run at the head for this PR/);
+  }
+  // Another PR of the same head into another base, another commit, or a push of another branch, proves nothing.
+  const ci = { path: '.github/workflows/ci.yaml', status: 'completed', conclusion: 'success' };
+  for (const w of [{ ...ci, event: 'pull_request', pull_requests: [{ number: 77, base: { ref: 'evil-base' } }] }, { ...ci, event: 'pull_request', pull_requests: [{ number: 1, base: { ref: 'evil-base' } }] }, { ...ci, event: 'pull_request', head_sha: '0'.repeat(40) }, { ...ci, event: 'push', head_branch: 'evil' }, { ...ci, event: 'push', head_repository: { full_name: 'x/r' } }]) {
+    const { seen } = await scenario({ workflowRuns: [w], checkRuns: [], headStatuses: statuses });
+    assert.deepEqual(seen.merges, [], JSON.stringify(w));
+  }
+  // A push run can't count, though GitHub lists the branch's open PR on it: a path filter on a
+  // push compares only with the push before it.
+  assert.deepEqual((await scenario({ workflowRuns: [{ ...ci, event: 'push', pull_requests: [{ number: 1, base: { ref: 'main' } }] }] })).seen.merges, []);
+  // Another PR of the head commit, found by its sha whatever its branch is called now.
+  assert.deepEqual((await scenario({ workflowRuns: [{ ...ci, event: 'pull_request' }], shaPrs: [5] })).seen.merges, []);
+  // GitHub lists every open PR of the branch on a run, whichever triggered it: a second PR of
+  // the same branch into a gutted base, open or closed since, makes the PR's runs unusable.
+  const twoPrs = [{ number: 2, base: { ref: 'evil-base' } }, { number: 1, base: { ref: 'main' } }];
+  for (const branchPrs of [[2], [3]]) {
+    const { seen } = await scenario({ workflowRuns: [{ ...ci, event: 'pull_request', pull_requests: twoPrs }], checkRuns: [], headStatuses: statuses, branchPrs });
+    assert.deepEqual(seen.merges, []);
+    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, new RegExp(`PR #${branchPrs[0]} also came from fix/tru-9`));
+  }
+  // Any change of base, by hand or by GitHub, and no pull_request run can be shown to have run against this one, whenever it started.
+  for (const event of ['base_ref_changed', 'automatic_base_change_succeeded', 'automatic_base_change_failed', 'base_ref_force_pushed', 'base_ref_deleted']) {
+    const { seen } = await scenario({ workflowRuns: [{ ...ci, event: 'pull_request', created_at: '2026-12-06T11:00:04Z' }], prEvents: [{ event, created_at: '2026-12-06T11:00:00Z' }] });
+    assert.deepEqual(seen.merges, [], event);
+    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /PR #1's base was changed/);
+  }
+  // A caller listing no workflows merges nothing either.
+  const none = await scenario({ workflows: '' });
+  assert.deepEqual(none.seen.merges, []);
+  assert.match(recordIn(none.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /`workflows` input lists none/);
+  // Every listed file, by name or by path, on push or pull_request.
+  const both = await scenario({ workflows: '.github/workflows/ci.yaml,gate.yaml', workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }, { path: '.github/workflows/gate.yaml@refs/pull/1/merge', event: 'pull_request', status: 'completed', conclusion: 'success' }] });
+  assert.equal(both.seen.merges.length, 1);
+});
+
+test('a listed workflow still running at the head is waited for', async () => {
+  const { outputs, prep, seen } = await scenario({ workflowRuns: [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'queued', conclusion: null }] });
+  assert.deepEqual(outputs, { act: 'false', assess: 'false' });
+  assert.match(prep.stdout, /Waiting for 1 checks at .*: ci\.yaml/);
+  assert.deepEqual(seen.prComments, []);
+});
+
+test("1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing", async () => {
+  const flood = Array.from({ length: 1000 }, () => ({ context: 'ci', state: 'success' }));
+  for (const [over, said] of [[{ suites: 1000 }, /1000 check suites at the head/], [{ headStatuses: flood }, /1000 statuses in ci/]]) {
+    const { seen, outputs } = await scenario(over);
+    assert.deepEqual(outputs, { act: 'true', assess: 'false' });
+    assert.deepEqual(seen.merges, []);
+    const record = recordIn(seen.prComments[0]);
+    const green = record.checks.find((c) => c.name === 'checks_green');
+    assert.match(green.detail, /^The checks at the head couldn't be read in full: /);
+    assert.match(green.detail, said);
+    // Not final: once read in full, a later run decides again.
+    assert.equal(isFinal(record), false);
+  }
+  assert.equal((await scenario({ suites: 999, headStatuses: flood.slice(1) })).seen.merges.length, 1);
+});
+
+test('a base changed between the decision and the merge stops the merge', async () => {
+  const { seen } = await scenario({ baseAtMerge: 'evil-base' });
+  assert.deepEqual(seen.merges, []);
+  assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'merged').detail, /the PR's base is now evil-base, not main as judged/);
+});
+
+test("a base that can't be read just before the merge merges nothing, holds nothing and shows red", async () => {
+  const { seen, fin } = await scenario({ baseAtMerge: 'unread' });
+  assert.deepEqual(seen.merges, []);
+  const record = recordIn(seen.prComments[0]);
+  assert.match(record.checks.find((c) => c.name === 'merged').detail, /couldn't read the PR's base before merging \(502\)/);
+  assert.equal(isFinal(record), false);
+  assert.deepEqual([seen.holds, seen.labels], [[], []]);
+  assert.equal(fin.code, 1);
+});
+
+test('a `workflows` input that lists nothing, or a file the base has no workflow of, is recorded and then fails the job', async () => {
+  const misspelled = await scenario({ workflows: 'ci.yml' });
+  assert.equal(misspelled.prep.code, 0, misspelled.prep.stderr);
+  assert.equal(misspelled.fin.code, 1);
+  assert.match(misspelled.fin.stdout, /names ci\.yml, which isn't a workflow file on main/);
+  assert.match(recordIn(misspelled.seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, /ci\.yml \(.*the `workflows` input names it wrongly\)/);
+  assert.ok(misspelled.seen.linear.some((l) => /ci\.yml \(no successful pull_request run/.test(JSON.stringify(l))));
+  const none = await scenario({ workflows: '' });
+  assert.equal(none.fin.code, 1);
+  assert.match(none.fin.stdout, /lists no CI workflows/);
+  assert.equal(none.seen.prComments.length, 1);
+  const ok = await scenario();
+  assert.deepEqual([ok.prep.code, ok.fin.code], [0, 0]);
+  // Where finish won't run, prepare fails the job itself.
+  const off = await scenario({ workflows: 'ci.yml', switchValue: 'off' });
+  assert.deepEqual([off.outputs.act, off.prep.code, off.fin], ['false', 1, null]);
+  assert.match(off.prep.stdout, /names ci\.yml, which isn't a workflow file on main/);
 });

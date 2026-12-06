@@ -228,17 +228,39 @@ async function context(out) {
   const prior = priorDecisions(comments);
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
+  // GitHub lists check runs from only the newest 1,000 suites, takes no 1,001st status in a context, and
+  // lists at most 1,000 workflow runs for a commit: a head past any of those can't be read in full.
+  const capped = [];
+  const suites = (await gh(`/commits/${head}/check-suites?per_page=1`)).json?.total_count ?? 0;
+  if (suites >= 1000) capped.push(`${suites} check suites at the head`);
+  const full = (path, key, max) => (capped.length ? [] : pages(path, key, max).catch((e) => {
+    if (!/^Couldn't read all of /.test(e.message)) throw e;
+    capped.push(e.message.replace(/^Couldn't read all of /, 'more than can be read of '));
+    return [];
+  }));
   // Every run, not the latest per name: only a re-run of the same job hides a failure.
-  const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
-  const statuses = await pages(`/commits/${head}/statuses`, null, 100);
-  const own = `/actions/runs/${env.GITHUB_RUN_ID}/`;
-  const checks = { checkRuns: runs.filter((r) => !String(r.details_url ?? '').includes(own)), statuses };
+  const runs = await full(`/commits/${head}/check-runs?filter=all`, 'check_runs');
+  const statuses = await full(`/commits/${head}/statuses`, null, 100);
+  const workflowRuns = await full(`/actions/runs?head_sha=${head}`, 'workflow_runs', 10);
+  const perContext = new Map();
+  for (const s of statuses) perContext.set(s.context, (perContext.get(s.context) ?? 0) + 1);
+  for (const [ctx, n] of perContext) if (n >= 1000) capped.push(`${n} statuses in ${ctx}`);
+  // This job's own check runs, by the ids Actions gives its jobs: a details_url is the poster's to choose.
+  const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
+  const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean);
+  // What tells this PR's pull_request runs apart: any other PR from its branch, and any change of its base.
+  // By the branch's name and by the head commit, which a branch rename can't change.
+  const byBranch = await full(`/pulls?state=all&head=${encodeURIComponent(`${pr.head.repo.full_name.split('/')[0]}:${pr.head.ref}`)}`);
+  const bySha = await full(`/commits/${head}/pulls`);
+  const otherPrs = [...new Set([...byBranch, ...bySha].map((p) => p.number))].filter((n) => n !== pr.number);
+  // Any change to the base: retargeted, force-pushed, deleted and recreated.
+  const baseChanged = (await full(`/issues/${pr.number}/events`)).some((e) => /^(base_ref_|automatic_base_change_)/.test(String(e.event)));
+  const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped, pr: { ...pr, otherPrs, baseChanged } };
   // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
   for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
     for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) Object.assign(r, { workflowRun: id, status: j.status, conclusion: j.conclusion });
   }
   const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
-  const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
 
   // The head GitHub has for the PR, never the branch as it is by now.
   const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
@@ -259,7 +281,22 @@ async function context(out) {
   git(['checkout', '--quiet', '--detach', head]);
   // A head that told Actions to skip its workflows has nothing honest to judge.
   if (/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im.test(git(['log', '-1', '--format=%B', head]))) checks.statuses.push({ context: 'CI skipped by the head commit', state: 'failure' });
-  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: checksAtHead(checks), round: prior.length + 1 };
+  const ci = checksAtHead(checks);
+  // Listed workflows still running at the head, as the rules count them; a capped read is decided now.
+  pending.push(...ci.pending.filter((p) => ci.required.includes(p)));
+  const waiting = pending.length && !capped.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
+  // Listed files the base has no workflow of: named wrongly, not CI that never started.
+  const misnamed = ci.unmatched.filter((f) => spawnSync('git', ['cat-file', '-e', `origin/${pr.base.ref}:.github/workflows/${f}`]).status !== 0);
+  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
+}
+
+// A broken `workflows` input, or CI that never started: finish records it, then fails the job.
+function brokenInput(c) {
+  if (c.checks.capped.length) return null;
+  if (!c.checks.required.length) return "The Auto-merge caller's `workflows` input lists no CI workflows";
+  const ran = c.checks.unmatched.filter((f) => !c.misnamed.includes(f));
+  const said = [c.misnamed.length && `names ${c.misnamed.join(', ')}, which isn't a workflow file on ${c.pr.base.ref}`, ran.length && `names ${ran.join(', ')}, which never started at ${c.head.slice(0, 7)}`].filter(Boolean);
+  return said.length ? `The Auto-merge caller's \`workflows\` input ${said.join('; it ')}` : null;
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -337,12 +374,15 @@ export async function prepare(out) {
   if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
-  // finish decides again; only an unread suspension list fails this job.
+  // finish decides again and fails the job on a broken input once its record is posted:
+  // a failed prepare would skip it. Only where finish won't run does prepare fail.
   process.exitCode = 0;
-  if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
+  const broken = brokenInput(c);
+  if (broken) summary(broken);
+  if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); if (broken) process.exitCode = 1; return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
   if (off) { // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
-    summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false');
+    summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); if (broken) process.exitCode = 1;
     const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
     if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
       try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.` } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
@@ -395,7 +435,11 @@ async function mergeHead(pr, head) {
     if (!env.MERGE_APP_ID || !env.MERGE_APP_KEY) throw new Error('The merge App isn\'t set up (repo variable SDLC_MERGE_APP_ID, secret SDLC_MERGE_APP_KEY in the sdlc-auto-merge Environment)');
     token = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY });
   } catch (e) { return { ok: false, status: 0, json: { message: e.message } }; }
-  // GitHub refuses it if the head has moved past the commit judged.
+  // GitHub refuses it if the head has moved past the commit judged; the PUT can't name the
+  // base, so look again just before it.
+  const now = await gh(`/pulls/${pr.number}`, { allowFail: true }).catch(() => null);
+  if (!now?.ok || !now.json?.base?.ref) return { ok: false, status: -1, json: { message: `couldn't read the PR's base before merging (${now?.status ?? 'no answer'})` } };
+  if (now.json.base.ref !== pr.base.ref) return { ok: false, status: 409, json: { message: `the PR's base is now ${now.json.base.ref}, not ${pr.base.ref} as judged` } };
   try {
     return await http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
   } catch (e) {
@@ -471,6 +515,8 @@ export async function finish(out, answerPath) {
     }
   }
   summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
+  const broken = brokenInput(c);
+  if (broken) { summary(broken); process.exitCode = 1; }
   // One line per decision, to count them by result and failed rule.
   log(`sdlc-merge-decision ${JSON.stringify({ repo: env.GITHUB_REPOSITORY, pr: c.pr.number, head: c.head, ticket: record.ticket, round: record.round, result: record.result, failed: record.checks.filter((x) => !x.pass).map((x) => x.name), merge_commit: record.inputs.merge_commit ?? null })}`);
   return 0;

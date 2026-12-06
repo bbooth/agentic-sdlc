@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-69",
+  "round": 3,
+  "result": "fail",
+  "recorded_at": "2026-12-06T18:29:58.669Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "55a965e",
+    "build_record": ".sdlc/records/TRU-69/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/build-3.json says pass at 8b3b950"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 8b3b950"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 55a965e"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 55a965e"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-1 is not_met (The literal case passes and its test can fail. A head with no listed-workflow run (statuses posted by hand, workflow_dispatch only, another file, or a cancelled run) does not merge, and checks_green names ci.yaml. The new guards also hold up under mutation. Dropping the head_branch check, the otherPrs check or the base_ref_changed check each makes the test fail. A second PR from the branch, open or closed (merged or not), blocks the merge with 'fix/tru-9 also has PR #N'. Against real GitHub, pulls?state=all&head=owner:branch still lists a closed PR whose branch was deleted, so deleting the branch and recreating it does not hide the other PR. Errors from the new reads (pulls, events) throw in context(), so nothing merges; it fails closed. A list longer than 20 pages also throws, so it fails closed too. The retarget guard does not establish its premise, though. It compares the run's created_at with the base_ref_changed time. On real bbooth/agentic-sdlc PRs, a pull_request run's created_at comes 2 to 4 seconds after the event that started it (PR 28: opened 21:24:01, run created 21:24:05). So a script can open a PR into a gutted base, or push to one, and retarget it to main within that gap. The run that ran the gutted base's file would then be created after the base change. Its pull_requests array, filled when it is read, shows the PR with base main, so it counts. This is the class of bypass that failed round 2. I could not reproduce it end to end, because creating PRs is outside the read-only access I have. Two other base changes are also not covered: an automatic retarget after a base branch is merged and deleted (a different timeline event, automatic_base_change_succeeded), and a base change between the decision and the merge PUT. Neither was observed.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "8 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "4 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow passed: node --test --test-name-pattern=\"^CI that never ran at the head merges nothing, whatever statuses say, and names the workflow$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green passed: node --test --test-name-pattern=\"^each listed workflow needs\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing passed: node --test --test-name-pattern=\"^1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full passed: node --test --test-name-pattern=\"^check runs, statuses or workflow runs past what GitHub lists\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/check-merge.mjs:137: a pull_request run counts if its created_at is after the PR's last base_ref_changed, but on real GitHub a run is created 2 to 4 s after the event that started it (bbooth/agentic-sdlc PRs 22-29). A PR opened into, or pushed to, a gutted base and retargeted to main within that gap gets a run of the gutted base's ci.yaml with created_at after the change. pull_requests, filled at read time, shows base main, so the run counts. The test only covers a run created an hour before the change. Not reproduced end to end (no write access to make PRs)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:137: a pull_request run counts if its created_at is after the PR's last base_ref_changed, but on real GitHub a run is created 2 to 4 s after the event that started it (bbooth/agentic-sdlc PRs 22-29). A PR opened into, or pushed to, a gutted base and retargeted to main within that gap gets a run of the gutted base's ci.yaml with created_at after the change. pull_requests, filled at read time, shows base main, so the run counts. The test only covers a run created an hour before the change. Not reproduced end to end (no write access to make PRs)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:253: only base_ref_changed counts as a change of base. GitHub's automatic retarget, when a base branch is merged and deleted with delete_branch_on_merge on, is a separate automatic_base_change_succeeded event, so an earlier run against the deleted base would still count. delete_branch_on_merge is off on the owner's repos today. I also couldn't confirm that the /issues/{n}/events API (as opposed to the timeline API) returns base_ref_changed, because no bbooth PR has one."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:422: the merge PUT pins only the head sha, not the base. If the PR is retargeted between finish's context() read and the merge, it is merged into a base it was not judged against: different config, different CI. This is a check-then-act gap that predates this ticket."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow: pass 1 fail 0. In a scratch worktree, the test fails if the otherPrs guard is removed, if the baseChangedAt guard is replaced with true, or if the head_branch check is removed. Changing > to >= still passes, so equal timestamps are not tested (the code excludes them).",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green: pass 1 fail 0",
+    "AC-1 inspection npm test at 55a965e (scratch worktree): 193/193 pass. Running bare node --test over all files without SDLC_CONFIG fails 17 tests, but those are unrelated to this ticket and the targeted tests pass without it.",
+    "AC-1 inspection gh api repos/bbooth/lab-notebook/pulls?state=all&head=bbooth:dependabot/github_actions/actions-e362b5ae40: Lists closed PR #324 although its branch no longer exists. The head filter is case-sensitive on the branch name and matches 'docs%2F'-encoded names.",
+    "AC-1 inspection gh api repos/bbooth/agentic-sdlc/actions/runs?head_sha=<PR head>&event=pull_request for PRs 22-29: Each run's created_at is 2 to 4 s after the PR's created_at (e.g. PR 28 21:24:01 to 21:24:05, PR 29 03:44:39 to 03:44:41). Merged PRs' runs show pull_requests [].",
+    "AC-1 inspection gh api repos/bbooth/{agentic-sdlc,lab-notebook,booking}: delete_branch_on_merge is false on the owner's repos, so automatic retargets do not happen there today. No PR in their timelines has a base change, so I could not confirm that GitHub's /issues/{n}/events reports base_ref_changed.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing: pass 1 fail 0. Fails with `suites >= 1000` or `n >= 1000` disabled.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full: Passes as part of the full suite (193/193)."
+  ]
+}

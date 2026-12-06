@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-69",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-06T18:41:00.563Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "44788a8",
+    "build_record": ".sdlc/records/TRU-69/build-4.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/build-4.json says pass at da24f7c"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since da24f7c"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 44788a8"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 44788a8"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "8 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow passed: node --test --test-name-pattern=\"^CI that never ran at the head merges nothing, whatever statuses say, and names the workflow$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a base changed between the decision and the merge stops the merge passed: node --test --test-name-pattern=\"^a base changed between the decision and the merge stops the merge$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green passed: node --test --test-name-pattern=\"^each listed workflow needs\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing passed: node --test --test-name-pattern=\"^1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full passed: node --test --test-name-pattern=\"^check runs, statuses or workflow runs past what GitHub lists\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "4 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/self-auto-merge.yaml:31: the self caller must add workflows: ci.yaml gate.yaml when it re-pins past this change. Its pinned version (f313407) rejects the input today."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:136: a push run counts even with other PRs from the branch or a changed base, and it runs the branch's ci.yaml as of the fork point on the head alone. If main has strengthened ci.yaml since the branch forked, a stale branch can pass the older CI and never run the merge result. An edit to ci.yaml on the branch is still caught: .github/ changes go to the owner. Not a bypass of AC-1 as written, which accepts push runs."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:422: the base re-read narrows the check-then-act gap to the time between one GET and the merge PUT, but doesn't close it, because the PUT can't pin the base. A retarget in that window still merges into an unjudged base. Not observed."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:149: a retargeted PR, or a second PR from a branch, fails checks_green, which is not final. So each later run fails it again and the owner is never asked; the PR sits unmerged with only the PR comment to say why."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:CI that never ran at the head merges nothing, whatever statuses say, and names the workflow: pass 1 fail 0. It fails (pass 0 fail 1) when any one of these is removed: !pr.baseChanged, the automatic_base_change_* match, the otherPrs check, the head_branch check, the head_repository check, or push runs counting.",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:a base changed between the decision and the merge stops the merge: pass 1 fail 0. Fails with the re-read in mergeHead disabled.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:each listed workflow needs a successful push or pull_request run at the head; a capped read is never green: pass 1 fail 0",
+    "AC-1 inspection gh api repos/bbooth/lab-notebook/issues/events and repos/bbooth/lab-notebook/issues/{15,18,84}/events: The repo-wide list has base_ref_changed for #15 and #18, and base_ref_deleted for #84. The per-PR endpoint returns base_ref_changed for #15 and #18, then merged. #84 was closed one second after base_ref_deleted. This confirms the endpoint the code reads reports manual base changes.",
+    "AC-1 inspection docs.github.com/en/rest/using-the-rest-api/issue-event-types: The documented PR event names are base_ref_changed, automatic_base_change_succeeded and automatic_base_change_failed, matching the code. The page's availability cells came through empty, so availability was confirmed against the live API instead (above).",
+    "AC-1 inspection npm test in scratch worktree at 44788a8: 194/194 pass",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:1,000 check suites, or 1,000 statuses in one context, can't be read in full and merge nothing: pass 1 fail 0. Fails with `suites >= 1000` or `n >= 1000` replaced by false.",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full: pass 1 fail 0"
+  ]
+}

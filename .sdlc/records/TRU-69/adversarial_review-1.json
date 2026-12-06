@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-69",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-06T18:48:00.582Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "7bc6dfd",
+    "verify_record": ".sdlc/records/TRU-69/verify-4.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-69/verify-4.json says pass at 44788a8"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 44788a8"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 7bc6dfd"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 7bc6dfd"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "8 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [operability] README.md:130: step 4 says to list every workflow that runs on the repo's PRs under `with.workflows`, and each listed file must pass at the head (check-merge.mjs:150). Some PR workflows have `pull_request.paths` filters, such as lab-notebook's ios.yaml and android.yaml. If an owner lists them as told, every PR that doesn't touch mobile/ or proto/ has no run of those files. checks_green then fails as 'ios.yaml (no successful run at the head ...)', which is non-final: the owner is never asked, the run stays green, and the PR never merges. The README and the template comment should say to list only workflows that run on every PR. A path-filtered workflow is still covered by the check-run rules."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:252: otherPrs finds other PRs only by their current head label (owner:ref). This only matters if GitHub rewrites an open PR's head ref when its branch is renamed, and I couldn't confirm that without a write. If it does, this sequence works: the agent opens PR2 from branch X into a gutted branch, which gives a successful pull_request run R with head_branch X at sha S. The agent renames X to Z while PR2 is still open, recreates X at S, and opens PR1 from X into main using GITHUB_TOKEN, which starts no run. The query head=owner:X then no longer returns PR2. R's read-time pull_requests array lists only PR1, so R counts as PR1's run. Fix: also list the PRs tied to the head sha (/commits/{sha}/pulls), since a rename can't change that.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:253: baseChanged looks only for base_ref_changed and automatic_base_change_*. It ignores base_ref_force_pushed and base_ref_deleted, and lab-notebook's own events show base_ref_deleted happens. A base branch rewritten in place (force-pushed to add a gutted ci.yaml, then restored, or deleted and recreated before a reopen) keeps the same ref name. So a pull_request run that used the gutted file still counts, which is looser than the README's 'the PR's base never changed'. This needs write access to the base, so it isn't reachable for a protected main; it is reachable for other enabled bases such as lab-notebook's ux. Fix: treat any base_ref_* event as a base change.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:136: ours() counts a pull_request run whenever pr.otherPrs or pr.baseChanged is missing, so an absent field fails open. The CLI path (check-merge.mjs:466) passes GitHub's plain pull request JSON, which has neither field. With that input, the round-1 and round-2 attacks (a second PR from the branch, or the read-time pull_requests array) pass checks_green again. Fix: count pull_request runs only when otherPrs is an empty array and baseChanged === false.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:137: a push run counts as evidence that CI ran. In lab-notebook (push runs on main and ux) and booking, ci.yaml's paths-filter uses base: github.ref_name for push events, so it compares only against event.before. If the agent makes the last push to ux a trivial change, the push run skips every test job and still concludes success. That satisfies ci.yaml for a ux->main PR, whose pull_request runs never count because ux has had other PRs. Only the separate all-check-runs-green rule still stands in the way, and it misses pull_request jobs that haven't been created yet when the push run's completion starts the decision.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:130: step 4 says to list every workflow that runs on the repo's PRs under `with.workflows`, and each listed file must pass at the head (check-merge.mjs:150). Some PR workflows have `pull_request.paths` filters, such as lab-notebook's ios.yaml and android.yaml. If an owner lists them as told, every PR that doesn't touch mobile/ or proto/ has no run of those files. checks_green then fails as 'ios.yaml (no successful run at the head ...)', which is non-final: the owner is never asked, the run stays green, and the PR never merges. The README and the template comment should say to list only workflows that run on every PR. A path-filtered workflow is still covered by the check-run rules.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "README.md step 4 and the template header both say to list every workflow that runs on the repo's PRs, and say nothing about path filters. lab-notebook's ios.yaml and android.yaml (read with gh api) have pull_request.paths filters, so GitHub creates no run of them on a PR that touches none of those paths. In checksAtHead (check-merge.mjs:143-151), a listed file with no matching run lands in `failing`, so checks_green fails. isFinal (auto-merge.mjs:151-154) returns false when checks_green is the only failed check, so ownerNeeded stays false and nobody is asked. That PR can then never merge on its own, and the owner is never told. One correction: the finding says the run stays green, but I did not check the job's exit code for this case. The stuck merge and the owner never being asked are confirmed.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:141: two caller mistakes fail checks_green alone, which is non-final. One is a caller re-pinned without `workflows` ('lists none'). The other is a misspelled file, such as `ci.yml` for `ci.yaml`, which reads the same as CI not having run (line 150). Every listed workflow's completion posts another non-final record on the PR and the ticket, but the run is green and the owner is never asked. A broken setting looks like a slow PR forever. Fail the job, or mark the record final, when the input is empty or a listed file matches no workflow run at the head, and say that the name matched nothing.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:422-423: if the new base re-read fails (a timeout, or a 5xx with allowFail), `now` has no base.ref. The merge is then reported as 'GitHub refused the merge (409): the PR's base is now unknown, not main as judged'. That message doesn't match APP_FAILED, so isFinal treats it as final: a hold is posted, the owner is asked and the ticket gets 'Waiting on owner', all for a read that failed while the base never changed. Report an unread PR the way NO_APP/NO_ANSWER are (non-final, run red), and keep the 409 for a base that really moved.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:253: the new reads of `/pulls?state=all&head=` and `/issues/N/events` use bare `pages()`, not the `full()` wrapper. A PR with more than 2,000 events throws 'Couldn't read all of /issues/N/events' from context(). Prepare then fails red with no record and fails the same way on every re-run, instead of being reported as a capped read like the check reads at lines 242-244. README.md:103 also lists only the suite and status caps, not the 1,000 workflow-run cap (line 244) that leads to the same outcome.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

@@ -95,7 +95,10 @@ export function readAssessment(text) {
 
 // Every check on the head commit: each check run (only a re-run in its own workflow
 // run replaces one) and every commit status. `ignore` leaves out the job's own.
-export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false }) {
+// A workflow run's file, or a file the caller's `workflows` input names, as `ci.yaml`.
+export const workflowFile = (w) => String(w?.path ?? w ?? '').replace(/@.*$/, '').replace(/^\.github\/workflows\//, '');
+
+export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false, required, workflowRuns = [], capped = [], pr }) {
   const pending = [];
   const failing = [];
   let count = 0;
@@ -124,7 +127,33 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
     else if (state === 'pending') pending.push(ctx);
     else if (state !== 'success') failing.push(`${ctx} (${state})`);
   }
-  return { count, pending, failing };
+  // CI ran only if a pull_request run of each listed workflow passed at the head, for this PR
+  // from its own branch and repo: a GITHUB_TOKEN push starts none, and any branch can post
+  // statuses and check runs. A pull_request run runs its base's workflow file, and GitHub fills
+  // its pull_requests in when read, with every open PR of the branch: so it counts only while
+  // no other PR ever came from the branch or the head commit, and the PR's base never changed
+  // (a run's timestamp can't show which base it ran against). Missing facts count nothing.
+  const ours = (w) => Boolean(pr) && Array.isArray(pr.otherPrs) && pr.otherPrs.length === 0 && pr.baseChanged === false
+    && w.event === 'pull_request' && w.head_sha === pr.head?.sha && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name
+    && (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref);
+  // Listed files with no run at all at the head: CI never started, or the input names a file wrongly.
+  const unmatched = [];
+  if (required) {
+    required = required.map(workflowFile);
+    if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
+    for (const file of required) {
+      const ran = workflowRuns.filter((w) => workflowFile(w) === file && ours(w));
+      if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
+      if (ran.some((w) => w.status !== 'completed')) { pending.push(file); continue; }
+      if (!workflowRuns.some((w) => workflowFile(w) === file)) unmatched.push(file);
+      // Say why this PR's pull_request runs couldn't count, when that's why.
+      const why = pr?.otherPrs?.length ? `; PR ${list(pr.otherPrs.map((n) => `#${n}`))} also came from ${pr.head?.ref} or its head, and its pull_request runs can't be told from this PR's`
+        : pr?.baseChanged ? `; PR #${pr.number}'s base was changed, so its pull_request runs can't be shown to have run against ${pr.base?.ref}`
+          : unmatched.includes(file) ? '; no run of that file at all: CI never started, or the `workflows` input names it wrongly' : '';
+      failing.push(`${file} (no successful pull_request run at the head for this PR${why})`);
+    }
+  }
+  return { count, pending, failing, capped, unmatched, ...(required ? { required } : {}) };
 }
 
 const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v]) => [v.toLowerCase(), k]));
@@ -237,8 +266,9 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
     gaps.length ? gaps.join('; ') : shipping.length ? `${shipping.length} shipped files, each in an image with canary analysis` : 'Nothing that ships changed');
 
   // Every check, not only the required ones: GitHub may not mark any.
-  const green = Boolean(ci) && ci.count > 0 && ci.pending.length === 0 && ci.failing.length === 0;
+  const green = Boolean(ci) && !ci.capped?.length && ci.count > 0 && ci.pending.length === 0 && ci.failing.length === 0;
   add('checks_green', green, !ci ? 'The checks at the head weren\'t read'
+    : ci.capped?.length ? `The checks at the head couldn't be read in full: ${list(ci.capped)}`
     : ci.count === 0 ? 'No check ran at the head'
       : ci.failing.length ? `Failing at the head: ${list(ci.failing)}`
         : ci.pending.length ? `Still running at the head: ${list(ci.pending)}` : `All ${ci.count} checks at the head passed`);
@@ -435,7 +465,7 @@ function main(argv) {
       round,
       assessment: flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null,
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
-      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [] }) : undefined,
+      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required ?? [], workflowRuns: ci.workflow_runs ?? [], capped: ci.capped ?? [], pr }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
       suspensions: Array.isArray(held) ? held : undefined,
     }), flags);
