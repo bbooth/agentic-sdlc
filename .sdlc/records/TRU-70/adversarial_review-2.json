@@ -1,0 +1,91 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-70",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-06T22:26:36.246Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "e34335c",
+    "verify_record": ".sdlc/records/TRU-70/verify-2.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-70/verify-2.json says pass at 1d54688"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 1d54688"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at e34335c"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read e34335c"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "4 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [security] plugins/sdlc/bin/auto-merge.mjs:390: a recorded low-risk answer is looked up by the change hash alone. That hash is exactChange: the diff against the merge-base, with .sdlc/records and index lines left out. It carries no base branch, PR, ticket or head. The anchor is shared by every branch that grows from the same root (am.mjs:321), and nothing limits decisions to the default branch. So a builder can push a non-default branch `evil` = main + E, where E adds a guard to f.js outside B's diff context, and can relax evil's .sdlc/config.json and its CI workflow. Next they open PR F = evil + B against evil. The assessor sees files/f.js with E's guard, answers low risk, and the App posts sdlc-merge-answer/<hash(B)> on the shared anchor. Then they mark PR G = main + B ready against main. G has the same diff text, so the hash matches and decide() reuses 'low risk as recorded'. G merges to main without the guard, and no assessor ever judged B on main or with G's ticket and records. Fix: bind the ask and the answer to the base ref and the ticket (or the PR), or decide only PRs whose base is the default branch."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:390: a recorded low-risk answer is looked up by the change hash alone. That hash is exactChange: the diff against the merge-base, with .sdlc/records and index lines left out. It carries no base branch, PR, ticket or head. The anchor is shared by every branch that grows from the same root (am.mjs:321), and nothing limits decisions to the default branch. So a builder can push a non-default branch `evil` = main + E, where E adds a guard to f.js outside B's diff context, and can relax evil's .sdlc/config.json and its CI workflow. Next they open PR F = evil + B against evil. The assessor sees files/f.js with E's guard, answers low risk, and the App posts sdlc-merge-answer/<hash(B)> on the shared anchor. Then they mark PR G = main + B ready against main. G has the same diff text, so the hash matches and decide() reuses 'low risk as recorded'. G merges to main without the guard, and no assessor ever judged B on main or with G's ticket and records. Fix: bind the ask and the answer to the base ref and the ticket (or the PR), or decide only PRs whose base is the default branch.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Reachable as described. context() (auto-merge.mjs:249-341) never compares pr.base.ref with the default branch. It reads the config from origin/<pr.base.ref> (line 324: evil's config, which the builder controls) and takes the anchor as the first-parent root of that base (line 321), which evil shares with main. The lookup at decide() line 390 is ctxIn.answers.get(change), and asksFrom only filters by context prefix and App login. Nothing compares the answer's description (PR, head) with the PR being decided. exactChange (check-merge.mjs:359-365) hashes only the diff from the merge-base with index lines stripped, so F (base evil) and G (base main) hash the same whenever E doesn't touch B's hunks or shift their line numbers. F's rules don't block it either. The workflow_run caller (and so the `workflows` list and the Environment) is the default branch's, but the pull_request CI it requires runs evil's workflow files. F can carry the same ticket's records as G, because records are left out of the hash. Its Adversarial review same_change also passes, since exactChange(evil, reviewed G commit) diffs from merge-base main and gives hash(B). G must still pass every other rule itself; only the assessor's judgment is borrowed. That borrowed answer was formed with different file contents (materials() writes F's head copies of the changed files), so the finding stands.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:146: priorDecisions parses the first fenced json block in an App decision comment. comment() renders check details raw above the real record, and some details carry builder-controlled text. Examples are the adversarial record's inputs.commit in same_change (check-merge.mjs:420) and file names in high_risk_paths (check-merge.mjs:228); git paths can contain newlines and backticks. A builder can plant a fake record in a genuine, unedited App comment, setting result, checks or change, and so flip final and ownerNeeded. Today the anchor hold and the ask status override it, so it bites only where the comment is the sole thing holding the change (a failed hold). Fix: parse the last json block, or escape detail text.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:270: finish calls context() before it records anything. If the PR head moves while the assessor runs, context() returns 'has moved on' and the answer is dropped without being posted as sdlc-merge-answer. Line 267 does the same when someone marks the PR draft. Sequence: every rule passes at head A, prepare posts sdlc-merge-ask/<change>, and the assessor runs for a few minutes. Meanwhile the owner clicks Update branch, or an agent pushes a commit that only touches .sdlc/records. Either way exactChange stays the same and head B is new. The finish at line 538 skips, so even a fresh 'low risk' never reaches line 553. The first run at B then fails not_asked_before. That makes the decision final, so the ticket gets a sdlc-merge-hold status, 'Waiting on owner' and the label. Common events therefore put permanent owner holds on changes the assessor had already answered. AC-3 only requires this when no answer exists. The run that holds the answer and knows the change should record it before skipping, whether low risk or as a record. The test at auto-merge.test.mjs:866 encodes 'pushed past' as going to the owner, but no test covers the run that dropped the answer.",
+      "status": "dismissed",
+      "scope": "operability",
+      "reason": "The behaviour is the one AC-3 asks for. AC-3's precondition is 'the run ended before it recorded an answer (cancelled, made draft, or a new commit pushed)'. finish's skip in context() on a draft (line 267) or a moved head (line 271) is exactly a run that ends without recording, for the two causes AC-3 names. The AC then requires 'doesn't ask the assessor again, the change is left to the owner, and the PR gets the \"Waiting on owner\" ask'. askedBefore plus isFinal do that. The claim that AC-3 applies only 'when no answer exists' misreads it: the AC is keyed on whether an answer was recorded, not on whether the assessor produced one. finish also deliberately drops an answer prepared for another head (line 543: 'The answer counts only if prepare asked for it, at this head'). auto-merge.test.mjs:863-877 ('Cancelled, made draft or pushed past') covers this path and asserts the hold and the Waiting on owner ask. In round 1 the same branch-update-during-assessment finding was refuted on these grounds.",
+      "judged": "refuted"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:470: the test named 'with the GITHUB_TOKEN quota used up, a low-risk change still merges through the App' actually checks a misnamed workflow file with auto-merge switched off. It never sets drained, never answers 'low risk' and never checks a merge. The round-1 gap is still open, and the title now claims coverage that doesn't exist: a low-risk merge through the App's read fallback, including mergeHead's re-read of /pulls with allowFail, has no test.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
