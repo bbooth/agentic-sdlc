@@ -1,0 +1,160 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-53",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-05T23:13:20.102Z",
+  "inputs": {
+    "branch": "feat/tru-53-suspend",
+    "commit": "c5122f7",
+    "build_record": ".sdlc/records/TRU-53/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-53/build-2.json says pass at 05ef8a6"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 05ef8a6"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at c5122f7"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged c5122f7"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-9"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-1 is not_met (Run on an exported copy of c5122f7 (/tmp/claude-0/s/v53). The job decides nothing when the repo hasn't opted in. Only review-ticket asks the owner, and it does so only when the repo has no .github/workflows/auto-merge.yaml. So a repo that has the workflow but whose base config doesn't set autoMerge.enabled true gets no ask. The job's prepare says 'nothing decided, auto-merge is off for this repo', posts no PR comment, adds no Waiting on owner label and posts no 'Waiting on owner: merge PR #N' comment. The skill tells the agent the workflow will ask, so nobody does. I tested this with a scratch copy of auto-merge.test.mjs whose project config sets enabled false (the probe file was deleted afterwards). The no-workflow path is skill prose only, with no test, so that part is unverified.); AC-2 is not_met (With SDLC_AUTO_MERGE=off, the job decides, posts, holds and asks nothing (the TRU-58 behaviour, still tested). No skill asks the owner either. review-ticket defers to the workflow whenever auto-merge.yaml exists, and the switch matters only in that case. So the ticket never gets 'Waiting on owner: merge PR #N' with the reason 'auto-merge is switched off', which is what AC-2 requires. No skill reads SDLC_AUTO_MERGE: grep finds it only in README and the workflow.); AC-9 is not_met (The happy path works under test. With a passing merge comment from github-actions[bot], suspend-auto-merge opens an issue labelled sdlc-auto-merge-suspended, or comments on the open one. An open issue, or one closed by a Bot or by a User who isn't the repo owner, fails not_suspended, and the PR isn't merged. An unreadable list makes prepare exit 1 with nothing posted. Mutations confirm the tests can fail: forcing not_suspended to pass fails the check-merge and auto-merge tests; counting any User's close fails the auto-merge test; dropping prepare's exitCode=1 fails it too.\n\nThe suspension is base-side code: auto-merge.yaml and rollout-watch.yaml run the scripts from agentic-sdlc at the pinned sdlc-ref, and the PR can't change that.\n\nAn agent can still avoid or lift the suspension with only a branch workflow's GITHUB_TOKEN; see the two blocking findings. The Outcome path depends entirely on an agent running the script. I didn't run the TRU-53 plan's real test-repo check ('a suspension issue makes the next PR owner needed'), because it would create GitHub state.)"
+    },
+    {
+      "name": "evidence",
+      "pass": false,
+      "detail": "Only read, never run: AC-1"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked passed: node --test --test-name-pattern='^switched off: nothing is decided, posted, held or asked$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a failed auto-merged release suspends auto-merge until the owner closes the issue by hand passed: node --test --test-name-pattern='^a failed auto-merged release suspends auto-merge until the owner closes the issue by hand$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an open suspension issue, or one an app closed, makes the next PR owner needed passed: node --test --test-name-pattern='^an open suspension issue, or one an app closed, makes the next PR owner needed$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/suspend-auto-merge.test.mjs:a failed release of an auto-merged PR opens the suspension issue passed: node --test --test-name-pattern='^a failed release of an auto-merged PR opens the suspension issue$' plugins/sdlc/bin/suspend-auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/suspend-auto-merge.test.mjs:a PR the owner merged, or one with only a look-alike comment, suspends nothing passed: node --test --test-name-pattern='^a PR the owner merged, or one with only a look-alike comment, suspends nothing$' plugins/sdlc/bin/suspend-auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 open: plugins/sdlc/skills/review-ticket/SKILL.md step 8 with plugins/sdlc/bin/auto-merge.mjs:338-339: AC-1 and AC-2 asks never happen when the repo has the Auto-merge workflow. With autoMerge.enabled not true, or SDLC_AUTO_MERGE=off, prepare decides and posts nothing (observed: act=false, no PR comment, no label, no ask). The skill tells the agent the workflow asks, so nobody asks. There's no 'Waiting on owner: merge PR #N' with 'auto-merge is off for this repo' or 'auto-merge is switched off'. Either the job posts the ask (without a hold) in these cases, or the skill checks the base config and the repo variable and asks.; plugins/sdlc/bin/suspend-auto-merge.mjs:34-35 (autoMerged): an agent can stop a failed auto-merged release from suspending anything. The only proof of an auto-merge is the github-actions[bot] merge-decision comment on the PR. Any branch workflow the agent pushes (on: push, permissions: pull-requests: write) runs as that same github-actions[bot] and can PATCH or DELETE that comment once the PR merges, before the Rollout watch's Suspend step runs. Observed: autoMerged() is false for the comment with one leading space, and for no comment. The measure-outcome skill uses the same signal. Use something the agent can't change: the PR's merged_by being the owner's merge App, whose key only default-branch runs can use. That also covers the builder's open minor about a comment that failed to post.; plugins/sdlc/bin/auto-merge.mjs:276 (suspensions) and suspend-auto-merge.mjs:52: an agent can lift a suspension without closing the issue. The list is found only by the issue's current label (labels=sdlc-auto-merge-suspended). A branch workflow with permissions: issues: write can remove the label from the open issue (DELETE /issues/N/labels/...) or rename the label (PATCH /labels/sdlc-auto-merge-suspended). The issue then drops out of the list, mergeChecks gets [], and not_suspended passes. The closed_by check is never reached, so its Bot-close protection doesn't help. Find suspension issues by something a token can't undo: for example, every issue the repo's issue events show was ever labelled sdlc-auto-merge-suspended, each still needing the owner's close."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md step 8 with plugins/sdlc/bin/auto-merge.mjs:338-339: AC-1 and AC-2 asks never happen when the repo has the Auto-merge workflow. With autoMerge.enabled not true, or SDLC_AUTO_MERGE=off, prepare decides and posts nothing (observed: act=false, no PR comment, no label, no ask). The skill tells the agent the workflow asks, so nobody asks. There's no 'Waiting on owner: merge PR #N' with 'auto-merge is off for this repo' or 'auto-merge is switched off'. Either the job posts the ask (without a hold) in these cases, or the skill checks the base config and the repo variable and asks."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/suspend-auto-merge.mjs:34-35 (autoMerged): an agent can stop a failed auto-merged release from suspending anything. The only proof of an auto-merge is the github-actions[bot] merge-decision comment on the PR. Any branch workflow the agent pushes (on: push, permissions: pull-requests: write) runs as that same github-actions[bot] and can PATCH or DELETE that comment once the PR merges, before the Rollout watch's Suspend step runs. Observed: autoMerged() is false for the comment with one leading space, and for no comment. The measure-outcome skill uses the same signal. Use something the agent can't change: the PR's merged_by being the owner's merge App, whose key only default-branch runs can use. That also covers the builder's open minor about a comment that failed to post."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:276 (suspensions) and suspend-auto-merge.mjs:52: an agent can lift a suspension without closing the issue. The list is found only by the issue's current label (labels=sdlc-auto-merge-suspended). A branch workflow with permissions: issues: write can remove the label from the open issue (DELETE /issues/N/labels/...) or rename the label (PATCH /labels/sdlc-auto-merge-suspended). The issue then drops out of the list, mergeChecks gets [], and not_suspended passes. The closed_by check is never reached, so its Bot-close protection doesn't help. Find suspension issues by something a token can't undo: for example, every issue the repo's issue events show was ever labelled sdlc-auto-merge-suspended, each still needing the owner's close."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/skills/measure-outcome/SKILL.md: an Outcome suspension happens only if an agent runs suspend-auto-merge.mjs; no workflow does it. An agent that skips the step leaves auto-merge on after a failed Outcome. That makes AC-9 'when that gate's record is posted' only as reliable as the agent following the skill."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:179 (byOwner): in a repo an Organization owns, repoOwner is undefined, so any User's close lifts the suspension, including any collaborator. In a user-owned repo, an agent using the owner's own token (skills use GH_TOKEN=$(gh auth token)) closes it as the owner. Only the constitution rule stops that. Say so in README Auto-merge, or require an org-owned repo to name its owner (for example in config)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/rollout-watch.yaml Suspend step runs only when check-rollout exits 1. After three waits it exits 3 (not finished), and then nothing suspends until someone runs watch-rollout by hand. The skill covers that, so it depends on an agent."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "The builder's open minor holds: the reusable rollout-watch now requests issues: write. A caller (booking, lab-notebook) that moves its sdlc-ref pin without granting issues: write fails at startup. README and template say so."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "Transient failures making holds permanent (TRU-66): one failed GET /issues/N in suspensions() gives closedBy null, so 'closed by nobody known' fails not_suspended. isFinal treats that as final, and the ticket is held for good."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "The caps (TRU-66): over 20 pages of labelled issues makes the suspension list unreadable for good. It fails safe (nothing decided), but auto-merge never resumes."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "No way to list or release holds (TRU-66): tickets judged while suspended stay held after the owner closes the issue."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 inspection plugins/sdlc/bin/auto-merge.mjs:338-339 (prepare returns on opted_in/switched_on with act=false) with plugins/sdlc/skills/review-ticket/SKILL.md step 8 ('If the repo has an Auto-merge workflow ... it ... asks the owner on the ticket itself. Otherwise ask the owner now'): Opted-out prepare exits 0 with act=false. Nothing asks on the ticket when the workflow file exists.",
+    "AC-1 inspection scratch probe: auto-merge.test.mjs scenario() with the project's config autoMerge.enabled=false: prep stdout: 'PR #1: nothing decided, auto-merge is off for this repo (autoMerge.enabled isn't true in the base branch's config)'; outputs {act:false, assess:false}; 0 PR comments, no Waiting on owner label or ask",
+    "AC-2 test plugins/sdlc/bin/auto-merge.test.mjs:switched off: nothing is decided, posted, held or asked: PASS. Asserts no PR comment, no hold, no ticket label and no merge when switched off, so the job never asks the owner.",
+    "AC-2 inspection plugins/sdlc/skills/review-ticket/SKILL.md step 8; grep of skills/ and constitution.md for 'switched off' and SDLC_AUTO_MERGE: No skill asks with the reason 'auto-merge is switched off'",
+    "AC-9 test plugins/sdlc/bin/check-merge.test.mjs:a failed auto-merged release suspends auto-merge until the owner closes the issue by hand: PASS; FAIL with not_suspended forced to pass",
+    "AC-9 test plugins/sdlc/bin/auto-merge.test.mjs:an open suspension issue, or one an app closed, makes the next PR owner needed: PASS; FAIL with not_suspended forced to pass, with any User's close counted, and with prepare's exitCode=1 removed",
+    "AC-9 test plugins/sdlc/bin/suspend-auto-merge.test.mjs:a failed release of an auto-merged PR opens the suspension issue: PASS",
+    "AC-9 test plugins/sdlc/bin/suspend-auto-merge.test.mjs:a PR the owner merged, or one with only a look-alike comment, suspends nothing: PASS",
+    "AC-9 inspection node -e autoMerged() on the job's comment, the same comment with one leading space, and no comment: true, false, false: an edited or deleted merge comment makes a failed release suspend nothing",
+    "AC-9 inspection npm test (186 tests) and npm run check:examples: 186 pass, 0 fail; check:examples exits 0",
+    "AC-9 inspection go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7: exit 0, no findings"
+  ]
+}

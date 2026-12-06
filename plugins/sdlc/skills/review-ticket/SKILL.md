@@ -55,8 +55,12 @@ say so and stop.
      A label can only be added once the PR exists, so the first CI run
      starts without it; adding it starts the run that counts.
    Link the PR on the ticket, set its status to In Review, and swap the
-   Stage label to **PR review**. Don't merge: the owner approves the
-   merge.
+   Stage label to **PR review**. Don't merge, ever. If the repo has an
+   Auto-merge workflow (`.github/workflows/auto-merge.yaml`), it asks the
+   owner on the ticket itself when it doesn't merge, including when
+   auto-merge is off. Otherwise ask the owner now: the `Waiting on owner`
+   label and a comment whose first line is "Waiting on owner: merge PR #N",
+   with the reason "auto-merge is off for this repo".
    The `PR review` check on the PR is that stage's gate. If it fails on
    the description (ticket not named, no Test plan checklist, a finding
    missing from Open findings), fix the description; the check re-runs.

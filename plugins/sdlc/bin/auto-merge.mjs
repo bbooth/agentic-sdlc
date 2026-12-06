@@ -25,6 +25,7 @@ import { createSign } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { STATUS_PREFIX, SUSPENDED } from './suspend-auto-merge.mjs';
 
 // The rules read the project's config when they load, and the config is
 // the PR's base branch's: they load once context() has written it out.
@@ -144,8 +145,8 @@ export function isFinal(record) {
   // The hold failed to post: a re-run posts it, so the owner isn't told yet.
   if (bad.some((c) => c.name === 'held')) return false;
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
-  // A ticket Linear couldn't serve is tried again; the assessor wasn't asked then.
-  const unread = (c) => c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail));
+  // A ticket or suspension list that couldn't be read is tried again; the assessor wasn't asked then.
+  const unread = (c) => (c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail))) || (c.name === 'not_suspended' && / issues couldn't be read$/.test(String(c.detail)));
   if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
   // A missing answer is retried after a failed check, final otherwise.
   const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
@@ -249,14 +250,16 @@ async function context(out) {
   if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
   // Along first parents, so merged unrelated history can't move the anchor.
   const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
-  const holds = holdsFrom(await pages(`/commits/${anchor}/statuses`, null, 100));
+  const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
+  const holds = holdsFrom(marks);
+  const suspendedBy = [...new Set(marks.map((s) => String(s.context)).filter((c) => c.startsWith(STATUS_PREFIX)).map((c) => Number(c.slice(STATUS_PREFIX.length))))];
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
   await loadRules(configPath);
   git(['checkout', '--quiet', '--detach', head]);
   // A head that told Actions to skip its workflows has nothing honest to judge.
   if (/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im.test(git(['log', '-1', '--format=%B', head]))) checks.statuses.push({ context: 'CI skipped by the head commit', state: 'failure' });
-  return { pr, head, prior, waiting, anchor, holds, checks: checksAtHead(checks), round: prior.length + 1 };
+  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: checksAtHead(checks), round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
@@ -267,6 +270,22 @@ async function ticketOf(id) {
     if (!t) throw new Error('no such issue');
     return t;
   } catch (e) { summary(`Couldn't read ${id} from Linear: ${e.message}`); process.exitCode = 1; return null; }
+}
+
+// The suspension issues, by label or by the anchor's marks (which a relabel
+// can't undo), with who closed each; undefined when they can't be read.
+async function suspensions(marked = []) {
+  try {
+    const labelled = (await pages(`/issues?state=all&labels=${SUSPENDED}`)).filter((i) => !i.pull_request).map((i) => i.number);
+    const out = [];
+    for (const n of new Set([...labelled, ...marked])) {
+      const i = (await gh(`/issues/${n}`)).json;
+      // The last close, unless a commit or PR ("Closes #N") made it: then no one's.
+      const last = i.state === 'closed' ? (await pages(`/issues/${n}/events`)).filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) : null;
+      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null });
+    }
+    return out;
+  } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); process.exitCode = 1; return undefined; }
 }
 
 // Records under an alias (the UUID, another case) go to the owner.
@@ -282,6 +301,8 @@ async function decide(ctxIn, assessment) {
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
   let record = judge(ctx, {
     round, checks, assessment,
+    suspensions: await suspensions(ctxIn.suspendedBy),
+    repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
@@ -316,9 +337,20 @@ export async function prepare(out) {
   if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
+  // finish decides again; only an unread suspension list fails this job.
+  process.exitCode = 0;
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
-  if (off) { summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); return 0; }
+  if (off) { // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
+    summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false');
+    const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
+    if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
+      try { await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: `${ask}\n\n${off.name === 'opted_in' ? 'auto-merge is off for this repo' : 'auto-merge is switched off'}.` } }); await addWaitingLabel(ticket); } catch (e) { summary(`Couldn't ask on ${ticket.identifier}: ${e.message}`); process.exitCode = 1; }
+    }
+    return 0;
+  }
+  const unread = record.checks.find((x) => !x.pass && x.name === 'not_suspended' && / couldn't be read$/.test(x.detail));
+  if (unread) { summary(`PR #${c.pr.number}: nothing decided, ${unread.detail}; re-run the job`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1; return 0; }
   const left = record.checks.filter((x) => !x.pass).map((x) => x.name);
   const assess = Boolean(ctx?.ticket && ticket) && left.length === 1 && left[0] === 'assessed_low_risk';
   if (assess) materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });
@@ -326,8 +358,6 @@ export async function prepare(out) {
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})`);
   output('act', 'true');
   output('assess', String(assess));
-  // A ticket that couldn't be read fails finish, which still posts on the PR.
-  process.exitCode = 0;
   return 0;
 }
 

@@ -1,0 +1,177 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-53",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-05T23:22:16.907Z",
+  "inputs": {
+    "branch": "feat/tru-53-suspend",
+    "commit": "e0ed28d"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-53-suspend"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "16 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "3 test files changed with 3 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "299 lines changed, counting 156 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at e0ed28d"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "21 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/rollout-watch.yaml: the Suspend auto-merge step piped into tee without pipefail, so a failure to open the issue showed green. (set -o pipefail; the script also prints its error to stdout, into the summary.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/suspend-auto-merge.mjs: no structured outcome line. (One 'sdlc-auto-merge-suspension {json}' line per run: repo, pr, ticket, stage, result suspended/not_auto_merged/error, issue or error; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/suspend-auto-merge.mjs: a failed label create or open-issue lookup counted as 'no open issue' and could open a second one. (Both now fail the run, exit 1; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs: any user's close turned auto-merge back on. (When a user owns the repo, only that user's close counts; the issue body says to reopen and close it if anyone else did; tested. An agent using the owner's own credentials is covered by the constitution rule.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs suspensions(): unbounded parallel GETs and a comment saying null. (Read one at a time; comment says undefined.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "SUSPENDED was defined twice. (check-merge.mjs imports it from suspend-auto-merge.mjs.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs prepare: a suspension list unreadable in prepare but read in finish left the assessor unasked, and finish called that final. (prepare now decides nothing, posts nothing and exits 1 when the list can't be read; finish treats it as not final too; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "check-merge.mjs/isFinal: tickets judged while suspended stay held after the owner closes the issue. (Documented in README Auto-merge: they stay with the owner; the owner decides them.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs prepare: a /issues error turned prepare red even when switched off or with no ticket. (Exit code reset after decide; only the unread-suspension path fails the job.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs: the repo-owner check was never exercised end to end. (The fake PR has a User owner; a close by another user keeps it suspended; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README Auto-merge said nothing about the suspension issue. (One sentence: open or closed by anyone but the owning user holds every ticket; an unreadable list decides nothing.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md step 8 with plugins/sdlc/bin/auto-merge.mjs:338-339: AC-1 and AC-2 asks never happen when the repo has the Auto-merge workflow. With autoMerge.enabled not true, or SDLC_AUTO_MERGE=off, prepare decides and posts nothing (observed: act=false, no PR comment, no label, no ask). The skill tells the agent the workflow asks, so nobody asks. There's no 'Waiting on owner: merge PR #N' with 'auto-merge is off for this repo' or 'auto-merge is switched off'. Either the job posts the ask (without a hold) in these cases, or the skill checks the base config and the repo variable and asks. (Fixed: review-ticket step 8 now asks the owner unless the workflow exists, the base config opts in and SDLC_AUTO_MERGE is unset or on (checked with gh api; any failure counts as off).)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/suspend-auto-merge.mjs:34-35 (autoMerged): an agent can stop a failed auto-merged release from suspending anything. The only proof of an auto-merge is the github-actions[bot] merge-decision comment on the PR. Any branch workflow the agent pushes (on: push, permissions: pull-requests: write) runs as that same github-actions[bot] and can PATCH or DELETE that comment once the PR merges, before the Rollout watch's Suspend step runs. Observed: autoMerged() is false for the comment with one leading space, and for no comment. The measure-outcome skill uses the same signal. Use something the agent can't change: the PR's merged_by being the owner's merge App, whose key only default-branch runs can use. That also covers the builder's open minor about a comment that failed to post. (Fixed: autoMerged() now reads GET /pulls/N: merged and merged_by.type Bot. The comment is no longer read; tested with an owner merge and an unmerged PR.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:276 (suspensions) and suspend-auto-merge.mjs:52: an agent can lift a suspension without closing the issue. The list is found only by the issue's current label (labels=sdlc-auto-merge-suspended). A branch workflow with permissions: issues: write can remove the label from the open issue (DELETE /issues/N/labels/...) or rename the label (PATCH /labels/sdlc-auto-merge-suspended). The issue then drops out of the list, mergeChecks gets [], and not_suspended passes. The closed_by check is never reached, so its Bot-close protection doesn't help. Find suspension issues by something a token can't undo: for example, every issue the repo's issue events show was ever labelled sdlc-auto-merge-suspended, each still needing the owner's close. (Fixed: suspend-auto-merge.mjs also posts a status sdlc-auto-merge-suspended/<N> on the base branch first commit (statuses cannot be deleted); auto-merge.mjs reads those marks with the labelled issues and reads each issue by number; tested with the label removed.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/skills/measure-outcome/SKILL.md: an Outcome suspension happens only if an agent runs suspend-auto-merge.mjs; no workflow does it. An agent that skips the step leaves auto-merge on after a failed Outcome. That makes AC-9 'when that gate's record is posted' only as reliable as the agent following the skill."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:179 (byOwner): in a repo an Organization owns, repoOwner is undefined, so any User's close lifts the suspension, including any collaborator. In a user-owned repo, an agent using the owner's own token (skills use GH_TOKEN=$(gh auth token)) closes it as the owner. Only the constitution rule stops that. Say so in README Auto-merge, or require an org-owned repo to name its owner (for example in config). (Documented in README Auto-merge: in an org-owned repo any person's close counts.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/rollout-watch.yaml Suspend step runs only when check-rollout exits 1. After three waits it exits 3 (not finished), and then nothing suspends until someone runs watch-rollout by hand. The skill covers that, so it depends on an agent."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "The builder's open minor holds: the reusable rollout-watch now requests issues: write. A caller (booking, lab-notebook) that moves its sdlc-ref pin without granting issues: write fails at startup. README and template say so. The reusable rollout-watch now also needs statuses: write; README and template say so."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "Transient failures making holds permanent (TRU-66): one failed GET /issues/N in suspensions() gives closedBy null, so 'closed by nobody known' fails not_suspended. isFinal treats that as final, and the ticket is held for good."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "The caps (TRU-66): over 20 pages of labelled issues makes the suspension list unreadable for good. It fails safe (nothing decided), but auto-merge never resumes."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "No way to list or release holds (TRU-66): tickets judged while suspended stay held after the owner closes the issue."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

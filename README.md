@@ -76,7 +76,9 @@ and ask Claude to onboard the repo. By hand:
    each merge: copy `plugins/sdlc/templates/workflows/rollout-watch.yaml`,
    pinned the same way, with a runner that can reach the cluster and a
    read-only kubeconfig in the `ROLLOUT_WATCH_KUBECONFIG` secret. It finds the ticket from the records the merge added, waits for the
-   canary to finish, and comments the gate record on the merged PR.
+   canary to finish, and comments the gate record on the merged PR. A
+   failed auto-merged release suspends auto-merge (below), so the caller
+   grants `issues: write` and `statuses: write`, as the template does.
 5. Optionally, let low-risk ticket PRs merge without the owner (see
    [Auto-merge](#auto-merge)).
 6. Run `spec-ticket` on the first piece of work.
@@ -98,6 +100,10 @@ Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 A failed or cancelled check counts until its own workflow run is re-run.
+A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
+issue, named by a status on that first commit. Until the user who owns the
+repo (any person, if an organization does) closes it by hand, every ticket
+goes to the owner and stays held. An unreadable or dangling one decides nothing.
 
 To opt a repo in:
 
@@ -120,7 +126,8 @@ To opt a repo in:
    land a workflow on the default branch can read the Environment.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
-   that runs on the repo's PRs under `workflows`.
+   that runs on the repo's PRs under `workflows`. Move `rollout-watch.yaml`
+   to the same pin too (below), or failed releases won't suspend it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
 
@@ -128,6 +135,8 @@ To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (u
 or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
+Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
+and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
 
 ## What a project keeps
 
