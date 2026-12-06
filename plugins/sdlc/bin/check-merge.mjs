@@ -95,6 +95,9 @@ export function readAssessment(text) {
 
 // Every check on the head commit: each check run (only a re-run in its own workflow
 // run replaces one) and every commit status. `ignore` leaves out the job's own.
+// A workflow run's file, or a file the caller's `workflows` input names, as `ci.yaml`.
+export const workflowFile = (w) => String(w?.path ?? w ?? '').replace(/@.*$/, '').replace(/^\.github\/workflows\//, '');
+
 export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => false, required, workflowRuns = [], capped = [] }) {
   const pending = [];
   const failing = [];
@@ -127,15 +130,16 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
   // CI ran only if a push or pull_request run of each listed workflow passed at the head:
   // a GITHUB_TOKEN push starts none, and any branch can post statuses and check runs.
   if (required) {
+    required = required.map(workflowFile);
     if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
     for (const file of required) {
-      const ran = workflowRuns.filter((w) => String(w.path ?? '').replace(/@.*$/, '') === `.github/workflows/${file}` && ['push', 'pull_request'].includes(w.event));
+      const ran = workflowRuns.filter((w) => workflowFile(w) === file && ['push', 'pull_request'].includes(w.event));
       if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
       if (ran.some((w) => w.status !== 'completed')) pending.push(file);
       else failing.push(`${file} (no successful push or pull_request run at the head)`);
     }
   }
-  return { count, pending, failing, capped };
+  return { count, pending, failing, capped, ...(required ? { required } : {}) };
 }
 
 const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v]) => [v.toLowerCase(), k]));
@@ -447,7 +451,7 @@ function main(argv) {
       round,
       assessment: flags.assessment && existsSync(flags.assessment) ? readAssessment(readFileSync(flags.assessment, 'utf8')) : null,
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
-      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required, workflowRuns: ci.workflow_runs ?? [] }) : undefined,
+      checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required, workflowRuns: ci.workflow_runs ?? [], capped: ci.capped ?? [] }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
       suspensions: Array.isArray(held) ? held : undefined,
     }), flags);

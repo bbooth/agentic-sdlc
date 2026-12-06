@@ -644,15 +644,29 @@ test('switched off: nothing is decided, posted or held; the owner is asked once'
   assert.equal(isFinal({ checks: [{ name: 'switched_on', pass: false }, { name: 'assessed_low_risk', pass: false, detail: 'x' }] }), false);
 });
 
-test("check runs read only in part, or holds that can't be read, decide nothing", async () => {
+test("holds that can't be read decide nothing", async () => {
+  const { prep, outputs, seen } = await scenario({ holdReadStatus: 500 });
+  assert.equal(prep.code, 2);
+  assert.equal(outputs.act, undefined);
+  assert.deepEqual([seen.merges, seen.prComments], [[], []]);
+});
+
+test("check runs, statuses or workflow runs past what GitHub lists are a head that can't be read in full", async () => {
   const green = Array.from({ length: 2000 }, (_, i) => ({ name: `g${i}`, status: 'completed', conclusion: 'success' }));
-  for (const over of [{ checkRuns: green }, { hiddenRuns: 1 }, { holdReadStatus: 500 }]) {
+  const ok = { path: '.github/workflows/ci.yaml', event: 'push', status: 'completed', conclusion: 'success' };
+  const contexts = Array.from({ length: 10001 }, (_, i) => ({ context: `c${i % 11}`, state: 'success' }));
+  for (const [over, said] of [[{ checkRuns: green }, /check-runs/], [{ hiddenRuns: 1 }, /check-runs/], [{ workflowRuns: Array(1001).fill(ok) }, /actions\/runs/], [{ headStatuses: contexts }, /statuses/]]) {
     const { prep, outputs, seen } = await scenario(over);
-    assert.equal(prep.code, 2, Object.keys(over)[0]);
-    if (!over.holdReadStatus) assert.match(prep.stderr, /Couldn't read all of \/commits\/[0-9a-f]{40}\/check-runs/);
-    assert.equal(outputs.act, undefined);
-    assert.deepEqual([seen.merges, seen.prComments], [[], []]);
+    assert.equal(prep.code, 0, prep.stderr);
+    assert.deepEqual(outputs, { act: 'true', assess: 'false' }, String(said));
+    assert.deepEqual(seen.merges, []);
+    assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'checks_green').detail, new RegExp(`^The checks at the head couldn't be read in full: more than can be read of .*${said.source}`));
   }
+});
+
+test('a listed workflow run on another event, still running, holds nothing up', async () => {
+  const runs = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }, { path: '.github/workflows/ci.yaml', event: 'workflow_dispatch', status: 'queued', conclusion: null }];
+  assert.equal((await scenario({ workflowRuns: runs })).seen.merges.length, 1);
 });
 
 test('a failing run on the second page of check runs is seen', async () => {

@@ -45,8 +45,6 @@ const NO_APP = "The merge App couldn't merge: ";
 const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge yet: ';
 // Status 0 was how earlier versions wrote the same failure.
 const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
-// A workflow run's file, as the caller's `workflows` input names it.
-const workflowFile = (w) => String(w.path ?? w).replace(/@.*$/, '').replace(/^\.github\/workflows\//, '');
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 // A status on the base branch's first commit holds a ticket: statuses
 // can't be deleted, and any on the context holds, whoever posted it.
@@ -230,25 +228,32 @@ async function context(out) {
   const prior = priorDecisions(comments);
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
-  // Every run, not the latest per name: only a re-run of the same job hides a failure.
-  const runs = await pages(`/commits/${head}/check-runs?filter=all`, 'check_runs');
-  const statuses = await pages(`/commits/${head}/statuses`, null, 100);
-  // This job's own check runs, by the ids Actions gives its jobs: a details_url is the poster's to choose.
-  const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
-  const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean).map(workflowFile);
-  const workflowRuns = await pages(`/actions/runs?head_sha=${head}`, 'workflow_runs');
-  // GitHub lists check runs from only the newest 1,000 suites, and takes no 1,001st status in a context.
+  // GitHub lists check runs from only the newest 1,000 suites, takes no 1,001st status in a context, and
+  // lists at most 1,000 workflow runs for a commit: a head past any of those can't be read in full.
+  const capped = [];
   const suites = (await gh(`/commits/${head}/check-suites?per_page=1`)).json?.total_count ?? 0;
+  if (suites >= 1000) capped.push(`${suites} check suites at the head`);
+  const full = (path, key, max) => (capped.length ? [] : pages(path, key, max).catch((e) => {
+    if (!/^Couldn't read all of /.test(e.message)) throw e;
+    capped.push(e.message.replace(/^Couldn't read all of /, 'more than can be read of '));
+    return [];
+  }));
+  // Every run, not the latest per name: only a re-run of the same job hides a failure.
+  const runs = await full(`/commits/${head}/check-runs?filter=all`, 'check_runs');
+  const statuses = await full(`/commits/${head}/statuses`, null, 100);
+  const workflowRuns = await full(`/actions/runs?head_sha=${head}`, 'workflow_runs', 10);
   const perContext = new Map();
   for (const s of statuses) perContext.set(s.context, (perContext.get(s.context) ?? 0) + 1);
-  const capped = [...(suites >= 1000 ? [`${suites} check suites at the head`] : []), ...[...perContext].filter(([, n]) => n >= 1000).map(([ctx, n]) => `${n} statuses in ${ctx}`)];
+  for (const [ctx, n] of perContext) if (n >= 1000) capped.push(`${n} statuses in ${ctx}`);
+  // This job's own check runs, by the ids Actions gives its jobs: a details_url is the poster's to choose.
+  const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
+  const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean);
   const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped };
   // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
   for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
     for (const j of await pages(`/actions/runs/${id}/jobs?filter=all`, 'jobs')) for (const r of checks.checkRuns) if (String(j.check_run_url).endsWith(`/${r.id}`)) Object.assign(r, { workflowRun: id, status: j.status, conclusion: j.conclusion });
   }
-  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...workflowRuns.filter((w) => w.status !== 'completed' && required.includes(workflowFile(w))).map((w) => workflowFile(w)), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
-  const waiting = pending.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
+  const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
 
   // The head GitHub has for the PR, never the branch as it is by now.
   const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
@@ -269,7 +274,11 @@ async function context(out) {
   git(['checkout', '--quiet', '--detach', head]);
   // A head that told Actions to skip its workflows has nothing honest to judge.
   if (/\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks: *true/im.test(git(['log', '-1', '--format=%B', head]))) checks.statuses.push({ context: 'CI skipped by the head commit', state: 'failure' });
-  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: checksAtHead(checks), round: prior.length + 1 };
+  const ci = checksAtHead(checks);
+  // Listed workflows still running at the head, as the rules count them; a capped read is decided now.
+  pending.push(...ci.pending.filter((p) => ci.required.includes(p)));
+  const waiting = pending.length && !capped.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
+  return { pr, head, prior, waiting, anchor, holds, suspendedBy, checks: ci, round: prior.length + 1 };
 }
 
 // The ticket's gate comments and spec; a failure reads as none posted.
