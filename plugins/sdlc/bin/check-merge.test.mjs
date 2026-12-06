@@ -223,12 +223,14 @@ test("the assessor's answer only counts when it can be read and says low risk", 
 });
 
 test('each listed workflow needs a successful push or pull_request run at the head; a capped read is never green', () => {
-  const pr = { number: 3, head: { sha: 'h', ref: 'b', repo: { full_name: 'o/r' } }, base: { ref: 'main' } };
+  const pr = { number: 3, head: { sha: 'h', ref: 'b', repo: { full_name: 'o/r' } }, base: { ref: 'main' }, otherPrs: [], baseChanged: false };
   const wr = (path, event, status = 'completed', conclusion = 'success') => ({ path: `.github/workflows/${path}`, event, status, conclusion, head_sha: 'h', head_branch: 'b', head_repository: { full_name: 'o/r' }, created_at: '2026-12-06T10:00:00Z', pull_requests: [{ number: 3, base: { ref: 'main' } }] });
   const statuses = [{ context: 'ci', state: 'success' }];
   assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'pull_request')] }).failing, []);
-  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'workflow_dispatch')] }).failing, ['ci.yaml (no successful run at the head for this PR or a push of its branch)']);
-  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'push', 'in_progress', null)] }).pending, ['ci.yaml']);
+  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'workflow_dispatch')] }).failing, ['ci.yaml (no successful pull_request run at the head for this PR)']);
+  assert.deepEqual(checksAtHead({ pr, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'pull_request', 'in_progress', null)] }).pending, ['ci.yaml']);
+  // GitHub's plain PR JSON says nothing of other PRs or base changes: no run counts.
+  assert.equal(checksAtHead({ pr: { ...pr, otherPrs: undefined, baseChanged: undefined }, statuses, required: ['ci.yaml'], workflowRuns: [wr('ci.yaml', 'pull_request')] }).failing.length, 1);
   assert.match(checksAtHead({ statuses, required: [] }).failing[0], /lists none/);
   const checks = mergeChecks(ok({ checks: checksAtHead({ statuses, capped: ['1000 statuses in ci'] }) }));
   assert.deepEqual(failed(checks), ['checks_green']);
@@ -238,7 +240,7 @@ test('each listed workflow needs a successful push or pull_request run at the he
 test('a pending or failing check at the head holds the merge', () => {
   const run = (name, status, conclusion = null) => ({ name, status, conclusion });
   const green = checksAtHead({ checkRuns: [run('ci', 'completed', 'success'), run('lint', 'completed', 'skipped')], statuses: [{ context: 'ext', state: 'success' }] });
-  assert.deepEqual(green, { count: 3, pending: [], failing: [], capped: [] });
+  assert.deepEqual(green, { count: 3, pending: [], failing: [], capped: [], unmatched: [] });
   assert.deepEqual(failed(mergeChecks(ok({ checks: green }))), []);
 
   const pending = checksAtHead({ checkRuns: [run('ci', 'completed', 'success'), run('e2e', 'in_progress'), run('queued', 'queued')], statuses: [{ context: 'ext', state: 'pending' }] });
@@ -257,7 +259,7 @@ test('a pending or failing check at the head holds the merge', () => {
   assert.deepEqual(checksAtHead({ checkRuns: [at(2, 7, 'ci', 'success'), at(1, 7, 'ci', 'failure'), at(3, 8, 'gate', 'cancelled'), at(4, 8, 'gate', 'success')] }).failing, []);
   assert.deepEqual(checksAtHead({ checkRuns: [at(1, 7, 'ci', 'failure'), at(2, undefined, 'ci', 'success'), at(3, 8, 'gate', 'success'), at(4, 8, 'gate', 'cancelled')] }).failing, ['ci (failure; re-run run/7 to clear it)', 'gate (cancelled; re-run run/8 to clear it)']);
   // Any failure at the head counts: anyone can post a success over it.
-  assert.deepEqual(checksAtHead({ statuses: [{ context: 'ext', state: 'success' }, { context: 'ext', state: 'failure' }] }), { count: 1, pending: [], failing: ['ext (failed at this commit)'], capped: [] });
+  assert.deepEqual(checksAtHead({ statuses: [{ context: 'ext', state: 'success' }, { context: 'ext', state: 'failure' }] }), { count: 1, pending: [], failing: ['ext (failed at this commit)'], capped: [], unmatched: [] });
   assert.equal(checksAtHead({ statuses: [{ context: 'ext', state: 'error' }] }).failing[0], 'ext (failed at this commit)');
   // The job's own run isn't waited on; no checks at all, or none read, isn't green.
   assert.equal(checksAtHead({ checkRuns: [run('auto-merge', 'in_progress')], ignore: (r) => r.name === 'auto-merge' }).pending.length, 0);
@@ -367,7 +369,7 @@ function repo() {
   };
   const run = (env = { SDLC_CONFIG: config }, args = [], prOver = {}) => {
     const pr = join(dir, '..', `${dir.split('/').pop()}-pr.json`);
-    writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD'), ref: 'fix/x', repo: { full_name: 'o/r' } }, base: { ref: 'main' }, ...prOver }));
+    writeFileSync(pr, JSON.stringify({ number: 1, labels: [], head: { sha: git('rev-parse', 'HEAD'), ref: 'fix/x', repo: { full_name: 'o/r' } }, base: { ref: 'main' }, otherPrs: [], baseChanged: false, ...prOver }));
     const answer = join(dir, '..', `${dir.split('/').pop()}-answer.json`);
     writeFileSync(answer, '{"decision":"low risk","reasons":["small"]}');
     const checks = join(dir, '..', `${dir.split('/').pop()}-checks.json`);

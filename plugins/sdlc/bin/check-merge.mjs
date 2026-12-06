@@ -127,31 +127,33 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
     else if (state === 'pending') pending.push(ctx);
     else if (state !== 'success') failing.push(`${ctx} (${state})`);
   }
-  // CI ran only if a push or pull_request run of each listed workflow passed at the head:
-  // a GITHUB_TOKEN push starts none, and any branch can post statuses and check runs.
-  // A run counts only from this PR's own branch and repo. A pull_request run runs its base's
-  // workflow file, and GitHub fills its pull_requests in when read, with every open PR of that
-  // branch: so it counts only while no other PR ever came from the branch and the PR's base
-  // never changed (a run's timestamp can't show which base it ran against).
-  const ours = (w) => Boolean(pr) && w.head_sha === pr.head?.sha && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name
-    && (w.event === 'push' || (w.event === 'pull_request' && !pr.otherPrs?.length && !pr.baseChanged
-      && (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref)));
+  // CI ran only if a pull_request run of each listed workflow passed at the head, for this PR
+  // from its own branch and repo: a GITHUB_TOKEN push starts none, and any branch can post
+  // statuses and check runs. A pull_request run runs its base's workflow file, and GitHub fills
+  // its pull_requests in when read, with every open PR of the branch: so it counts only while
+  // no other PR ever came from the branch or the head commit, and the PR's base never changed
+  // (a run's timestamp can't show which base it ran against). Missing facts count nothing.
+  const ours = (w) => Boolean(pr) && Array.isArray(pr.otherPrs) && pr.otherPrs.length === 0 && pr.baseChanged === false
+    && w.event === 'pull_request' && w.head_sha === pr.head?.sha && w.head_branch === pr.head?.ref && w.head_repository?.full_name === pr.head?.repo?.full_name
+    && (w.pull_requests ?? []).some((p) => p.number === pr.number && p.base?.ref === pr.base?.ref);
+  // Listed files with no run at all at the head: CI never started, or the input names a file wrongly.
+  const unmatched = [];
   if (required) {
     required = required.map(workflowFile);
     if (!required.length) failing.push("CI workflows (the Auto-merge caller's `workflows` input lists none)");
     for (const file of required) {
       const ran = workflowRuns.filter((w) => workflowFile(w) === file && ours(w));
       if (ran.some((w) => w.status === 'completed' && w.conclusion === 'success')) continue;
-      if (ran.some((w) => w.status !== 'completed')) pending.push(file);
-      else {
-        // Say why this PR's pull_request runs couldn't count, when that's why.
-        const why = pr?.otherPrs?.length ? `; ${pr.head?.ref} also has PR ${list(pr.otherPrs.map((n) => `#${n}`))}, whose pull_request runs can't be told from this PR's`
-          : pr?.baseChanged ? `; PR #${pr.number}'s base was changed, so its pull_request runs can't be shown to have run against ${pr.base?.ref}` : '';
-        failing.push(`${file} (no successful run at the head for this PR or a push of its branch${why})`);
-      }
+      if (ran.some((w) => w.status !== 'completed')) { pending.push(file); continue; }
+      if (!workflowRuns.some((w) => workflowFile(w) === file)) unmatched.push(file);
+      // Say why this PR's pull_request runs couldn't count, when that's why.
+      const why = pr?.otherPrs?.length ? `; PR ${list(pr.otherPrs.map((n) => `#${n}`))} also came from ${pr.head?.ref} or its head, and its pull_request runs can't be told from this PR's`
+        : pr?.baseChanged ? `; PR #${pr.number}'s base was changed, so its pull_request runs can't be shown to have run against ${pr.base?.ref}`
+          : unmatched.includes(file) ? '; no run of that file at all: CI never started, or the `workflows` input names it wrongly' : '';
+      failing.push(`${file} (no successful pull_request run at the head for this PR${why})`);
     }
   }
-  return { count, pending, failing, capped, ...(required ? { required } : {}) };
+  return { count, pending, failing, capped, unmatched, ...(required ? { required } : {}) };
 }
 
 const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v]) => [v.toLowerCase(), k]));

@@ -249,8 +249,12 @@ async function context(out) {
   const own = new Set((await pages(`/actions/runs/${env.GITHUB_RUN_ID}/jobs?filter=all`, 'jobs')).map((j) => String(j.check_run_url).split('/').pop()));
   const required = String(env.SDLC_WORKFLOWS ?? '').split(/[\s,]+/).filter(Boolean);
   // What tells this PR's pull_request runs apart: any other PR from its branch, and any change of its base.
-  const otherPrs = (await pages(`/pulls?state=all&head=${encodeURIComponent(`${pr.head.repo.full_name.split('/')[0]}:${pr.head.ref}`)}`)).map((p) => p.number).filter((n) => n !== pr.number);
-  const baseChanged = (await pages(`/issues/${pr.number}/events`)).some((e) => e.event === 'base_ref_changed' || String(e.event).startsWith('automatic_base_change_'));
+  // By the branch's name and by the head commit, which a branch rename can't change.
+  const byBranch = await full(`/pulls?state=all&head=${encodeURIComponent(`${pr.head.repo.full_name.split('/')[0]}:${pr.head.ref}`)}`);
+  const bySha = await full(`/commits/${head}/pulls`);
+  const otherPrs = [...new Set([...byBranch, ...bySha].map((p) => p.number))].filter((n) => n !== pr.number);
+  // Any change to the base: retargeted, force-pushed, deleted and recreated.
+  const baseChanged = (await full(`/issues/${pr.number}/events`)).some((e) => /^(base_ref_|automatic_base_change_)/.test(String(e.event)));
   const checks = { checkRuns: runs.filter((r) => !own.has(String(r.id))), statuses, required, workflowRuns, capped, pr: { ...pr, otherPrs, baseChanged } };
   // A run's attempts are the jobs Actions lists for it; a run made through the API is in no list.
   for (const id of new Set(checks.checkRuns.map((r) => String(r.details_url).match(/\/actions\/runs\/(\d+)\//)?.[1]).filter(Boolean))) {
@@ -359,8 +363,9 @@ export async function prepare(out) {
   if (c.waiting) c.skip = c.waiting;
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record } = await decide(c, null);
-  // finish decides again; only an unread suspension list fails this job.
+  // finish decides again; only an unread suspension list, or listed CI with no run at all, fails this job.
   process.exitCode = 0;
+  if (!c.checks.capped.length && (!c.checks.required.length || c.checks.unmatched.length)) { summary(`The Auto-merge caller's \`workflows\` input ${c.checks.required.length ? `names ${c.checks.unmatched.join(', ')}, which has no run at ${c.head.slice(0, 7)}: CI never started there, or the name is wrong` : 'lists no CI workflows'}`); process.exitCode = 1; }
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
   if (off) { // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
@@ -420,7 +425,8 @@ async function mergeHead(pr, head) {
   // GitHub refuses it if the head has moved past the commit judged; the PUT can't name the
   // base, so look again just before it.
   const now = await gh(`/pulls/${pr.number}`, { allowFail: true }).catch(() => null);
-  if (now?.json?.base?.ref !== pr.base.ref) return { ok: false, status: 409, json: { message: `the PR's base is now ${now?.json?.base?.ref ?? 'unknown'}, not ${pr.base.ref} as judged` } };
+  if (!now?.ok || !now.json?.base?.ref) return { ok: false, status: -1, json: { message: `couldn't read the PR's base before merging (${now?.status ?? 'no answer'})` } };
+  if (now.json.base.ref !== pr.base.ref) return { ok: false, status: 409, json: { message: `the PR's base is now ${now.json.base.ref}, not ${pr.base.ref} as judged` } };
   try {
     return await http(repoPath(`/pulls/${pr.number}/merge`), { method: 'PUT', token, body: { sha: head, merge_method: 'squash' } });
   } catch (e) {

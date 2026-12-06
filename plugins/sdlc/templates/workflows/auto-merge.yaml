@@ -1,8 +1,9 @@
 # Copy to .github/workflows/auto-merge.yaml. Replace SDLC_SHA (both places)
 # with an agentic-sdlc commit. List the name of every workflow that runs on
 # this repo's PRs under `on.workflow_run.workflows` (each one finishing
-# starts a decision; it waits until all are green), and their files under
-# `with.workflows` (each must have passed at the head). It does nothing until
+# starts a decision; it waits until all are green), and under
+# `with.workflows` the files of those with no `paths` filter, which run on
+# every PR (each must have passed at the head). It does nothing until
 # .sdlc/config.json on the base branch has "autoMerge": { "enabled": true }.
 # Settings: README "Auto-merge". A run by hand works only from the default branch.
 name: Auto-merge

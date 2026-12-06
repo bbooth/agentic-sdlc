@@ -100,8 +100,9 @@ Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
 A failed or cancelled check counts until its own workflow run is re-run.
-A head with 1,000 check suites, or 1,000 statuses in one context, can't be
-read in full (GitHub hides or refuses the rest), so it merges nothing.
+A head with 1,000 check suites, 1,000 statuses in one context, or more
+workflow runs, check runs, statuses or PR events than GitHub lists, can't
+be read in full (GitHub hides or refuses the rest), so it merges nothing.
 A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
 issue, named by a status on that first commit. Until the user who owns the
 repo (any person, if an organization does) closes it by hand, every ticket
@@ -128,14 +129,16 @@ To opt a repo in:
    land a workflow on the default branch can read the Environment.
 4. Copy `plugins/sdlc/templates/workflows/auto-merge.yaml` to
    `.github/workflows/`, pinned like the others, and list every workflow
-   that runs on the repo's PRs by name under `on.workflow_run.workflows`
-   and by file under `with.workflows`. Each listed file needs a successful
-   run at the head, for that PR or a push of its branch: a push made with `GITHUB_TOKEN`
-   starts none, so statuses posted by hand can't stand in for CI. A
-   pull_request run runs its base's file, so it counts only if no other PR
-   ever came from the branch and the PR's base never changed; open a new
-   branch rather than a second PR from one, or a new PR rather than
-   retargeting one. Move `rollout-watch.yaml`
+   that runs on the repo's PRs by name under `on.workflow_run.workflows`,
+   and under `with.workflows` the files of those that run on every PR (no
+   `paths` filter: a path-filtered one is still covered by the check-run
+   rules). Each listed file needs a successful pull_request run at the head
+   for that PR: a push made with `GITHUB_TOKEN` starts none, so statuses
+   posted by hand can't stand in for CI. A pull_request run runs its
+   base's file, so it counts only if no other PR ever came from the branch
+   or its head commit and the PR's base never changed; open a new branch
+   rather than a second PR from one, or a new PR rather than retargeting
+   one. A listed file with no run at all at the head fails the job. Move `rollout-watch.yaml`
    to the same pin too (below), or failed releases won't suspend it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
