@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-70",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-06T22:40:36.471Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "68c16a0",
+    "build_record": ".sdlc/records/TRU-70/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-70/build-3.json says pass at 6e4e7a0"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 6e4e7a0"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 68c16a0"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 68c16a0"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3, AC-4, AC-5"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "9 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "8 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again passed: node --test --test-name-pattern=\"a change the assessor was asked about with no answer recorded goes to the owner\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the merge App records the ask on the base branch\\'s first commit before the assessor runs passed: node --test --test-name-pattern=\"records the ask on the base branch\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a check that starts after the assessor was asked: the answer is recorded, nothing merges, and the next run merges on it without asking again passed: node --test --test-name-pattern=\"a check that starts after the assessor was asked\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a PR into any branch but the default one is left to the owner, undecided passed: node --test --test-name-pattern=\"a PR into any branch but the default one\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer passed: node --test --test-name-pattern=\"a decision posted nowhere\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:the assessor's answer appears in neither the step's output nor its errors passed: node --test --test-name-pattern=\"appears in neither the step\" run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are still recorded, and nothing merges passed: node --test --test-name-pattern=\"the ask, the hold and the decision are still recorded\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, a low-risk change still merges through the App passed: node --test --test-name-pattern=\"a low-risk change still merges through the App\" auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:147: Reading the last json block can still be defeated by an unclosed opener. A check detail can carry raw file names (diffChanges uses -z, so names keep newlines and backticks), for example high_risk_paths. If one carries '\\n```json\\n' with no closing fence, the lazy match runs to the '\\n```' of the real record's opener. The match is then the only block and doesn't parse. Observed in a scratch call of priorDecisions with such a body: {ownerNeeded:false, change:null}, where the clean body gives {ownerNeeded:true, change:<hash>} for a decision whose hold failed. As before, it matters only where the comment alone holds the change. Fix: anchor on the record's own opener (e.g. the last '```json\\n{' after the Gate record summary), or escape fences in details."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:273: A ticket PR into any branch other than the default is skipped with a green job and only a summary line. Its ticket gets no 'Waiting on owner' comment or label, and the PR gets no record. Observed in a scratch test with defaultBranch 'trunk': 0 Linear calls, 0 PR comments, 0 holds. The board's Needs you list never shows such a PR. This matters once lab-notebook onboards Auto-merge, because its CLAUDE.md sends major UX PRs to the long-lived `ux` branch. Today agentic-sdlc is the only caller (checked with gh api), and stacked PRs are against the rules, so nothing is stuck now. The skip message says 'the owner merges it', but nothing tells the owner."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:172: A PR retargeted into the default branch can't merge, which is the safe outcome, but it is never handed to the owner either. Its base_ref_changed event fails checks_green on every run, and isFinal counts a checks_green-only failure as one a re-run can change. Re-runs never clear the event, so each workflow_run posts another non-final decision, and there is no hold and no ask. Observed in scratch test X1: failed=[checks_green], final=false, no hold, no Linear ask. With 6e4e7a0, PRs into other branches are skipped, so retargeting one to main is the way to get it decided, and that path is now the likely one."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again: pass 1; fails when askedBefore is mutated to always pass",
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:the merge App records the ask on the base branch\\'s first commit before the assessor runs: pass 1",
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:a check that starts after the assessor was asked: the answer is recorded, nothing merges, and the next run merges on it without asking again: pass 1; fails when decide() takes an answer recorded for any PR number, and when finish posts the answer without the PR number",
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:a PR into any branch but the default one is left to the owner, undecided: pass 1; fails when the default-branch comparison at auto-merge.mjs:273 is replaced with false",
+    "AC-3 inspection scratch test X1 (retarget) in /tmp/claude-0/s/v70-3: answer for PR 1 present plus a base_ref_changed event: 0 merges, failed=[checks_green], not final, no hold, no Linear ask; with no base change, the same answer is reused and the PR merges",
+    "AC-4 test plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer: pass 1; fails when the summary is printed unconditionally",
+    "AC-4 test plugins/sdlc/bin/run-assessor.test.mjs:the assessor's answer appears in neither the step's output nor its errors: pass (run-assessor.test.mjs 3/3)",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are still recorded, and nothing merges: pass 1; fails when gh()'s App fallback is disabled",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, a low-risk change still merges through the App: pass 1; the merge is made with Bearer app-token"
+  ]
+}

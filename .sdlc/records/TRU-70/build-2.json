@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-70",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-06T22:06:53.657Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "eac2340"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-70-app-records"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "9 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "320 lines changed, counting 200 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at eac2340"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "13 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:255: every read still went through GH_TOKEN, so with the quota drained prepare failed on its first read and recorded nothing (AC-5); the fake refused only writes. (The App token is taken first in context() and gh() retries a rate-limited 403/429 read with it; the token asks for contents, pull_requests, checks, actions, issues and statuses read, and the installation check names any missing; the fake now refuses GITHUB_TOKEN reads too.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:37: a failed assessor run said only its exit code. (It prints the result's subtype and error flag, and on a non-zero exit stderr's last line; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:578: finish printed the record, with the assessor's answer, even when neither post succeeded. (It prints it only once the PR or the ticket has it, else says it isn't shown; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:144: a recorded low risk was found by its wording. (The record carries inputs.assessment, which priorDecisions reads.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:262-267: with no App, an already-decided PR went red on every later run. (Without the App, any bot's final marker at the head skips quietly; nothing merges either way.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:133 (Adversarial review 1, blocking there): an App decision comment edited with GITHUB_TOKEN to add a low-risk assessment was reused, skipping the assessor. (A low risk is reused only from an App status sdlc-merge-answer/<change> on the anchor, which no one can edit; edited App comments count for nothing; tested for an edited comment and a status not the App's.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:42 (Adversarial review 1, blocking there): an error Claude Code reports only in its JSON result (expired token, quota) wasn't logged. (With is_error, the result text is printed, cut to 300 characters; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:596 (Adversarial review 1): the decision log line printed even when nothing was posted. (Only once posted.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:160 (Adversarial review 1): cancelling a run after the ask leaves that change to the owner, unsaid. (Said.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:322 (Adversarial review 1): ask and answer statuses on the anchor grow with each assessed change, and past 10,000 statuses nothing is decided. (Carried to TRU-71, which reworks what the anchor holds.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:456 (Adversarial review 1): with the App missing, a PR got no ask, only a red run. (The owner is asked once per PR on the ticket with the Waiting on owner label, holding nothing; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:165 (Adversarial review 1): the migration note didn't say open PRs are decided again and comment-only holds lapse. (Said.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:860 (Adversarial review 1): the drained test covered only owner needed. (A low-risk change merges through the App with the quota drained; tested.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

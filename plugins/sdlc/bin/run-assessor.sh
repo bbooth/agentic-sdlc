@@ -5,6 +5,7 @@
 # Read, Grep and Glob and no allow rules, so a read outside it is denied.
 # Its env is the Claude token, PATH and an empty HOME, nothing else. It
 # never fails: no answer, or an unusable one, is "owner needed" to finish.
+# It prints nothing of the answer: until finish records it, no log may show it.
 # CLAUDE_BIN names a claude to run (tests); else VERSION is installed.
 set -u
 dir=$1 agent=$2 answer=$3
@@ -33,8 +34,12 @@ schema='{"type":"object","properties":{"decision":{"type":"string","enum":["low 
   --append-system-prompt "$(cat "$tmp/assessor.md")" \
   --tools Read,Grep,Glob --setting-sources user --strict-mcp-config --no-session-persistence \
   --max-turns 40 --output-format json --json-schema "$schema" ${MODEL:+--model "$MODEL"} \
-  < /dev/null > "$answer.tmp")
-echo "The assessor exited $?."
+  < /dev/null > "$answer.tmp" 2> "$tmp/stderr")
+code=$?
+echo "The assessor exited $code."
 mv "$answer.tmp" "$answer"
-node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(JSON.stringify(a.structured_output ?? a.result ?? a, null, 2))' "$answer" 2>/dev/null || echo "The assessor's answer isn't JSON."
+# How it ended, never what it said: the result's kind, and on a failure stderr's last line.
+# An error's result is its message, not an answer: say it.
+node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(`Result: ${a.subtype ?? "none"}${a.is_error ? ` (error): ${String(a.result ?? "").slice(0, 300)}` : ""}`)' "$answer" 2>/dev/null || echo "Result: not JSON"
+if [ "$code" != 0 ]; then tail -n 1 "$tmp/stderr" | cut -c1-300; fi
 exit 0

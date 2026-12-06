@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-70",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-06T22:20:08.762Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "1d54688",
+    "build_record": ".sdlc/records/TRU-70/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-70/build-2.json says pass at eac2340"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since eac2340"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1d54688"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 1d54688"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3, AC-4, AC-5"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "11 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "7 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again passed: node --test --test-name-pattern=\"a change the assessor was asked about with no answer recorded goes to the owner\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the merge App records the ask on the base branch\\'s first commit before the assessor runs passed: node --test --test-name-pattern=\"records the ask on the base branch\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a check that starts after the assessor was asked: the answer is recorded, nothing merges, and the next run merges on it without asking again passed: node --test --test-name-pattern=\"a check that starts after the assessor was asked\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer passed: node --test --test-name-pattern=\"a decision posted nowhere\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:the assessor's answer appears in neither the step's output nor its errors passed: node --test --test-name-pattern=\"appears in neither the step\" run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are still recorded, and nothing merges passed: node --test --test-name-pattern=\"the ask, the hold and the decision are still recorded\" auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, a low-risk change still merges through the App passed: node --test --test-name-pattern=\"a low-risk change still merges through the App\" auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "6 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:137: The filter that ignores edited comments has no test that fails without it. Deleting the line, the whole auto-merge.test.mjs still passes 55/55. A scratch test shows it matters: without it, an App comment edited to '<!-- sdlc-merge-decision head=<current head> final=true -->' makes every run skip silently. Also unverified live (GraphQL isn't available here): whether reactions or minimizing bump updated_at on the App's comments. If they do, final decisions are re-decided, which brings duplicate Linear asks and reused round numbers. The anchor hold still holds the ticket."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:611: Printing the sdlc-merge-decision line only once posted has no test that fails without it. With 'if (true)', the suite still passes 55/55. When unposted, the line's 'failed' list (e.g. assessed_low_risk) would reveal the assessor's verdict."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:554: Before the decision is posted, 'Couldn't keep the assessor's answer for later runs' goes to the log and step summary. It only happens on low risk, so it implies the verdict. Likewise 'Couldn't hold' (line 575) after a prepare that said 'asking the risk assessor' implies owner needed. The answer status itself on the anchor shows 'low risk' before the decision is posted. Not verbatim, but it is the verdict before its record."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:43: An is_error result's text is printed (300 chars). Observed: a structured-output-retries failure printed '{\"decision\":\"owner needed\",\"reasons\":[\"zebra-17\"]}'. It never counts, so the outcome is the owner either way. Line 44 prints stderr's last line on any non-zero exit even when stdout holds an answer readAssessment counts. A stand-in claude that exits 1 printed its counted verdict that way."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:464: In the no-App path (and the off path, line 452), the ask is skipped when any ticket comment already starts with 'Waiting on owner: merge PR #N (url)'. An agent posting on Linear as the owner can post that comment first. Observed: no comment and no 'Waiting on owner' label from the job, so the board's Needs you never lists it. The run still shows red."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:322: The anchor's statuses are read up to 100 pages. Once GITHUB_TOKEN posts more than 10,000 statuses on the anchor (any contexts), every run in the repo throws in prepare. Observed: exit 2, act unset, no merge, no hold, no Linear ask. This fails closed, but it silently stops all decisions and owner asks repo-wide."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again: pass 1 fail 0. With askedBefore's pass forced to true it fails (not ok 1).",
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:the merge App records the ask on the base branch\\'s first commit before the assessor runs: pass 1 fail 0",
+    "AC-3 test plugins/sdlc/bin/auto-merge.test.mjs:a check that starts after the assessor was asked: the answer is recorded, nothing merges, and the next run merges on it without asking again: pass 1 fail 0. Making answers count from any creator makes it fail.",
+    "AC-3 inspection scratch adv.test.mjs (copy of the harness under /tmp/claude-0/s/v70-2, since removed): answer post refused with 422: First run: 3 refusals, finish exit 1, 0 merges, log says the answer couldn't be kept. Next run with the stale ask: assess=false, 0 merges, 1 hold, not_asked_before fails ('...no answer was recorded; the owner decides'), Linear ask posted.",
+    "AC-3 inspection gh api repos/bbooth/{agentic-sdlc,lab-notebook,booking,sdlc-board}/commits/<root>/statuses: Only one anchor status exists, a hold with creator github-actions[bot] (type Bot). No App statuses exist yet, so the App creator shape couldn't be seen live.",
+    "AC-4 test plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer: pass 1 fail 0. Fails when the summary is printed unconditionally.",
+    "AC-4 test plugins/sdlc/bin/run-assessor.test.mjs:the assessor's answer appears in neither the step's output nor its errors: pass 1 fail 0. Fails when run-assessor also cats the answer.",
+    "AC-4 inspection /tmp/claude-0/s/v70-2/ra: stand-in claude runs: A claude that exits 1 with a valid answer on stdout and the answer on stderr: run-assessor prints 'warn: final answer owner needed zebra-17', and readAssessment counts the answer. An is_error result: its text is printed in full ('{\"decision\":\"owner needed\",...}'), and readAssessment returns null.",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are still recorded, and nothing merges: pass 1 fail 0. Fails with the gh() fallback disabled.",
+    "AC-5 test plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, a low-risk change still merges through the App: pass 1 fail 0. Fails with the gh() fallback disabled.",
+    "AC-5 inspection scratch adv.test.mjs S4: drained quota plus a stale App ask: assess=false, fin 0, merges 0, holds by sdlc-merge[bot], commenters [sdlc-merge[bot]], 24 refusals, owner ask true, 1 label"
+  ]
+}

@@ -99,6 +99,16 @@ on that context holds, so removing the label or comments doesn't lift it.
 Records not under the ticket's identifier go to the owner. Each decision is
 a `merge` gate record on the PR and the ticket; one a re-run can change (a
 failed check, an unreadable ticket, an App that couldn't merge) asks no one.
+The merge App posts the records, holds and asks, and reads with its own
+quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
+draining it; only its bot user's records and asks count. Before the assessor
+runs, the App records the ask (`sdlc-merge-ask/<change>` on the first
+commit); the answer appears in no log until the decision is posted. A change
+asked about whose answer was never recorded goes to the owner, never to the
+assessor again; a "low risk" kept as `sdlc-merge-answer/<PR>/<change>` is
+reused for that PR alone. Only PRs into the default branch are decided.
+Edited decision comments count for nothing. Without the App, nothing is
+decided and the job fails.
 A failed or cancelled check counts until its own workflow run is re-run.
 A head with 1,000 check suites, 1,000 statuses in one context, or more
 workflow runs, check runs, statuses, PR events, or PRs from its branch or
@@ -112,7 +122,10 @@ goes to the owner and stays held. An unreadable or dangling one decides nothing.
 To opt a repo in:
 
 1. Create a private GitHub App with no webhook and repository permissions
-   Contents and Pull requests read and write, and install it on the repo.
+   Contents, Pull requests and Commit statuses read and write, and Checks,
+   Actions and Issues read (it reads on when `GITHUB_TOKEN`'s quota runs
+   out), and install it on the repo (accept a changed grant on the
+   installation, not only Save).
    Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
    rollout watch.
 2. Add the variable `SDLC_MERGE_APP_ID` and the secret `LINEAR_API_KEY`.
@@ -147,9 +160,14 @@ To opt a repo in:
 
 To switch it off with no PR, set the repo variable `SDLC_AUTO_MERGE` to `off` (unset
 or `on` is on); runs read it at start, so cancel any going under Actions > Auto-merge.
+A run cancelled after it asked the assessor leaves that change to you once it's back on.
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
+Moving past the App-made records: grant the App step 1's permissions first.
+Decisions `github-actions[bot]` posted no longer count (holds still do): open
+PRs get decided and asked about again, and a change held only by such a
+comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
 

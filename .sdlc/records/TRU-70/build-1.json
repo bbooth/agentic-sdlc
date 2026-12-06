@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-70",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-06T21:44:29.838Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "bb788b9"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-70-app-records"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "6 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "283 lines changed, counting 173 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at bb788b9"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:255: every read still went through GH_TOKEN, so with the quota drained prepare failed on its first read and recorded nothing (AC-5); the fake refused only writes. (The App token is taken first in context() and gh() retries a rate-limited 403/429 read with it; the token asks for contents, pull_requests, checks, actions, issues and statuses read, and the installation check names any missing; the fake now refuses GITHUB_TOKEN reads too.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:37: a failed assessor run said only its exit code. (It prints the result's subtype and error flag, and on a non-zero exit stderr's last line; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:578: finish printed the record, with the assessor's answer, even when neither post succeeded. (It prints it only once the PR or the ticket has it, else says it isn't shown; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:144: a recorded low risk was found by its wording. (The record carries inputs.assessment, which priorDecisions reads.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:262-267: with no App, an already-decided PR went red on every later run. (Without the App, any bot's final marker at the head skips quietly; nothing merges either way.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
