@@ -74,7 +74,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201 }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201 }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], asks: [], order: [] };
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
@@ -85,8 +85,8 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       const send = (status, json) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(json)); };
       const url = new URL(req.url, 'http://x');
       const page = Number(url.searchParams.get('page') ?? 1);
-      // A branch workflow used up the repo's GITHUB_TOKEN requests: its writes are refused.
-      if (drained && req.method !== 'GET' && req.headers.authorization === 'Bearer gh-token') return send(403, { message: 'API rate limit exceeded for installation ID 1.' });
+      // A branch workflow used up the repo's GITHUB_TOKEN requests: reads and writes are refused.
+      if (drained && req.headers.authorization === 'Bearer gh-token') { seen.drainedRefusals = (seen.drainedRefusals ?? 0) + 1; return send(403, { message: 'API rate limit exceeded for installation ID 1.' }); }
       if (url.pathname === '/graphql') {
         // As Linear does: only JSON media types.
         if (!/^application\/(json|graphql-response\+json)\b/.test(String(req.headers.accept))) return send(406, { errors: [{ message: 'Not Acceptable' }] });
@@ -295,7 +295,7 @@ test('a push after the decision: GitHub refuses the merge and the owner is asked
 });
 
 test("without the merge App's token nothing is decided, asked, held or posted, and the run shows red", async () => {
-  for (const [over, said] of [[{ tokenStatus: 422 }, /nothing decided, The merge App's token was refused \(422\): The permissions requested/], [{ installPerms: { contents: 'write', pull_requests: 'read' } }, /nothing decided, The merge App's installation 7 lacks write access to pull_requests and statuses: add it/]]) {
+  for (const [over, said] of [[{ tokenStatus: 422 }, /nothing decided, The merge App's token was refused \(422\): The permissions requested/], [{ installPerms: { contents: 'write', pull_requests: 'read' } }, /nothing decided, The merge App's installation 7 lacks pull_requests write, checks read, actions read, issues read, statuses write: add it/]]) {
     const { seen, prep, outputs } = await scenario(over);
     assert.deepEqual([prep.code, outputs.act, outputs.assess], [1, 'false', 'false']);
     assert.match(prep.stdout, said);
@@ -304,7 +304,8 @@ test("without the merge App's token nothing is decided, asked, held or posted, a
   }
   // A missing grant is named before a token is asked for; prepare's token only posts statuses.
   assert.deepEqual((await scenario({ installPerms: { contents: 'write', pull_requests: 'read' } })).seen.tokens, []);
-  assert.deepEqual((await scenario()).seen.tokens, [{ statuses: 'write' }, { contents: 'write', pull_requests: 'write', statuses: 'write' }]);
+  const reads = { contents: 'read', pull_requests: 'read', checks: 'read', actions: 'read', issues: 'read', statuses: 'read' };
+  assert.deepEqual((await scenario()).seen.tokens, [{ ...reads, statuses: 'write' }, { ...reads, contents: 'write', pull_requests: 'write', statuses: 'write' }]);
 });
 
 test('a decision an earlier version marked final is retried when its record says the App failed', async () => {
@@ -865,4 +866,13 @@ test('with the GITHUB_TOKEN quota used up, the ask, the hold and the decision ar
   assert.deepEqual(seen.prCommenters, [APP_BOT]);
   assert.match(seen.prComments[0], /final=true -->/);
   assert.ok(seen.linear.some((l) => /Waiting on owner: merge PR #1/.test(JSON.stringify(l))));
+  assert.ok(seen.drainedRefusals > 0);
+});
+
+test("a decision posted nowhere doesn't show the assessor's answer", async () => {
+  const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['zebra-17'] }, prCommentStatus: 500, linearDownAfter: 1 });
+  assert.deepEqual([seen.prComments.length, seen.merges.length], [0, 0]);
+  assert.equal(fin.code, 1);
+  assert.doesNotMatch(fin.stdout, /zebra-17|risk assessor said/);
+  assert.match(fin.stdout, /the decision couldn't be posted anywhere, so it isn't shown/);
 });

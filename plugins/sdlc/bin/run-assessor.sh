@@ -35,6 +35,10 @@ schema='{"type":"object","properties":{"decision":{"type":"string","enum":["low 
   --tools Read,Grep,Glob --setting-sources user --strict-mcp-config --no-session-persistence \
   --max-turns 40 --output-format json --json-schema "$schema" ${MODEL:+--model "$MODEL"} \
   < /dev/null > "$answer.tmp" 2> "$tmp/stderr")
-echo "The assessor exited $?."
+code=$?
+echo "The assessor exited $code."
 mv "$answer.tmp" "$answer"
+# How it ended, never what it said: the result's kind, and on a failure stderr's last line.
+node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(`Result: ${a.subtype ?? "none"}${a.is_error ? " (error)" : ""}`)' "$answer" 2>/dev/null || echo "Result: not JSON"
+if [ "$code" != 0 ]; then tail -n 1 "$tmp/stderr" | cut -c1-300; fi
 exit 0

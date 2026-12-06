@@ -55,9 +55,13 @@ export const HOLD_CONTEXT = 'sdlc-merge-hold/';
 // On the anchor too, one context per change: the merge App asked the assessor about it.
 export const ASK_CONTEXT = 'sdlc-merge-ask/';
 const RUN_TAG = () => `run ${env.GITHUB_RUN_ID}/${env.GITHUB_RUN_ATTEMPT ?? 1}:`;
-// What each step's App token may do: prepare only records the ask.
-const PREPARE_GRANTS = { statuses: 'write' };
-const FINISH_GRANTS = { contents: 'write', pull_requests: 'write', statuses: 'write' };
+// What each step's App token may do: both read what the job reads, should
+// GITHUB_TOKEN's quota run out; prepare writes only the ask.
+const READ_GRANTS = { contents: 'read', pull_requests: 'read', checks: 'read', actions: 'read', issues: 'read', statuses: 'read' };
+const PREPARE_GRANTS = { ...READ_GRANTS, statuses: 'write' };
+const FINISH_GRANTS = { ...READ_GRANTS, contents: 'write', pull_requests: 'write', statuses: 'write' };
+// The App's token, once there is one: the reads' fallback.
+let appReads = null;
 
 const log = (...a) => console.log(...a);
 const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); log(text); };
@@ -78,7 +82,9 @@ async function http(url, { method = 'GET', token, body, auth = 'Bearer', accept 
 
 const repoPath = (p) => `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}${p}`;
 async function gh(path, opts = {}) {
-  const r = await http(repoPath(path), { token: env.GH_TOKEN, ...opts });
+  let r = await http(repoPath(path), { token: env.GH_TOKEN, ...opts });
+  // Any branch's workflow can use up GITHUB_TOKEN's hourly requests: the App's own quota reads on.
+  if (!opts.token && appReads && [403, 429].includes(r.status) && /rate limit/i.test(r.text)) r = await http(repoPath(path), { ...opts, token: appReads });
   if (!r.ok && !opts.allowFail) throw new Error(`GitHub ${opts.method ?? 'GET'} ${path}: ${r.status} ${r.text.slice(0, 200)}`);
   return r;
 }
@@ -124,7 +130,7 @@ export async function ticketFromLinear(id) {
 // Earlier decisions on this PR from the merge App's comments, judged again by today's rules.
 export function priorDecisions(comments, appLogin) {
   return comments
-    .filter((c) => Boolean(appLogin) && c.user?.type === 'Bot' && c.user?.login === appLogin)
+    .filter((c) => (typeof appLogin === 'function' ? appLogin(c) : Boolean(appLogin) && c.user?.type === 'Bot' && c.user?.login === appLogin))
     .map((c) => {
       const body = String(c.body);
       const m = body.match(MARKER);
@@ -140,8 +146,8 @@ export function priorDecisions(comments, appLogin) {
         ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
         if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
         // The assessor's "low risk", as recorded: a later run reuses it rather than ask again.
-        const said = record.checks.find((c) => c.name === 'assessed_low_risk' && c.pass && /^The risk assessor said low risk/.test(String(c.detail)));
-        if (said) answer = { decision: 'low risk', reasons: [String(said.detail).replace(/^The risk assessor said low risk:? ?/, '') || 'as recorded'] };
+        const said = record.checks.find((c) => c.name === 'assessed_low_risk' && c.pass);
+        if (said && record.inputs?.assessment === 'low risk') answer = { decision: 'low risk', reasons: [String(said.detail).replace(/^The risk assessor said low risk:? ?/, '') || 'as recorded'] };
       } catch { /* no readable record: keep the marker's word */ }
       return { head: m[1], final, ownerNeeded, change, answer };
     })
@@ -244,6 +250,10 @@ function prNumber() {
 
 // Everything both steps need, or a reason to do nothing yet.
 async function context(out, grants) {
+  // The App's token writes what must count, and its bot user is the only one whose records do.
+  let app = null;
+  let appError = null;
+  try { app = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY, grants }); appReads = app.token; } catch (e) { appError = e.message; }
   const which = prNumber();
   if (!which) return { skip: 'No PR in this repo ran that workflow' };
   if (which.branch) {
@@ -259,13 +269,11 @@ async function context(out, grants) {
   const head = pr.head.sha;
   if (which.sha && which.sha !== head) return { skip: `PR #${pr.number} has moved on from ${which.sha.slice(0, 7)}; its own runs decide` };
 
-  // The App's token writes what must count, and its bot user is the only one whose records do.
-  let app = null;
-  let appError = null;
-  try { app = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY, grants }); } catch (e) { appError = e.message; }
   const comments = await pages(`/issues/${pr.number}/comments`);
   const prior = priorDecisions(comments, app?.login);
   if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
+  // With no App to say whose comments count, any bot's final marker at the head skips quietly: nothing merges either way.
+  if (appError && priorDecisions(comments.filter((x) => x.user?.type === 'Bot'), (x) => true).some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
   // GitHub lists check runs from only the newest 1,000 suites, takes no 1,001st status in a context, and
   // lists at most 1,000 workflow runs for a commit: a head past any of those can't be read in full.
@@ -388,7 +396,7 @@ async function decide(ctxIn, answer) {
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
-  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record, change };
 }
 
@@ -485,8 +493,9 @@ export async function appToken({ appId, key, grants = FINISH_GRANTS }) {
   if (!inst.ok) throw new Error(`The merge App isn't installed on ${env.GITHUB_REPOSITORY} (${inst.status})`);
   // Name a missing grant instead of GitHub's generic 422.
   // Every grant finish needs, in either step: prepare's ask is no use if finish can't record.
-  const missing = Object.keys(FINISH_GRANTS).filter((p) => inst.json.permissions?.[p] !== 'write');
-  if (missing.length) throw new Error(`The merge App's installation ${inst.json.id} lacks write access to ${missing.join(' and ')}: add it in the App's settings, then accept it on the installation`);
+  const has = (p, level) => inst.json.permissions?.[p] === 'write' || (level === 'read' && inst.json.permissions?.[p] === 'read');
+  const missing = Object.entries(FINISH_GRANTS).filter(([p, level]) => !has(p, level)).map(([p, level]) => `${p} ${level}`);
+  if (missing.length) throw new Error(`The merge App's installation ${inst.json.id} lacks ${missing.join(', ')}: add it in the App's settings, then accept it on the installation`);
   // Its bot user, whose comments and statuses alone count as the job's.
   const self = await http(`${env.GITHUB_API_URL}/app`, { token: jwt });
   if (!self.ok || !self.json?.slug) throw new Error(`The merge App couldn't be read (${self.status})`);
@@ -555,8 +564,10 @@ export async function finish(out, answerPath) {
   }
   const toOwner = record.result !== 'pass' && isFinal(record);
   // Each place gets the record even if the other one fails.
+  let posted = false;
   try {
     await gh(`/issues/${c.pr.number}/comments`, { method: 'POST', token: c.app.token, body: { body: prComment(record, c.head) } });
+    posted = true;
   } catch (e) {
     summary(`Couldn't post the record on PR #${c.pr.number}: ${e.message}`);
     process.exitCode = 1;
@@ -564,6 +575,7 @@ export async function finish(out, answerPath) {
   if (ticket) {
     try {
       await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: comment(record) } });
+      posted = true;
       // A decision a re-run can change is recorded but holds nothing.
       if (toOwner) {
         await linear('mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success } }', { input: { issueId: ticket.id, body: ownerAsk(record, c.pr) } });
@@ -575,7 +587,9 @@ export async function finish(out, answerPath) {
       process.exitCode = 1;
     }
   }
-  summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
+  // The assessor's answer is shown only once a record of it is posted.
+  if (posted) summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
+  else summary(`PR #${c.pr.number}: the decision couldn't be posted anywhere, so it isn't shown`);
   const broken = brokenInput(c);
   if (broken) { summary(broken); process.exitCode = 1; }
   // One line per decision, to count them by result and failed rule.

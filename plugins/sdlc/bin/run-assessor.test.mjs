@@ -67,5 +67,9 @@ test("the assessor's answer appears in neither the step's output nor its errors"
   assert.equal(r.status, 0, r.stderr);
   assert.match(readFileSync(s.answer, 'utf8'), /zebra-17/);
   for (const text of [r.stdout, r.stderr]) assert.doesNotMatch(text, /zebra-17|owner needed/);
-  assert.match(r.stdout, /^The assessor exited 0\.\n$/);
+  assert.match(r.stdout, /^The assessor exited 0\.\nResult: success\n$/);
+  // A failed run says why, from its last error line.
+  writeFileSync(join(s.root, 'claude'), '#!/usr/bin/env node\nprocess.stderr.write("Invalid API key\\n"); process.exit(1);\n');
+  const failed = s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok' });
+  assert.match(failed.stdout, /^The assessor exited 1\.\nResult: not JSON\nInvalid API key\n$/);
 });
