@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-69",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-06T18:34:41.615Z",
+  "inputs": {
+    "branch": "feat/tru-69-ci-ran",
+    "commit": "da24f7c"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-69-ci-ran"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "13 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "175 lines changed, counting 150 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at da24f7c"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "12 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:234-244: past 1,000 workflow runs, 2,000 check runs or 10,000 statuses the reads threw before the cap check, so prepare exited 2 with no decision. (The suite count is read first; a read that hits its limit records 'more than can be read of ...' as a capped read; tested for check runs, workflow runs and statuses.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:250: an unfinished workflow_dispatch run of a listed file held the decision. (The wait list takes only checksAtHead's pending listed files, which count push and pull_request runs alone; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:450: the CLI never passed capped. (It passes ci.capped; the JSON keys follow GitHub's own names plus required.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:132 and plugins/sdlc/bin/auto-merge.mjs:49: the workflow file rule was written twice. (check-merge.mjs exports workflowFile; auto-merge uses the normalized list checksAtHead returns.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:136 (Verify 1, AC-1): any successful pull_request run of ci.yaml at the head sha counted, including one from a second PR of the same head into another base whose ci.yaml can be gutted. (A pull_request run must list this PR's number and base, a push run must be of the PR's head branch and repo, and both must be at the head; tested for another PR, another base, another commit, another branch and another repo.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:454 (Verify 1): the by-hand CLI failed open when checks.json had no required list. (It is treated as listing none.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/self-auto-merge.yaml:35 (Verify 1): the self caller must add workflows: ci.yaml gate.yaml when it re-pins past this change; its pinned version rejects the input today. (Carried to the PR as a follow-up for the re-pin.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:135 (Verify 2, AC-1): a run's pull_requests is filled in when read, with every open PR of the branch, so a second PR of the same branch into a gutted base, or a PR retargeted after its run, still produced a run listing this PR and base. (A run must come from the PR's own branch and repo; a pull_request run counts only while no other PR, open or closed, has come from that branch, and only if it started after the PR's last base_ref_changed event; tested both.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:707 (Verify 2): the fake listed only the triggering PR on a run. (The tests now list [{2, evil-base}, {1, main}] as GitHub does, with the other PR open or closed.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:137 (Verify 3, AC-1): runs start 2-4 s after their event, so a retarget within that gap left a gutted-base run created after base_ref_changed, which counted. (Any base change on the PR, by hand or automatic, means its pull_request runs count for nothing, whatever their time; the failing check says why; tested for all three events; a push run of the PR's own branch still counts.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:253 (Verify 3): automatic_base_change_succeeded was missed. (Every automatic_base_change_* event counts as a change of base; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:422 (Verify 3, pre-existing): the merge PUT pins the head but not the base. (mergeHead reads the PR again just before the PUT and refuses when the base isn't the one judged; tested. A change in the instant between that read and the PUT remains, as GitHub's PUT can't name a base.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
