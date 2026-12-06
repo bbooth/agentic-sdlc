@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-70",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-06T21:57:44.502Z",
+  "inputs": {
+    "branch": "feat/tru-70-app-records",
+    "commit": "2b5d495",
+    "verify_record": ".sdlc/records/TRU-70/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-70/verify-1.json says pass at d90bc65"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since d90bc65"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 2b5d495"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 2b5d495"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "9 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "3 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] plugins/sdlc/bin/auto-merge.mjs:133: priorDecisions trusts a comment because its author is the merge App's bot, but it never checks whether anyone edited the comment afterwards (no updated_at/created_at comparison, no GraphQL lastEditedAt or editor check). GitHub lets anyone with write access edit any comment on an issue or PR, and the builder's branch workflow has a GITHUB_TOKEN with pull-requests/issues write. Attack sequence: the builder makes CI fail at its head, so finish posts a non-final App decision with no hold. The builder then PATCHes that comment's ```json record to add inputs.assessment \"low risk\", inputs.change set to its change, and a passing assessed_low_risk check, while keeping isFinal false (for example by leaving checks_green failing). It then re-runs the flaky check. On the next run, decide (line 388) takes that edit as `recorded`, askedBefore passes on 'answer on record', prepare never asks the assessor, and finish merges. Result: a forged low risk with no assessment at all, which defeats the App-only design. The same edit can also clear ownerNeeded and change on an owner-needed decision, removing the comment-side hold. Fix: ignore any App "
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:133: priorDecisions trusts a comment because its author is the merge App's bot, but it never checks whether anyone edited the comment afterwards (no updated_at/created_at comparison, no GraphQL lastEditedAt or editor check). GitHub lets anyone with write access edit any comment on an issue or PR, and the builder's branch workflow has a GITHUB_TOKEN with pull-requests/issues write. Attack sequence: the builder makes CI fail at its head, so finish posts a non-final App decision with no hold. The builder then PATCHes that comment's ```json record to add inputs.assessment \"low risk\", inputs.change set to its change, and a passing assessed_low_risk check, while keeping isFinal false (for example by leaving checks_green failing). It then re-runs the flaky check. On the next run, decide (line 388) takes that edit as `recorded`, askedBefore passes on 'answer on record', prepare never asks the assessor, and finish merges. Result: a forged low risk with no assessment at all, which defeats the App-only design. The same edit can also clear ownerNeeded and change on an owner-needed decision, removing the comment-side hold. Fix: ignore any App comment that has been edited, or keep the recorded answer somewhere that can't be edited, such as an App status on the anchor (statuses can't be edited or deleted).",
+      "status": "open",
+      "scope": "security",
+      "reason": "priorDecisions (auto-merge.mjs:131-155) filters only on user.type/login and parses the body; nothing in the file reads updated_at, lastEditedAt or an editor. decide (:388-390) uses the parsed answer as `recorded`, askedBefore then passes and prepare skips the assessor (assess needs assessed_low_risk to be the only failure). This answer reuse is new in this diff. GitHub's docs say anyone with write access to a repo can edit comments on issues and PRs, so a write-capable token (a branch workflow's GITHUB_TOKEN or the builder's own credentials) can rewrite the App's record. I found no check, constraint or test that rules this out.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:596: the closing sdlc-merge-decision log line is printed even when posted is false, and its `failed` list says whether assessed_low_risk failed. When neither the PR comment nor the Linear comment could be posted, this puts the assessor's answer in the job log without a posted decision, which breaks AC-4. The summary at line 591 is correctly held back in that case. The leak can't be used to re-roll, because the ask is already on the anchor, so this is minor. Fix: print the line only when posted is true, or drop assessed_low_risk from `failed` when it isn't.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:42: when the assessor run fails for a reason Claude Code reports in its JSON result rather than on stderr, the reason is lost. Examples: an expired or revoked CLAUDE_CODE_OAUTH_TOKEN, an overloaded or quota error, a refused model name. In those cases `--output-format json` writes `is_error: true` with the message in `result`, and stderr is usually empty. Line 42 now prints only `Result: <subtype> (error)`, and line 43 tails an empty stderr. finish records 'No usable answer from the risk assessor', which isFinal treats as final at green checks, and answer.json is never uploaded. So every eligible PR is held for the owner with no log line that says why (for example that the token expired). The test's fake (run-assessor.test.mjs) writes 'Invalid API key' to stderr, which hides this. When is_error is true the result text is an error, not an answer, so it can be printed (truncated).",
+      "status": "open",
+      "scope": "operability",
+      "reason": "The diff replaces printing a.result with printing only subtype and the is_error flag (run-assessor.sh:42). stderr is tailed only on a non-zero exit (:43). For API and auth failures, Claude Code's -p JSON output puts the message in `result` with is_error true and writes little or nothing to stderr, so the cause doesn't show up in the log. The only failure test (run-assessor.test.mjs:72-74) fakes a non-JSON stdout with the message on stderr, so it doesn't cover this case. The failure is logged but its cause is lost. That matches the finding.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:270: an answer finish already has is thrown away, and that same change is then held for the owner. Sequence: prepare posts sdlc-merge-ask/<change>, then while the assessor runs (up to 15 min) someone clicks Update branch (a base merge that touches no PR lines) or pushes a records-only or empty commit. The change hash stays the same, since exactChange leaves records out and survives base merges. finish's context() returns at the 'has moved on' skip before reading the answer, so nothing is recorded. The next run for the new head sees another run's ask with no answer, and askedBefore (line 189) makes a final owner-needed decision: hold plus Waiting on owner. A dispatched run (no which.sha) goes wrong the same way through line 535: answer is set to null, asked.mine is true, so it records 'No usable answer', also final. finish could record the answer it has against the change, as line 537 already does for a check that started meanwhile, so a routine branch update doesn't turn into a false hold.",
+      "status": "dismissed",
+      "scope": "operability",
+      "reason": "The ticket requires this behavior. TRU-70 AC-3 reads: 'Given the assessor was asked about a change, and the run ended before it recorded an answer (cancelled, made draft, or a new commit pushed), When Auto-merge runs again on the same change, Then it doesn't ask the assessor again, the change is left to the owner, and the PR gets the Waiting on owner ask.' askedBefore's comment (auto-merge.mjs:186-187) names 'a new commit' as one of those cases. The finding treats a new commit at the same change as a false hold, but the spec lists it as a case that goes to the owner. The verify record's AC-3 test covers it.",
+      "judged": "refuted"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:160: the kill-switch guidance tells the owner to cancel in-flight Auto-merge runs. Under TRU-70, a run cancelled after prepare posted its ask leaves a change that was asked about with no answer (auto-merge.mjs:189). Once the switch is back on, that change goes straight to a final owner hold. The README doesn't warn about this, so following it creates holds the owner then has to clear.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:322: each assessed change now adds a permanent sdlc-merge-ask/<change> status to the anchor commit. Asks have a context per change, so GitHub's 1,000-per-context cap never applies, and the anchor's status list grows with every PR the pipeline assesses. Both prepare and finish page through the whole list on every workflow_run, so the requests per run grow linearly. Past 100 pages (10,000 statuses) pages() throws \"Couldn't read all of\", and from then on nothing is ever decided. Nothing in the diff or README mentions this growth or a way to prune or rotate the asks.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:456: with the App missing or under-scoped, a PR that needs the owner gets no Linear ask, label or record. The only signal is a red Auto-merge run, and on workflow_run GitHub sends that failure notice to the triggering actor (usually the agent's account), not the owner. Before this change, owner-needed records and asks were still posted with GITHUB_TOKEN. Nothing appears under Needs you, so the owner may not learn that PRs are waiting.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:131: when a repo moves its pin, decisions that github-actions[bot] posted stop counting (README.md:165). Two effects follow. (1) Every open PR already decided final at its head is decided again on the next workflow_run, which posts a duplicate record and a duplicate Linear ask. (2) A change whose earlier owner-needed decision has a failed `held` check (held only by that comment) is no longer held, so it can be assessed again and merged. The README's migration note says only that holds still count, and doesn't cover either case.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:860: the drained-GITHUB_TOKEN test covers only the owner-needed path. The low-risk path, where mergeHead's pre-merge reads at auto-merge.mjs:513/520 must fall back to the App token before the PUT, is untested with drained:true. A regression there would show up as a merge that silently fails under quota exhaustion.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
