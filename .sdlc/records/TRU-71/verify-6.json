@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 6,
+  "result": "pass",
+  "recorded_at": "2026-12-07T03:20:31.628Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "00cb071",
+    "build_record": ".sdlc/records/TRU-71/build-6.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-6.json says pass at ebc000f"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since ebc000f"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 00cb071"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 00cb071"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "8 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "8 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a hold that can't be posted leaves the decision open: no ask, the run is red, and the next run holds the change and posts it passed: node --test --test-name-pattern=\"^a hold that can't be posted leaves the decision open\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release posts a success on the held context, as the repo owner passed: node --test --test-name-pattern=\"^release posts a success on the held context\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=\"^anyone's release but the repo owner's\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:343: `decided` is prior.find(...), the oldest final decision at the head, so releasedSince keeps comparing against that first decision. After one qualifying release, every later run at that head is decided again, even once a newer final decision was posted after the release. Probe: D1 owner-needed, the owner releases UUID-9, D2 re-decides as owner-needed and re-holds UUID-9. Two further runs with D1 and D2 both on the PR each did this: skip? false, a new PR record, a new 'Waiting on owner:' ask on Linear and the label re-added. Nothing merged and the assessor was not asked again (assess=false). It is noise for the owner on every CI-completion event. Using the newest final decision at the head would stop it."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:245: releasedSince's ticket branch matches any owner release of a key whose earlier hold, from anyone, names the ticket. A SPEC release meant for a sibling task, or an owner release of a key where a non-owner had planted a 'TRU-9:' failure status, makes TRU-9's decided head be decided again. Observed in probes: skip? false, a new record and a new Linear ask, no merge, because the ticket hold still stands. Combined with the finding above, this repeats on every run. No test covers it: removing the ofTicket condition from the ticket branch still passes the AC-8 test, whose notMine case releases a key with no hold at all."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:680: with fix 1, a ticket decided under a held CHANGE or SPEC key always posts its own status there. GitHub refuses a 1,001st status in one context on a commit. Once a shared key's context is full (another party can fill it), that post can never succeed. Each run then fails 'held', stays final=false and shows red, and never posts the owner ask on Linear, though the ticket's own hold holds. Found by inspection; the fake API doesn't model the cap."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: ok 1, pass 1 fail 0; fails with the CHANGE-key lookup in leftToOwner removed",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: ok 1, pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: ok 1, pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a hold that can't be posted leaves the decision open: no ask, the run is red, and the next run holds the change and posts it: ok 1, pass 1 fail 0 (holdPosts 9); fails when posting stops at the first failed key",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: ok 1, pass 1 fail 0; fails with the pre-fix 'decided -> skip' restored, and fails with the pre-fix toHold filter",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: ok 1, pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release posts a success on the held context, as the repo owner: ok 1, pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: ok 1, pass 1 fail 0"
+  ]
+}
