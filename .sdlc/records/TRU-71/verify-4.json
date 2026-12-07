@@ -1,0 +1,150 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 4,
+  "result": "fail",
+  "recorded_at": "2026-12-07T02:38:37.059Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "cf863c4",
+    "build_record": ".sdlc/records/TRU-71/build-4.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-4.json says pass at 298b8f1"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 298b8f1"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at cf863c4"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged cf863c4"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-6 is not_met (The round-2 fix works for the case it targets. If Linear can't be read at finish, the holds now land on the ticket and spec that prepare read (UUID-9, SPEC-UUID-8). If the parent is cleared before finish, `?? prepared.parentId` still holds SPEC-UUID-8. Both tests fail with the fallback reverted. prepared.json can't be supplied by the agent: prepare writes it to $OUT (github.workspace/merge, outside the PR checkout) in the same job, overwriting any earlier copy. The assessor gets only Read, Grep and Glob, and git paths can't contain '..', so materials() can't write there either. The gap: if the parent is CHANGED between prepare and finish, finish uses Linear's new parent, because a readable `ticket.parent.id` wins over `prepared.parentId`. The spec the assessor actually judged is then never held. An agent can re-parent the ticket during the assessor's window (up to 15 min). The job checks parent history only when it decides, so this is caught for the ticket itself, but not for the spec's other tasks. In a scratch copy (fake Linear returns parent uuid-7 from the second read on, with history uuid-8 to uuid-7), an 'owner needed' answer posted holds UUID-9, CHANGE and SPEC-UUID-7, and no SPEC-UUID-8. A sibling task TRU-10 under uuid-8, given those holds minus the change key (a different change), got assess=true and merged (1 merge). With SPEC-UUID-8 present instead, the control merged nothing.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "11 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "10 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an \\\"owner needed\\\" when Linear can't be read at finish still holds the ticket and its spec, as prepare read them passed: node --test --test-name-pattern=\"can't be read at finish still holds the ticket and its spec\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an assessor that never ran (no token, a failed install) spends the ask but not the cap passed: node --test --test-name-pattern=\"^an assessor that never ran\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again passed: node --test --test-name-pattern=\"^a change the assessor was asked about with no answer recorded\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold with its reason and PR\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release refuses when a new hold lands on the key while it runs passed: node --test --test-name-pattern=\"^release refuses when a new hold lands on the key\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=\"^anyone's release but the repo owner's leaves the hold listed\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/auto-merge.mjs:660: the SPEC hold uses Linear's parent at finish whenever Linear is readable, ahead of prepared.parentId. An agent that re-parents the ticket while the assessor runs leaves the judged spec unheld. Observed in a scratch harness: 'owner needed' posted SPEC-UUID-7, not SPEC-UUID-8, and a sibling task under uuid-8 (with a different change) then merged. Hold both parents (prepared.parentId and ticket.parent.id when they differ), and add a test for a parent changed between prepare and finish."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:660: the SPEC hold uses Linear's parent at finish whenever Linear is readable, ahead of prepared.parentId. An agent that re-parents the ticket while the assessor runs leaves the judged spec unheld. Observed in a scratch harness: 'owner needed' posted SPEC-UUID-7, not SPEC-UUID-8, and a sibling task under uuid-8 (with a different change) then merged. Hold both parents (prepared.parentId and ticket.parent.id when they differ), and add a test for a parent changed between prepare and finish."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:16: the no-token message (and the install-failure one at line 23) still says 'after two such runs the owner decides the change'. These voids are now 'assessor not run', which no longer count toward MAX_VOIDS, so the message is wrong; the header comment at line 8 also needs the same caveat."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:659: the 'same PR only' guard on prepared.ticketId/parentId has no test where prepared.pr differs from the PR being decided. prepare always rewrites prepared.json in the same job, so this isn't exploitable today, but nothing pins the guard."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: pass 1 fail 0",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:an \\\"owner needed\\\" when Linear can't be read at finish still holds the ticket and its spec, as prepare read them: pass 1 fail 0; with the prepared.ticketId/parentId fallback removed from line 660 (scratch copy) it fails",
+    "AC-6 inspection plugins/sdlc/bin/auto-merge.mjs:660 (scratch harness: fake Linear re-parents the ticket after prepare's read): Re-parent to uuid-7: posted SPEC-UUID-7, no SPEC-UUID-8; a sibling under uuid-8 then merged. Parent cleared: SPEC-UUID-8 posted (fallback works)",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: pass 1 fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:an assessor that never ran (no token, a failed install) spends the ask but not the cap: pass 1 fail 0; fails with counted = voids.length (scratch mutation)",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a change the assessor was asked about with no answer recorded goes to the owner, not to the assessor again: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1 fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: pass; the whole holds.test.mjs file ran 8 pass 0 fail",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release refuses when a new hold lands on the key while it runs: pass",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: pass"
+  ]
+}

@@ -25,7 +25,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { STATUS_PREFIX, SUSPENDED } from './suspend-auto-merge.mjs';
@@ -46,8 +46,8 @@ export const WAITING_LABEL = 'Waiting on owner';
 const NO_APP = "The merge App couldn't merge: ";
 // No answer and no merge yet: a re-run looks again (the merge names the commit).
 const NO_ANSWER = 'No answer from GitHub to the merge, and the PR shows no merge yet: ';
-// Status 0 was how earlier versions wrote the same failure.
-const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\(0\\): )`);
+// Status 0 was how earlier versions wrote the same failure; a 5xx or 409 passes too.
+const APP_FAILED = new RegExp(`^(${NO_APP}|${NO_ANSWER}|GitHub refused the merge \\((0|409|5\\d\\d)\\): )`);
 const MARKER = /<!-- sdlc-merge-decision head=([0-9a-f]{40}) final=(true|false) -->/;
 // A status on the base branch's first commit holds a ticket: statuses
 // can't be deleted, and any on the context holds, whoever posted it.
@@ -56,6 +56,8 @@ export const HOLD_CONTEXT = 'sdlc-merge-hold/';
 // and the assessor said "low risk". Statuses can't be edited, unlike comments.
 export const ASK_CONTEXT = 'sdlc-merge-ask/';
 export const ANSWER_CONTEXT = 'sdlc-merge-answer/';
+// The assessor gave no usable answer to an ask about this change: a later run may ask again.
+export const VOID_CONTEXT = 'sdlc-merge-void/';
 const RUN_TAG = () => `run ${env.GITHUB_RUN_ID}/${env.GITHUB_RUN_ATTEMPT ?? 1}:`;
 // What each step's App token may do: both read what the job reads, should
 // GITHUB_TOKEN's quota run out; prepare writes only the ask.
@@ -118,10 +120,14 @@ export async function ticketFromLinear(id) {
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
       id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
-      parent { identifier title description }
+      parent { id identifier title description }
+      history(first: 100) { nodes { fromParent { id } toParent { id } } pageInfo { hasNextPage } }
       comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
-    issue = data.issue;
-    if (!issue) return null;
+    if (!data.issue) return null;
+    // A parent set after creation is a moved parent, so the spec can't be trusted; null: history unread.
+    const h = data.issue.history;
+    const moved = !h || h.pageInfo?.hasNextPage ? null : h.nodes.some((n) => n.fromParent || n.toParent);
+    issue = { ...data.issue, parentMoved: moved };
     bodies.push(...issue.comments.nodes.map((n) => n.body));
     if (!issue.comments.pageInfo.hasNextPage) break;
     after = issue.comments.pageInfo.endCursor;
@@ -142,6 +148,7 @@ export function priorDecisions(comments, appLogin) {
       let final = m[2] === 'true';
       let ownerNeeded = false;
       let change = null;
+      let ticket = null;
       try {
         // The record is the comment's last block: check details above it can carry a branch's text.
         const record = JSON.parse([...body.matchAll(/```json\n([\s\S]*?)\n```/g)].at(-1)[1]);
@@ -149,14 +156,15 @@ export function priorDecisions(comments, appLogin) {
         // A decision whose hold failed still holds its change.
         ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
         if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
+        ticket = typeof record.ticket === 'string' ? record.ticket : null;
       } catch { /* no readable record: keep the marker's word */ }
-      return { head: m[1], final, ownerNeeded, change };
+      return { head: m[1], final, ownerNeeded, change, ticket, at: c.created_at };
     })
     .filter(Boolean);
 }
 
 // Final for the head commit, unless a re-run can change it: a failed check,
-// no answer while one failed, or a merge the App couldn't attempt.
+// no usable answer from the assessor, or a merge that may work next time.
 export function isFinal(record) {
   const bad = record.checks.filter((c) => !c.pass);
   // Off for now, or not yet opted in: decided once it's on.
@@ -169,7 +177,7 @@ export function isFinal(record) {
   if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
   // A missing answer is retried after a failed check, final otherwise.
   const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
-  if (!bad.some((c) => c.name === 'checks_green')) return bad.some((c) => !unread(c));
+  if (!bad.some((c) => c.name === 'checks_green')) return failed.length > 0;
   return failed.some((n) => n !== 'checks_green');
 }
 
@@ -186,33 +194,88 @@ export function asksFrom(statuses, appLogin, prefix = ASK_CONTEXT) {
 }
 
 // The assessor is asked once per change. Asked in an earlier run with no answer on
-// record (cancelled, made draft, a new commit): the owner decides, not a new ask.
-export function askedBefore(asks = [], recorded) {
+// record (cancelled, made draft, the head moved meanwhile): the owner decides, not a new ask.
+// Asks `spent` says are spent (by the App's note that an ask got no usable answer, or
+// by the owner's release) don't count.
+export const MAX_VOIDS = 2;
+// A void where the assessor never ran spends the ask but doesn't count toward MAX_VOIDS.
+const NOT_RUN = 'assessor not run';
+export function askedBefore(asksIn = [], recorded, spent = () => false, voided = 0) {
+  // This run's own ask always counts: a clock can put it before a release made just ahead of it.
+  const asks = asksIn.filter((a) => String(a.description).startsWith(RUN_TAG()) || !spent(a));
   const mine = asks.length > 0 && asks.every((a) => String(a.description).startsWith(RUN_TAG()));
   const pass = Boolean(recorded) || !asks.length || mine;
   const detail = recorded ? "The assessor's answer about this change is on record"
     : !asks.length ? "The assessor wasn't asked about this change before"
       : mine ? 'The assessor was asked about this change in this run'
-        : `The assessor was asked about this change (${asks.find((a) => !String(a.description).startsWith(RUN_TAG())).description}) and no answer was recorded; the owner decides`;
+        : voided ? `The assessor gave no usable answer about this change ${voided} times; the owner decides`
+          : `The assessor was asked about this change (${asks.find((a) => !String(a.description).startsWith(RUN_TAG())).description}) and no answer was recorded; the owner decides`;
   return { check: { name: 'not_asked_before', pass, detail }, mine };
 }
 
-export function holdsFrom(statuses) {
+// The holds on the anchor, by key: a ticket's id, CHANGE-<change> or SPEC-<spec's id>.
+// Any status on a hold context holds, whoever posted it, unless the newest is the
+// repo-owning user's release (success); released keys are in `.released`, with when.
+export const isRelease = (s, owner) => Boolean(owner) && s.state === 'success' && s.creator?.type === 'User' && s.creator?.login === owner;
+// `.all` has every hold on a key since its last release, newest first.
+export function holdsFrom(statuses, owner) {
   const held = new Map();
+  const released = new Map();
+  const all = new Map();
+  const stopped = new Set();
   for (const s of statuses) {
     if (!String(s.context).startsWith(HOLD_CONTEXT)) continue;
     const id = String(s.context).slice(HOLD_CONTEXT.length).toUpperCase();
-    if (!held.has(id)) held.set(id, s);
+    if (stopped.has(id)) continue;
+    // Newest first: a release ends the key's holds; one older than a hold releases nothing.
+    if (isRelease(s, owner)) { if (!held.has(id)) released.set(id, String(s.created_at ?? '')); stopped.add(id); continue; }
+    all.set(id, [...(all.get(id) ?? []), s]);
+    if (!held.has(id) || (held.get(id).state !== 'failure' && s.state === 'failure')) held.set(id, s);
   }
+  held.released = released;
+  held.all = all;
   return held;
 }
+
+// Whether a hold, ask or void names one of the ticket's identifiers first (after a run tag).
+export const ofTicket = (description, names) => names.some((n) => String(description ?? '').replace(/^run \S+ /, '').toUpperCase().startsWith(`${n}:`));
+
+// Whether the owner released, after decision `d` was posted, a key that decision held: its
+// change, or a key whose hold before the release names its ticket. Then the head is decided again.
+export function releasedSince(statuses, owner, d) {
+  const after = (s) => Boolean(d.at) && String(s.created_at ?? '') > String(d.at);
+  return statuses.some((r) => String(r.context).startsWith(HOLD_CONTEXT) && isRelease(r, owner) && after(r) && (
+    (d.change && String(r.context).slice(HOLD_CONTEXT.length).toUpperCase() === `CHANGE-${d.change}`.toUpperCase())
+    || (d.ticket && statuses.some((s) => s.context === r.context && !isRelease(s, owner) && String(s.created_at ?? '') <= String(r.created_at ?? '') && ofTicket(s.description, [String(d.ticket).toUpperCase()])))));
+}
+
+// The keys a decision holds: the ticket, the change, and the approved spec it came from.
+// Each of ticket and spec may be one id or several (as prepare read them and as finish does).
+export const holdKeys = (ticketIds, change, specIds) => [...new Set([...[ticketIds].flat(), change && `CHANGE-${change}`, ...[specIds].flat().map((s) => s && `SPEC-${s}`)].filter(Boolean).map((k) => String(k).toUpperCase()))];
 
 // The hold or the label keeps every PR for the ticket with the owner; an
 // earlier decision on the PR holds the same change at a new commit.
 export function leftToOwner(prior, change, ticket, holds = new Map()) {
   // Posted under the issue's id, which a team move keeps; read under its names too.
-  const hold = ticket && [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => holds.get(String(k).toUpperCase())).find(Boolean);
+  const ticketKeys = ticket ? [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => String(k).toUpperCase()) : [];
+  const hold = ticketKeys.map((k) => holds.get(k)).find(Boolean);
   if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
+  // The owner's release of the ticket outranks the change and spec holds its own decisions posted
+  // before it, and no one else's: releasing the ticket frees it, and keeps another ticket's hold
+  // on the same change and the spec's other tasks held. A change key's own release frees that key.
+  const names = ticket ? [ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => String(k).toUpperCase()) : [];
+  const releasedAt = ticketKeys.map((k) => holds.released?.get(k) ?? '').sort().at(-1) ?? '';
+  const stands = (key) => (holds.all?.get(key) ?? [holds.get(key)].filter(Boolean)).find((s) => !(releasedAt && String(s.created_at ?? '') <= releasedAt && ofTicket(s.description, names)));
+  // The same code on another ticket, or another ticket under the same approved spec.
+  const byChange = change && stands(`CHANGE-${change}`.toUpperCase());
+  if (byChange) return { name: 'not_left_to_owner', pass: false, detail: `This change was left to the owner (${byChange.description}); the owner merges it` };
+  // Agents can edit Linear: a task with no parent, or one whose parent changed, can't be tied to its spec.
+  if (ticket?.id && !ticket.parent) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} has no parent, so no approved spec it came from; the owner merges it by hand (a release can't change that)` };
+  if (ticket?.id && ticket.parentMoved !== false) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier}'s parent ${ticket.parentMoved ? 'changed after it was created' : 'history is too long to check'}; the owner merges it by hand (a release can't change that)` };
+  const spec = ticket?.parent && [ticket.parent.id, ticket.parent.identifier].filter(Boolean).map((k) => stands(`SPEC-${k}`.toUpperCase())).find(Boolean);
+  if (spec) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.parent.identifier}'s spec was left to the owner (${spec.description}); the owner merges its tasks' PRs` };
+  // The owner's release of the ticket or the change outranks the label and earlier comments.
+  if (releasedAt || (change && holds.released?.has(`CHANGE-${change}`.toUpperCase()))) return { name: 'not_left_to_owner', pass: true, detail: 'The owner released the hold on this ticket or change' };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
   const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
@@ -229,7 +292,7 @@ export function prComment(record, head, render = comment) {
 // The ask on the ticket when the owner has to merge.
 export function ownerAsk(record, pr) {
   const failed = record.checks.filter((c) => !c.pass);
-  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), '', `From now on you merge every PR for ${record.ticket}: auto-merge won't decide it again.`].join('\n');
+  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), '', `From now on you merge every PR for ${record.ticket}, for this change and, while it's held, for this ticket's spec: auto-merge won't decide them again until you release the hold (agentic-sdlc README, "Auto-merge").`].join('\n');
 }
 
 const git = (args, opts = {}) => {
@@ -276,9 +339,24 @@ async function context(out, grants) {
 
   const comments = await pages(`/issues/${pr.number}/comments`);
   const prior = priorDecisions(comments, app?.login);
-  if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
+  // Decided at this head: skipped once the anchor shows no release of what that decision held.
+  const decided = prior.filter((d) => d.head === head && d.final).at(-1);
   // With no App to say whose comments count, any bot's final marker at the head skips quietly: nothing merges either way.
   if (appError && priorDecisions(comments.filter((x) => x.user?.type === 'Bot'), (x) => true).some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
+
+  // The head GitHub has for the PR, never the branch as it is by now.
+  const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
+  if (spawnSync('git', ['cat-file', '-e', `${head}^{commit}`]).status !== 0) git([...auth, 'fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head`]);
+  git([...auth, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base.ref}:refs/remotes/origin/${pr.base.ref}`]);
+  // The base branch's config, outside the checkout, and the rules loaded
+  // before the PR's files are.
+  const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
+  if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
+  // Along first parents, so merged unrelated history can't move the anchor.
+  const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
+  const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
+  const holds = holdsFrom(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined);
+  if (decided && !releasedSince(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined, decided)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
   // GitHub lists check runs from only the newest 1,000 suites, takes no 1,001st status in a context, and
   // lists at most 1,000 workflow runs for a commit: a head past any of those can't be read in full.
@@ -314,21 +392,10 @@ async function context(out, grants) {
   }
   const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
 
-  // The head GitHub has for the PR, never the branch as it is by now.
-  const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
-  if (spawnSync('git', ['cat-file', '-e', `${head}^{commit}`]).status !== 0) git([...auth, 'fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head`]);
-  git([...auth, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base.ref}:refs/remotes/origin/${pr.base.ref}`]);
-  // The base branch's config, outside the checkout, and the rules loaded
-  // before the PR's files are.
-  const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
-  if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
-  // Along first parents, so merged unrelated history can't move the anchor.
-  const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
-  const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
-  const holds = holdsFrom(marks);
   const asks = asksFrom(marks, app?.login);
   // A recorded "low risk" is reused rather than asked again.
   const answers = asksFrom(marks, app?.login, ANSWER_CONTEXT);
+  const voids = asksFrom(marks, app?.login, VOID_CONTEXT);
   const suspendedBy = [...new Set(marks.map((s) => String(s.context)).filter((c) => c.startsWith(STATUS_PREFIX)).map((c) => Number(c.slice(STATUS_PREFIX.length))))];
   const configPath = join(out, 'config.json');
   writeFileSync(configPath, base.stdout);
@@ -342,7 +409,7 @@ async function context(out, grants) {
   const waiting = pending.length && !capped.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
   // Listed files the base has no workflow of: named wrongly, not CI that never started.
   const misnamed = ci.unmatched.filter((f) => spawnSync('git', ['cat-file', '-e', `origin/${pr.base.ref}:.github/workflows/${f}`]).status !== 0);
-  return { pr, head, prior, waiting, anchor, holds, asks, answers, app, appError, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
+  return { pr, head, prior, waiting, anchor, holds, asks, answers, voids, app, appError, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
 }
 
 // A broken `workflows` input, or CI that never started: finish records it, then fails the job.
@@ -395,9 +462,23 @@ async function decide(ctxIn, answer) {
   // An answer counts for the PR it was given on; the same change in another PR finds the ask and goes to the owner.
   const said = change ? ctxIn.answers?.get(`${pr.number}/${change}`)?.[0] : undefined;
   const recorded = said ? { decision: 'low risk', reasons: [`as recorded (${said.description})`] } : undefined;
-  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded);
-  const assessment = recorded ?? (asked.mine ? answer : null);
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
+  // Asks spent: by a usable-answer failure the App noted, by the owner's release of the change,
+  // or of this ticket for its own asks (another ticket's ask about the change still counts).
+  const names = ticket ? [ticket.identifier, ...(ticket.previousIdentifiers ?? [])].map((k) => String(k).toUpperCase()) : [String(ctx.ticket ?? '').toUpperCase()];
+  const ticketKeys = [ticket?.id, ...names].filter(Boolean).map((k) => String(k).toUpperCase());
+  const ticketAt = ticketKeys.map((k) => ctxIn.holds?.released?.get(k) ?? '').sort().at(-1) ?? '';
+  const changeAt = (change && ctxIn.holds?.released?.get(`CHANGE-${change}`.toUpperCase())) || '';
+  const at = (x) => String(x.created_at ?? '');
+  const released = (x) => (changeAt && at(x) <= changeAt) || (ticketAt && at(x) <= ticketAt && ofTicket(x.description, names));
+  // After MAX_VOIDS unusable answers about a change (since its release) it goes to the owner,
+  // so a diff shaped to time the assessor out can't re-roll it.
+  const voids = (change ? ctxIn.voids?.get(change) ?? [] : []).filter((v) => !released(v));
+  const lastVoid = voids.map(at).sort().at(-1) ?? '';
+  const counted = voids.filter((v) => !String(v.description).includes(`: ${NOT_RUN} for `)).length;
+  const capped = counted >= MAX_VOIDS;
+  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, (x) => released(x) || (!capped && lastVoid && at(x) <= lastVoid), capped ? counted : 0);
+  const assessment = recorded ?? (asked.mine ? answer : null);
   let record = judge(ctx, {
     round, checks, assessment,
     suspensions: await suspensions(ctxIn.suspendedBy),
@@ -406,7 +487,7 @@ async function decide(ctxIn, answer) {
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
   record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
-  return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk' };
+  return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk', unanswered: !recorded && asked.mine && !assessment };
 }
 
 // What the assessor reads, in a directory of its own.
@@ -483,7 +564,8 @@ export async function prepare(out) {
     }
     materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });
   }
-  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head, assess }));
+  // The ticket and spec as read now, so finish holds them even if Linear can't be read then.
+  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head, assess, ticketId: ticket?.id, parentId: ticket?.parent?.id }));
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : left.length ? `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})` : `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}, with the assessor's answer on record`);
   output('act', 'true');
   output('assess', String(assess));
@@ -546,18 +628,33 @@ export async function finish(out, answerPath) {
   if (c.appError) { summary(`PR #${c.pr.number}: nothing recorded, ${c.appError}`); process.exitCode = 1; return 0; }
   let prepared = null;
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
+  // No answer file: the assessor never ran (no token, a failed install), which no diff can cause.
+  const ran = Boolean(answerPath) && existsSync(answerPath);
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
   // The answer counts only if prepare asked for it, at this head.
+  // An answer about another head is dropped, not void: it may have been "owner needed".
+  const headMoved = Boolean(prepared?.assess) && prepared.pr === c.pr.number && prepared.head !== c.head;
   if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
   // A check started meanwhile: a decision is recorded only to keep the answer, and can't merge.
   if (c.waiting && !answer) { summary(c.waiting); return 0; }
 
-  let { ctx, ticket, record, change, fresh } = await decide(c, answer);
+  let { ctx, ticket, record, change, fresh, unanswered } = await decide(c, answer);
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }
   // This run's "low risk", kept where no one can edit it, before anything else: a later run reuses it.
   if (fresh) {
     try { await postMark(c, { state: 'success', context: `${ANSWER_CONTEXT}${c.pr.number}/${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} low risk for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't keep the assessor's answer for later runs: ${e.message}`); process.exitCode = 1; }
+  }
+  // Asked in this run with no usable answer (an expired token, an outage, a timeout): nothing is
+  // held, the run is red, and the App notes it so a re-run may ask again. Unnoted, it goes to the owner.
+  if (unanswered && headMoved) {
+    summary(`PR #${c.pr.number}: the head moved while the risk assessor ran, so its answer is dropped; the next run leaves this change to the owner`);
+    process.exitCode = 1;
+  } else if (unanswered) {
+    summary(ran ? `PR #${c.pr.number}: the risk assessor gave no usable answer (its step's log says why); re-run the job` : `PR #${c.pr.number}: the risk assessor didn't run (its step's log says why: a missing token or a failed install); fix that and re-run the job`);
+    process.exitCode = 1;
+    // Only an ask this run's prepare says it made is spent; else the next run leaves the change to the owner.
+    if (prepared?.assess && prepared.pr === c.pr.number) try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} ${ticket?.identifier ?? record.ticket}: ${ran ? 'no usable answer' : NOT_RUN} for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
   }
   const inputs = record.inputs;
   if (record.result === 'pass') {
@@ -573,11 +670,25 @@ export async function finish(out, answerPath) {
   // The App couldn't merge: the run shows red, since nothing asks the owner.
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // Hold first, so nothing failing after it leaves the change open; Linear unread, under the records' name.
-  const holdId = String(ticket?.id ?? record.ticket ?? '').toUpperCase();
-  if (record.result !== 'pass' && isFinal(record) && holdId && !c.holds.has(holdId)) {
-    const body = { state: 'failure', context: `${HOLD_CONTEXT}${holdId}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}`.slice(0, 140) };
-    // Until the hold is posted, only comments hold the change.
-    try { await postMark(c, body); } catch (e) {
+  // The ticket, the change and the approved spec each get one, so a new ticket can't carry the change off.
+  const same = prepared?.pr === c.pr.number;
+  // Both the ticket and spec judged at prepare and those read now: a re-parent mid-run can't drop one.
+  const ticketIds = [ticket?.id, same ? prepared.ticketId : undefined].filter(Boolean);
+  // A change or spec key gets this ticket's hold too unless a standing hold there names it, so
+  // releasing the first ticket held there doesn't free the key for this one.
+  const named = [ticket?.identifier ?? record.ticket].filter(Boolean).map((n) => String(n).toUpperCase());
+  const toHold = holdKeys(ticketIds.length ? ticketIds : record.ticket, change, [ticket?.parent?.id, same ? prepared.parentId : undefined])
+    .filter((k) => !c.holds.has(k) || (/^(CHANGE|SPEC)-/.test(k) && !(c.holds.all?.get(k) ?? []).some((s) => ofTicket(s.description, named))))
+    // Only the same decision again (this change, no new answer) leaves a change or spec key the owner
+    // released after it released; the ticket, a new change or a new answer is held again.
+    .filter((k) => answer || !/^(CHANGE|SPEC)-/.test(k) || !(c.prior ?? []).some((d) => d.ownerNeeded && d.at && d.change === change && (c.holds.released?.get(k) ?? '') > String(d.at)));
+  if (record.result !== 'pass' && isFinal(record) && toHold.length) {
+    const why = record.checks.filter((x) => !x.pass).map((x) => x.name).join(', ');
+    // Until the holds are posted, only comments hold the change.
+    // Every key is tried, so one refused post doesn't leave the others unheld.
+    const failed = [];
+    for (const k of toHold) await postMark(c, { state: 'failure', context: `${HOLD_CONTEXT}${k}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}: ${why}`.slice(0, 140) }).catch((e) => failed.push(e));
+    if (failed.length) { const e = failed[0];
       summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
       process.exitCode = 1;
       record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${record.ticket} for the owner: ${e.message.slice(0, 200)}` }] });

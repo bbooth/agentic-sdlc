@@ -1,0 +1,127 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-71",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-07T01:39:51.344Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "30eb428"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-71-holds"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "12 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "390 lines changed, counting 281 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 30eb428"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "12 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:440: when the head moved while the assessor ran, a dropped answer (even \"owner needed\") was treated as no usable answer and voided the ask, so the next run asked again. (A moved head voids nothing: the run is red and the next run leaves the change to the owner; a void is posted only when this run's prepare asked at this PR; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:233-245: releasing a ticket's hold didn't free it, as the change and spec holds the same decision posted still held; releasing the spec freed every sibling. (An owner release of the ticket or change outranks change and spec holds made before it; the spec's other tasks stay held, and a later spec hold still holds; README says so; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/holds.mjs:29-31: git fetch had no timeout and its failure was ignored, so the anchor could come from a stale origin. (60 s timeout; a failed fetch stops with the reason and suggests --anchor; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/holds.mjs:45-50: the statuses read stopped at 100 pages and listed what it had. (It fails past 100 pages, as auto-merge decides nothing there; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:619: the hold description is cut at 140 characters, so with many failed checks holds.mjs list shows the reasons cut short. (The hold links the PR, whose record lists them all; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:602-607: a merge PUT answered with a 5xx isn't re-read, though GitHub may have merged; the run is red with a non-final record and holds nothing. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:66: a task held only by its spec's key can't be released alone; the owner releases the spec (freeing its other tasks) or merges by hand. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/holds.mjs:75 (Verify 1, blocking there): a release counts from any token of the owner's account, and agents' GitHub calls run as the owner, so an agent could release holds. (Owner chose a rule now and the agent identity in TRU-68: the constitution, build-ticket, review-ticket and watch-rollout say agents never release holds or post sdlc-merge-* statuses; holds.mjs release refuses inside Claude Code; README says to keep auto-merge off until TRU-68; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:196 (Verify 1, blocking there): re-asks after voids were unbounded, so a diff shaped to time the assessor out could re-roll it. (After MAX_VOIDS = 2 unusable answers since the owner's last release, the change goes to the owner, saying so; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:242 (Verify 1): the SPEC hold matches the live Linear parent, which an agent writing as the owner can change. (Same root as TRU-68's identity; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:59 (Verify 1): list shows failed check names, not the assessor's reasons, and pre-TRU-71 holds show none. (The hold links the PR, whose record has the reasons; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:7 (Verify 1): the header said an unusable answer is owner needed. (It says finish makes it red, holds nothing and lets a re-run ask again, up to MAX_VOIDS.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

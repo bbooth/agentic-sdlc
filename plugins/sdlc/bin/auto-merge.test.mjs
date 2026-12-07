@@ -74,9 +74,11 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main' }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8', parentHistory = [], parentAfter }) {
   const postStatuses = [holdPostStatus].flat();
-  const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], asks: [], answers: [], order: [] };
+  const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], keyHolds: [], asks: [], answers: [], voids: [], order: [] };
+  // GitHub's created_at, later for each status posted.
+  const stamp = () => new Date(STAMP_BASE + 1000 * stamps++).toISOString().replace('.000', '');
   const pr = { number: 1, state: 'open', draft: false, merged: false, title: 'Fix A', body: 'TRU-9', html_url: 'https://github.example/o/r/pull/1', labels: [], head: { sha: head, ref: 'fix/tru-9', repo: { full_name: 'o/r' } }, base: { ref: 'main', repo: { owner: { login: 'o', type: 'User' } } } };
   const server = createServer((req, res) => {
     let body = '';
@@ -95,7 +97,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (/commentCreate|issueAddLabel/.test(query)) seen.order.push(/Waiting on owner:/.test(JSON.stringify(variables)) ? 'ask' : /issueAddLabel/.test(query) ? 'label' : 'ticket record');
         if (query.includes('issue(id')) seen.issueReads = (seen.issueReads ?? 0) + 1;
         if (linearDown || seen.issueReads > linearDownAfter) return send(503, { errors: [{ message: 'down' }] });
-        if (query.includes('issue(id')) return send(200, { data: { issue: { id: 'uuid-9', identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: { identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
+        if (query.includes('issue(id')) return send(200, { data: { issue: { id: ticketId, identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: parentId && { id: parentAfter && seen.issueReads > parentAfter[0] ? parentAfter[1] : parentId, identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, history: parentHistory === 'long' ? { nodes: [], pageInfo: { hasNextPage: true } } : { nodes: parentHistory, pageInfo: { hasNextPage: false } }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
         if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: labelsMissing ? [] : [{ id: 'waiting', team: { id: 'team' } }] } } });
         if (query.includes('issueAddLabel')) { seen.labels.push(variables); return send(200, { data: { issueAddLabel: { success: true } } }); }
         if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
@@ -136,11 +138,15 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       if (jobsOf) return send(200, { total_count: (jobs[jobsOf[1]] ?? []).length, jobs: (jobs[jobsOf[1]] ?? []).map((id) => ({ ...checkRuns.find((r) => r.id === id), id, check_run_url: `https://api.github.example/repos/o/r/check-runs/${id}` })) });
       // The holds, on the base branch's first commit; newest first, as GitHub lists them.
       const anchorRead = url.pathname.match(/^\/repos\/o\/r\/commits\/([0-9a-f]{40})\/statuses$/);
-      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...holds, ...seen.asks, ...seen.answers, ...seen.holds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
+      if (anchorRead && req.method === 'GET') { seen.anchorRead = anchorRead[1]; if (holdReadStatus !== 200) return send(holdReadStatus, { message: 'Server Error' }); const all = [...holds, ...seen.asks, ...seen.answers, ...seen.voids, ...seen.holds, ...seen.keyHolds].reverse(); const per = Number(url.searchParams.get('per_page') ?? 30); return send(200, all.slice((page - 1) * per, page * per)); }
       const anchorPost = url.pathname.match(/^\/repos\/o\/r\/statuses\/([0-9a-f]{40})$/);
-      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-ask/')) { if (askPostStatus !== 201) return send(askPostStatus, { message: 'Validation Failed' }); seen.asks.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
-      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-answer/')) { seen.answers.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
-      if (anchorPost && req.method === 'POST') { seen.holdPosts = (seen.holdPosts ?? 0) + 1; const st = postStatuses.length > 1 ? postStatuses.shift() : postStatuses[0]; if (st !== 201) return send(st, { message: 'Resource not accessible by integration' }); seen.order.push('hold'); seen.holds.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req) }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-ask/')) { if (askPostStatus !== 201) return send(askPostStatus, { message: 'Validation Failed' }); seen.asks.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-answer/')) { seen.answers.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST' && JSON.parse(body).context.startsWith('sdlc-merge-void/')) { seen.voids.push({ ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() }); return send(201, {}); }
+      if (anchorPost && req.method === 'POST') { seen.holdPosts = (seen.holdPosts ?? 0) + 1; const st = postStatuses.length > 1 ? postStatuses.shift() : postStatuses[0]; if (st !== 201) return send(st, { message: 'Resource not accessible by integration' }); const posted = { ...JSON.parse(body), sha: anchorPost[1], creator: posterOf(req), created_at: stamp() };
+        // The ticket's hold in `holds`; the change's and the spec's beside it.
+        if (/^sdlc-merge-hold\/(CHANGE|SPEC)-/.test(posted.context)) seen.keyHolds.push(posted); else { seen.order.push('hold'); seen.holds.push(posted); }
+        return send(201, {}); }
       if (url.pathname === '/app') return send(jwtOk(req, publicKey) ? 200 : 401, { slug: 'sdlc-merge' });
       if (url.pathname === '/repos/o/r/installation') return send(jwtOk(req, publicKey) ? 200 : 401, { id: 7, permissions: installPerms });
       if (url.pathname === '/app/installations/7/access_tokens' && req.method === 'POST') {
@@ -176,10 +182,13 @@ const run = (cwd, env, args) => new Promise((resolve) => {
   execFile('node', [join(BIN, 'auto-merge.mjs'), ...args], { cwd, env: { PATH: process.env.PATH, ...env } }, (err, stdout, stderr) => resolve({ code: err ? err.code : 0, stdout, stderr }));
 });
 
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch } = {}) {
+// One clock for every scenario, so a later scenario's statuses are newer than an earlier one's.
+const STAMP_BASE = Math.floor(Date.now() / 1000) * 1000;
+let stamps = 0;
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -191,7 +200,7 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   let fin = null;
   // As in Actions: a failed prepare skips the steps after it.
   if (outputs.act === 'true' && prep.code === 0) {
-    if (answer) writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
+    if (answer && answer !== 'missing') writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
     if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(typeof prepared === 'function' ? prepared(p.head) : prepared));
     fin = await run(p.checkout, env, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
   }
@@ -199,6 +208,9 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   return { p, prep, fin, outputs, seen: api.seen, out };
 }
 
+const later = (h, s) => new Date(Date.parse(h.created_at) + s * 1000).toISOString().replace('.000', '');
+// A prior decision's fields the rules use, without when and for which ticket.
+const core = (ds) => ds.map(({ head, final, ownerNeeded, change }) => ({ head, final, ownerNeeded, change }));
 const recordIn = (body) => JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
 
 test('a low-risk ticket PR with every check green squash merges its head and posts the record', async () => {
@@ -275,25 +287,61 @@ test('a record with no gate comment on the ticket needs the owner, and the asses
   assert.equal(seen.labels.length, 1);
 });
 
-test('an "owner needed" answer, or one about another commit, merges nothing', async () => {
-  for (const over of [{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, { answer: null }, { prepared: { pr: 1, head: '0'.repeat(40), assess: true } }, { prepared: (head) => ({ pr: 1, head, assess: false }) }]) {
-    const { seen } = await scenario(over);
+test('an "owner needed" answer, or one about another commit, merges nothing; only "owner needed" holds', async () => {
+  for (const [over, final] of [[{ answer: { decision: 'owner needed', reasons: ['Changes how A is computed for every caller'] } }, true], [{ answer: null }, false], [{ prepared: { pr: 1, head: '0'.repeat(40), assess: true } }, false], [{ prepared: (head) => ({ pr: 1, head, assess: false }) }, false]]) {
+    const { seen, fin } = await scenario(over);
     assert.deepEqual(seen.merges, [], JSON.stringify(over));
     const record = recordIn(seen.prComments[0]);
     assert.deepEqual(record.checks.filter((c) => !c.pass).map((c) => c.name), ['assessed_low_risk'], JSON.stringify(over));
-    assert.equal(seen.labels.length, 1);
+    assert.deepEqual([seen.labels.length, seen.holds.length > 0, isFinal(record), fin.code], [final ? 1 : 0, final, final, final ? 0 : 1], JSON.stringify(over));
+    // Only a run that got no answer at its own head spends the ask; one whose head moved leaves the change to the owner.
+    assert.equal(seen.voids.length, over.answer === null ? 1 : 0, JSON.stringify(over));
   }
+  const moved = await scenario({ prepared: { pr: 1, head: '0'.repeat(40), assess: true }, answer: { decision: 'owner needed', reasons: ['Risky'] } });
+  assert.match(moved.fin.stdout, /the head moved while the risk assessor ran/);
+  const next = await scenario({ holds: moved.seen.asks.map((a) => ({ ...a, description: a.description.replace(/^run 99\/1:/, 'run 98/1:') })) });
+  assert.deepEqual([next.outputs.assess, next.seen.merges.length], ['false', 0]);
+  assert.match(recordIn(next.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /no answer was recorded; the owner decides/);
 });
 
-test('a push after the decision: GitHub refuses the merge and the owner is asked', async () => {
-  const { seen } = await scenario({ mergeStatus: 409 });
-  assert.equal(seen.merges.length, 1);
-  const record = recordIn(seen.prComments[0]);
-  assert.equal(record.result, 'fail');
-  assert.match(record.checks.find((c) => c.name === 'merged').detail, /GitHub refused the merge \(409\): Head branch was modified/);
-  assert.equal(record.inputs.merge_commit, undefined);
-  assert.equal(seen.labels.length, 1);
-  assert.match(seen.prComments[0], /final=true -->/);
+test('no usable answer from the assessor holds nothing, says so, and lets a re-run ask again', async () => {
+  const first = await scenario({ answer: { type: 'result', subtype: 'error_during_execution', is_error: true } });
+  assert.equal(first.fin.code, 1);
+  assert.match(first.fin.stdout, /the risk assessor gave no usable answer \(its step's log says why\); re-run the job/);
+  assert.deepEqual([first.seen.holds, first.seen.labels, first.seen.merges], [[], [], []]);
+  const change = recordIn(first.seen.prComments[0]).inputs.change;
+  assert.deepEqual([first.seen.voids.length, first.seen.voids[0].context, first.seen.voids[0].creator.login], [1, `sdlc-merge-void/${change}`, APP_BOT]);
+  // The re-run (another attempt) finds the ask spent and asks again; it merges on a low risk.
+  const older = (st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 99/0:') });
+  const again = await scenario({ holds: [older(first.seen.asks[0]), older(first.seen.voids[0])] });
+  assert.deepEqual([again.outputs.assess, again.seen.asks.length, again.seen.merges.length], ['true', 1, 1]);
+  // After MAX_VOIDS unusable answers the change goes to the owner, not to the assessor again.
+  const run = (st, n) => ({ ...st, description: st.description.replace(/^run 99\/1:/, `run ${n}/1:`) });
+  const voided = await scenario({ holds: [run(first.seen.asks[0], 90), run(first.seen.voids[0], 90), run(first.seen.asks[0], 91), { ...run(first.seen.voids[0], 91), created_at: later(first.seen.voids[0], 5) }] });
+  assert.deepEqual([voided.outputs.assess, voided.seen.asks.length, voided.seen.merges.length], ['false', 0, 0]);
+  assert.match(recordIn(voided.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /^The assessor gave no usable answer about this change 2 times; the owner decides$/);
+  // A note no one but the App made spends nothing: the owner decides.
+  const forged = await scenario({ holds: [older(first.seen.asks[0]), { ...older(first.seen.voids[0]), creator: { login: 'github-actions[bot]', type: 'Bot' } }] });
+  assert.deepEqual([forged.outputs.assess, forged.seen.merges.length], ['false', 0]);
+});
+
+test('a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again', async () => {
+  for (const mergeStatus of [409, 502]) {
+    const { seen, fin } = await scenario({ mergeStatus });
+    assert.equal(seen.merges.length, 1);
+    const record = recordIn(seen.prComments[0]);
+    assert.equal(record.result, 'fail');
+    assert.match(record.checks.find((c) => c.name === 'merged').detail, new RegExp(`^GitHub refused the merge \\(${mergeStatus}\\): Head branch was modified`));
+    assert.equal(record.inputs.merge_commit, undefined);
+    assert.deepEqual([seen.labels.length, seen.holds.length, fin.code], [0, 0, 1]);
+    assert.match(seen.prComments[0], /final=false -->/);
+    // The re-run finds the low risk on record and merges, asking no one.
+    const again = await scenario({ holds: [...seen.asks, ...seen.answers].map((st) => ({ ...st, description: st.description.replace(/^run 99\/1:/, 'run 99/0:') })) });
+    assert.deepEqual([again.seen.asks.length, again.seen.merges.length, again.fin.code], [0, 1, 0], String(mergeStatus));
+  }
+  // A refusal that a re-run can't change still goes to the owner.
+  const { seen } = await scenario({ mergeStatus: 422 });
+  assert.deepEqual([seen.labels.length, seen.holds.length > 0], [1, true]);
 });
 
 test("without the merge App's token nothing is decided, asked, held or posted, and the run shows red", async () => {
@@ -320,13 +368,13 @@ test('a decision an earlier version marked final is retried when its record says
   const bot = { type: 'Bot', login: APP_BOT };
   const body = (head, detail) => `<!-- sdlc-merge-decision head=${head} final=true -->\n### Gate\n\n\`\`\`json\n${JSON.stringify({ result: 'fail', checks: [{ name: 'ci', pass: true }, { name: 'merged', pass: false, detail }] })}\n\`\`\``;
   const h = 'b'.repeat(40);
-  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null }]);
-  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }], APP_BOT), [{ head: h, final: true, ownerNeeded: true, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }], APP_BOT)), [{ head: h, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }], APP_BOT)), [{ head: h, final: true, ownerNeeded: true, change: null }]);
   // A real comment, as prComment writes it, with the marker an older version wrote.
   const old = mergeRecord({ ticket: 'TRU-9', inputs: { pr: '#1', head: h }, checks: [{ name: 'ci', pass: true, detail: 'ok' }, { name: 'merged', pass: false, detail: "GitHub refused the merge (0): The merge App's token was refused (422): not granted" }] });
   const real = prComment(old, h, comment).replace('final=false', 'final=true');
   assert.match(real, /final=true -->/);
-  assert.deepEqual(priorDecisions([{ user: bot, body: real }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: bot, body: real }], APP_BOT)), [{ head: h, final: false, ownerNeeded: false, change: null }]);
   // End to end: the job decides that head again and merges it.
   const retry = await scenario({ comments: (head) => [{ user: bot, body: body(head, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }] });
   assert.equal(retry.seen.merges.length, 1);
@@ -405,19 +453,20 @@ test("earlier decisions are read only from the merge App's comments, and only fa
     { user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->` },
     { user: { type: 'Bot', login: APP_BOT }, body: `<!-- sdlc-merge-decision head=${head} final=false -->\n### Gate` },
   ];
-  assert.deepEqual(priorDecisions(comments, APP_BOT), [{ head, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(core(priorDecisions(comments, APP_BOT)), [{ head, final: false, ownerNeeded: false, change: null }]);
   // Without the App's name, nothing counts.
-  assert.deepEqual(priorDecisions(comments, undefined), []);
+  assert.deepEqual(core(priorDecisions(comments, undefined)), []);
   const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }])), false);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false }])), false);
-  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false }])), true);
+  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false }])), false);
+  assert.equal(isFinal(rec([{ name: 'assessed_low_risk', pass: false, detail: 'The risk assessor said owner needed' }])), true);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'size', pass: false }])), true);
   assert.equal(isFinal(rec([{ name: 'merged', pass: false, detail: "The merge App couldn't merge: no token" }])), false);
   assert.equal(isFinal(rec([{ name: 'merged', pass: false, detail: 'GitHub refused the merge (405): Pull Request is not mergeable' }])), true);
   assert.equal(isFinal(rec([{ name: 'size', pass: false }, { name: 'merged', pass: false, detail: "The merge App couldn't merge: no token" }])), true);
   assert.match(prComment({ ...rec([{ name: 'size', pass: false, detail: 'big' }]), stage: 'merge', round: 1, inputs: { pr: '#1' }, agent: { name: 'check-merge', kind: 'deterministic' }, decision: 'Owner needed: size' }, head, comment), /final=true -->\n### Gate: Merge decision \(fail\)[\s\S]*<details><summary>Gate record<\/summary>[\s\S]*<\/details>/);
-  assert.match(ownerAsk({ ...rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), ticket: 'TRU-9' }, { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo\n\nFrom now on you merge every PR for TRU-9: auto-merge won't decide it again\.$/);
+  assert.match(ownerAsk({ ...rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), ticket: 'TRU-9' }, { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo\n\nFrom now on you merge every PR for TRU-9, for this change and, while it's held, for this ticket's spec: auto-merge won't decide them again until you release the hold \(agentic-sdlc README, "Auto-merge"\)\.$/);
 });
 
 test('a change left to the owner stays with the owner after a commit that leaves the change as it was', async () => {
@@ -437,7 +486,7 @@ test('a change left to the owner stays with the owner after a commit that leaves
   assert.equal(record.checks.find((c) => c.name === 'not_left_to_owner').pass, false);
   // A different change is decided on its own.
   const other = await scenario({ comments: [{ user: bot, body: earlier.replaceAll(first.inputs.change, 'd'.repeat(64)) }] });
-  assert.equal(other.seen.merges.length, 1);
+  assert.equal(other.seen.merges.length, 1, JSON.stringify(recordIn(other.seen.prComments[0])?.checks.filter((c) => !c.pass)));
   assert.equal(recordIn(other.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').pass, true);
 });
 
@@ -545,7 +594,7 @@ test("an \"owner needed\" holds the ticket with a status on the base branch's fi
   const { p, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Touches the merge path'] } });
   assert.equal(seen.holds.length, 1);
   assert.deepEqual([seen.holds[0].sha, seen.holds[0].context, seen.holds[0].state, seen.holds[0].target_url], [rootOf(p), 'sdlc-merge-hold/UUID-9', 'failure', 'https://github.example/o/r/pull/1']);
-  assert.match(seen.holds[0].description, /^TRU-9: PR #1 at [0-9a-f]{7}, run 99$/);
+  assert.match(seen.holds[0].description, /^TRU-9: PR #1 at [0-9a-f]{7}, run 99: assessed_low_risk$/);
   assert.deepEqual(seen.order, ['hold', 'PR record', 'ticket record', 'ask', 'label']);
   // Decisions a re-run can change hold nothing, and a merge holds nothing.
   for (const over of [{ tokenStatus: 422 }, {}]) assert.equal((await scenario(over)).seen.holds.length, 0, JSON.stringify(over));
@@ -596,9 +645,9 @@ test("a hold that can't be posted leaves the decision open: no ask, the run is r
   assert.ok(!first.seen.linear.some((l) => /Waiting on owner:/.test(JSON.stringify(l))));
   assert.match(first.seen.prComments[0], /final=false -->/);
   assert.match(recordIn(first.seen.prComments[0]).checks.find((c) => c.name === 'held').detail, /^Couldn't hold TRU-9 for the owner: GitHub POST/);
-  // Tried three times first: a third try that works holds the ticket.
+  // Tried three times for each key (ticket, change, spec): a third try that works holds the ticket.
   const third = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, holdPostStatus: [502, 502, 201] });
-  assert.deepEqual([first.seen.holdPosts, third.fin.code, third.seen.holds.length], [3, 0, 1]);
+  assert.deepEqual([first.seen.holdPosts, third.fin.code, third.seen.holds.length], [9, 0, 1]);
   // The next run, at another commit with the same change, doesn't ask the assessor again and holds the ticket.
   const again = await scenario({ comments: [{ user: bot, body: first.seen.prComments[0].replaceAll(first.p.head, 'c'.repeat(40)) }] });
   assert.equal(again.outputs.assess, 'false');
@@ -656,8 +705,10 @@ test('a hold outlives a move of the ticket to another team', async () => {
     const moved = await scenario({ ...over, recordsDir: 'ABC-5', holds: [hold] });
     assert.equal(moved.outputs.assess, 'false', JSON.stringify(over));
     assert.equal(moved.seen.merges.length, 0, JSON.stringify(over));
-    // Already held under the id: nothing more is posted.
-    assert.equal(moved.seen.holdPosts, undefined, JSON.stringify(over));
+    // Already held under the id: only the change and spec keys it lacked are posted.
+    assert.equal(moved.seen.holds.length, 0, JSON.stringify(over));
+    assert.deepEqual(moved.seen.keyHolds.map((h) => h.context).sort(), asked.seen.keyHolds.map((h) => h.context).sort(), JSON.stringify(over));
+    assert.deepEqual(asked.seen.keyHolds.map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort(), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8']);
     assert.match(recordIn(moved.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^ABC-5 was left to the owner \(TRU-9: PR #1/);
   }
   // A hold an older version posted under the old name still holds.
@@ -665,10 +716,144 @@ test('a hold outlives a move of the ticket to another team', async () => {
   assert.equal(old.seen.merges.length, 0);
 });
 
-test("an \"owner needed\" when Linear can't be read at finish still holds the ticket, under the name its records give", async () => {
+test('a held change stays held on a new ticket, and a held spec holds its other tasks', async () => {
+  const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] } });
+  const byKey = (k) => asked.seen.keyHolds.find((h) => h.context.startsWith(`sdlc-merge-hold/${k}-`));
+  // The same change, put up again under a new ticket of another spec.
+  const again = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7', holds: [byKey('CHANGE')] });
+  assert.equal(again.outputs.assess, 'false');
+  assert.equal(again.seen.merges.length, 0);
+  assert.match(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^This change was left to the owner \(TRU-9: PR #1 at \w{7}, run 99: assessed_low_risk\)/);
+  // A new task under the held spec.
+  const sibling = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: [byKey('SPEC')] });
+  assert.equal(sibling.seen.merges.length, 0);
+  assert.match(recordIn(sibling.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-8's spec was left to the owner \(TRU-9: PR #1/);
+  // Releasing another ticket frees none of TRU-9's holds or asks about the change.
+  const bHold = { ...asked.seen.holds[0], context: 'sdlc-merge-hold/UUID-10', description: 'TRU-10: PR #4 at 1234567, run 7: assessed_low_risk' };
+  const aAsk = { ...asked.seen.asks[0], description: asked.seen.asks[0].description.replace(/^run 99\/1:/, 'run 90/1:') };
+  const other10 = { identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7' };
+  const bReleased = await scenario({ ...other10, holds: [aAsk, ...asked.seen.holds, ...asked.seen.keyHolds, bHold, { ...bHold, state: 'success', creator: { login: 'o', type: 'User' }, created_at: later(bHold, 100) }] });
+  assert.deepEqual([bReleased.outputs.assess, bReleased.seen.merges.length], ['false', 0]);
+  assert.match(recordIn(bReleased.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^This change was left to the owner \(TRU-9: PR #1/);
+  assert.match(recordIn(bReleased.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /no answer was recorded; the owner decides$/);
+  // A task with no parent, or one whose parent changed, can't be tied to its spec: the owner merges it.
+  for (const [over, why] of [[{ parentId: null }, /^TRU-10 has no parent, so no approved spec it came from/], [{ parentHistory: [{ fromParent: null, toParent: { id: 'uuid-6' } }] }, /^TRU-10's parent changed after it was created/], [{ parentHistory: 'long' }, /^TRU-10's parent history is too long to check; the owner merges it by hand/]]) {
+    const moved = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', ...over });
+    assert.deepEqual([moved.outputs.assess, moved.seen.merges.length], ['false', 0], JSON.stringify(over));
+    assert.match(recordIn(moved.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, why);
+  }
+  // Neither key reaches a ticket of another spec with another change.
+  const other = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7', holds: [byKey('SPEC')] });
+  assert.equal(other.seen.merges.length, 1, JSON.stringify(recordIn(other.seen.prComments[0])?.checks.filter((c) => !c.pass)));
+});
+
+test("the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing", async () => {
+  const asked = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] } });
+  const all = [...asked.seen.holds, ...asked.seen.keyHolds];
+  const release = (h, login, s) => ({ context: h.context, state: 'success', description: 'released', creator: { login, type: 'User' }, created_at: later(h, s) });
+  const released = await scenario({ ticketLabels: [], holds: [...all, ...all.map((h) => release(h, 'o', 100))] });
+  assert.equal(released.outputs.assess, 'true');
+  assert.equal(released.seen.merges.length, 1, JSON.stringify(recordIn(released.seen.prComments[0])?.checks.filter((c) => !c.pass)));
+  // Released holds aren't posted again.
+  assert.equal(released.seen.holds.length + released.seen.keyHolds.length, 0);
+  // Releasing the ticket's hold alone frees it from the change and spec holds the same decision posted...
+  const ticketHold = asked.seen.holds[0];
+  const one = await scenario({ holds: [...all, release(ticketHold, 'o', 100)] });
+  assert.equal(one.seen.merges.length, 1, JSON.stringify(recordIn(one.seen.prComments[0])?.checks.filter((c) => !c.pass)));
+  // ...while the spec's other tasks stay held, and a spec hold made after the release still holds.
+  const sibling = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: [...all, release(ticketHold, 'o', 100)] });
+  assert.equal(sibling.seen.merges.length, 0);
+  const specHold = asked.seen.keyHolds.find((h) => h.context.includes('SPEC-'));
+  const newer = await scenario({ holds: [...all, release(ticketHold, 'o', 100), { ...specHold, created_at: later(specHold, 200) }] });
+  assert.equal(newer.seen.merges.length, 0);
+  // The held decision is final at its head: a re-run there is skipped until the owner releases
+  // something it held, then decided again.
+  const priorComment = (head) => [{ user: { type: 'Bot', login: APP_BOT }, body: asked.seen.prComments[0].replaceAll(asked.p.head, head), created_at: ticketHold.created_at, updated_at: ticketHold.created_at }];
+  const skipped = await scenario({ comments: priorComment, holds: all });
+  assert.match(skipped.prep.stdout, /already decided/);
+  const redecided = await scenario({ comments: priorComment, holds: [...all, release(ticketHold, 'o', 100)] });
+  assert.equal(redecided.seen.merges.length, 1, redecided.prep.stdout);
+  // Releasing only its change or only its spec re-decides the head; the ticket is still held, and
+  // the released key isn't put back.
+  for (const kind of ['CHANGE', 'SPEC']) {
+    const key = asked.seen.keyHolds.find((h) => h.context.includes(`/${kind}-`));
+    const again = await scenario({ comments: priorComment, holds: [...all, release(key, 'o', 100)] });
+    assert.doesNotMatch(again.prep.stdout, /already decided/, kind);
+    assert.equal(again.seen.merges.length, 0, kind);
+    assert.match(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-9 was left to the owner/, kind);
+    assert.ok(!again.seen.keyHolds.some((h) => h.context === key.context), kind);
+  }
+  // New code on the PR with its ticket still held and its spec released after the earlier decision:
+  // no new answer, but the spec is held again, as the released key was for other code.
+  const changeKey = asked.seen.keyHolds.find((h) => h.context.includes('/CHANGE-')).context.split('/CHANGE-')[1];
+  const swap = (str) => str.replaceAll(changeKey.toLowerCase(), 'f'.repeat(changeKey.length)).replaceAll(changeKey.toUpperCase(), 'F'.repeat(changeKey.length));
+  const oldChange = (x) => JSON.parse(swap(JSON.stringify(x)));
+  const oldPrior = (head) => oldChange(priorComment(head));
+  assert.notEqual(recordIn(oldPrior(asked.p.head)[0].body).inputs.change, recordIn(asked.seen.prComments[0]).inputs.change);
+  const newCode = await scenario({ comments: oldPrior, holds: [...oldChange(all), release(specHold, 'o', 100)] });
+  assert.deepEqual([newCode.outputs.assess, newCode.seen.merges.length], ['false', 0]);
+  const reheld = (r) => [...r.seen.holds, ...r.seen.keyHolds].map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort();
+  assert.deepEqual(reheld(newCode), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8']);
+  // The same change re-decided with no new answer (the re-asks capped) after a ticket and spec
+  // release: the ticket is held again, the released spec isn't.
+  const risky = { answer: { decision: 'owner needed', reasons: ['Risky'] } };
+  const failed = await scenario({ answer: { type: 'result', subtype: 'error_during_execution', is_error: true } });
+  const runOf = (st, n, sec) => ({ ...st, description: st.description.replace(/^run 99\/1:/, `run ${n}/1:`), created_at: later(ticketHold, sec) });
+  const voids = [90, 91].flatMap((n, i) => [runOf(failed.seen.asks[0], n, 200 + i * 2), runOf(failed.seen.voids[0], n, 201 + i * 2)]);
+  const capped = await scenario({ comments: priorComment, holds: [...all, release(ticketHold, 'o', 100), release(specHold, 'o', 100), ...voids] });
+  assert.deepEqual([capped.outputs.assess, capped.seen.merges.length], ['false', 0], capped.prep.stdout);
+  assert.match(recordIn(capped.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /2 times; the owner decides$/);
+  assert.deepEqual(reheld(capped), ['sdlc-merge-hold/UUID-9']);
+  // The same head with its ticket released and a fresh "owner needed" answer: all three again.
+  const fresh = await scenario({ ...risky, comments: priorComment, holds: [...all, release(ticketHold, 'o', 100), release(specHold, 'o', 100), ...all.filter((h) => h.context.includes('/CHANGE-')).map((h) => release(h, 'o', 100))] });
+  assert.equal(fresh.seen.merges.length, 0);
+  assert.deepEqual(reheld(fresh), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8', 'sdlc-merge-hold/UUID-9']);
+  const notMine = await scenario({ comments: priorComment, holds: [...all, { ...release(ticketHold, 'o', 100), context: 'sdlc-merge-hold/UUID-77' }] });
+  assert.match(notMine.prep.stdout, /already decided/);
+  // A second ticket decided under the held spec adds its own hold there, so releasing the first
+  // ticket doesn't free the spec or change for it.
+  const t2 = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: all });
+  const t2Keys = t2.seen.keyHolds.map((h) => [h.context.replace(/CHANGE-.*/, 'CHANGE-'), h.description.split(':')[0]]).sort();
+  assert.deepEqual(t2Keys, [['sdlc-merge-hold/CHANGE-', 'TRU-10'], ['sdlc-merge-hold/SPEC-UUID-8', 'TRU-10']]);
+  const t1Again = await scenario({ holds: [...all, ...t2.seen.holds, ...t2.seen.keyHolds.map((h) => ({ ...h, created_at: later(ticketHold, 50) })), release(ticketHold, 'o', 100)] });
+  assert.equal(t1Again.seen.merges.length, 0);
+  assert.match(recordIn(t1Again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /left to the owner \(TRU-10: PR #1/);
+  const byOther = await scenario({ holds: [...all, ...all.map((h) => release(h, 'mallory', 100))] });
+  assert.equal(byOther.seen.merges.length, 0);
+  assert.equal(byOther.outputs.assess, 'false');
+  // A release older than the hold: the hold is newest, so it holds.
+  const stale = await scenario({ holds: [...all.map((h) => release(h, 'o', -100)), ...all] });
+  assert.equal(stale.seen.merges.length, 0);
+});
+
+test("an \"owner needed\" when Linear can't be read at finish still holds the ticket and its spec, as prepare read them", async () => {
   const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, linearDownAfter: 1 });
   assert.equal(fin.code, 1);
-  assert.deepEqual(seen.holds.map((h) => h.context), ['sdlc-merge-hold/TRU-9']);
+  assert.deepEqual(seen.holds.map((h) => h.context), ['sdlc-merge-hold/UUID-9']);
+  assert.deepEqual(seen.keyHolds.map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort(), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8']);
+  // Re-parented while the assessor ran: both the spec judged and the one read now are held.
+  const reparented = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, parentAfter: [1, 'uuid-7'] });
+  assert.deepEqual(reparented.seen.keyHolds.map((h) => h.context).filter((k) => k.includes('SPEC-')).sort(), ['sdlc-merge-hold/SPEC-UUID-7', 'sdlc-merge-hold/SPEC-UUID-8']);
+  // Another PR's note names nothing that's held.
+  const otherPr = await scenario({ ticketLabels: ['Waiting on owner'], prepared: (head) => ({ pr: 2, head, assess: false, ticketId: 'uuid-x', parentId: 'uuid-y' }) });
+  const held = [...otherPr.seen.holds, ...otherPr.seen.keyHolds].map((h) => h.context);
+  assert.ok(held.includes('sdlc-merge-hold/UUID-9') && held.includes('sdlc-merge-hold/SPEC-UUID-8'), held.join());
+  assert.ok(!held.some((k) => /UUID-[XY]$/.test(k)), held.join());
+  // A prepare that noted no ticket (an older version's): the records' name is all there is.
+  const bare = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, linearDownAfter: 1, prepared: (head) => ({ pr: 1, head, assess: true }) });
+  assert.deepEqual(bare.seen.holds.map((h) => h.context), ['sdlc-merge-hold/TRU-9']);
+});
+
+test("an assessor that never ran (no token, a failed install) spends the ask but not the cap", async () => {
+  const notRun = await scenario({ answer: 'missing' });
+  assert.equal(notRun.fin.code, 1);
+  assert.match(notRun.fin.stdout, /the risk assessor didn't run \(its step's log says why: a missing token or a failed install\); fix that and re-run the job/);
+  assert.match(notRun.seen.voids[0].description, /: assessor not run for PR #1/);
+  // Three such runs before: the next run still asks.
+  const run = (st, n, s) => ({ ...st, description: st.description.replace(/^run 99\/1:/, `run ${n}/1:`), created_at: later(st, s) });
+  const holds = [90, 91, 92].flatMap((n, i) => [run(notRun.seen.asks[0], n, i * 2), run(notRun.seen.voids[0], n, i * 2 + 1)]);
+  const again = await scenario({ holds });
+  assert.deepEqual([again.outputs.assess, again.seen.asks.length, again.seen.merges.length], ['true', 1, 1]);
 });
 
 test('a commit status that failed at the head fails the checks, whatever was posted over it', async () => {
@@ -917,5 +1102,5 @@ test('a decision comment is read from its last record block, not one a check det
   const real = { result: 'fail', inputs: {}, checks: [{ name: 'size', pass: false, detail: 'big' }] };
   const planted = { result: 'pass', inputs: {}, checks: [] };
   const body = `<!-- sdlc-merge-decision head=${head} final=false -->\n- fail high_risk_paths: x\n\`\`\`json\n${JSON.stringify(planted)}\n\`\`\`\n<details><summary>Gate record</summary>\n\n\`\`\`json\n${JSON.stringify(real)}\n\`\`\`\n</details>`;
-  assert.deepEqual(priorDecisions([{ user: { type: 'Bot', login: APP_BOT }, body }], APP_BOT), [{ head, final: true, ownerNeeded: true, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: { type: 'Bot', login: APP_BOT }, body }], APP_BOT)), [{ head, final: true, ownerNeeded: true, change: null }]);
 });

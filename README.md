@@ -92,13 +92,57 @@ A ticket's PR merges without the owner when every gate passed, every check
 at its head is green, no rule in `bin/check-merge.mjs` needs the owner, and
 the risk assessor (`agents/risk-assessor.md`), which never saw the work
 built, answers "low risk". Anything else asks the owner on the ticket with
-the `Waiting on owner` label and holds the ticket with a commit status
-`sdlc-merge-hold/<Linear issue id>` on the base branch's first commit, so
-none of its PRs merges on its own again. Statuses can't be deleted and any
-on that context holds, so removing the label or comments doesn't lift it.
-Records not under the ticket's identifier go to the owner. Each decision is
-a `merge` gate record on the PR and the ticket; one a re-run can change (a
-failed check, an unreadable ticket, an App that couldn't merge) asks no one.
+the `Waiting on owner` label and holds it with commit statuses on the base
+branch's first commit: `sdlc-merge-hold/<Linear issue id>` for the ticket,
+`sdlc-merge-hold/CHANGE-<change>` for the change (so it stays held when put
+up again under a new ticket) and `sdlc-merge-hold/SPEC-<parent issue id>`
+for its spec (so the spec's other tasks go to the owner too). Statuses can't
+be deleted and any on a hold context holds, so removing the label or
+comments doesn't lift it. Records not under the ticket's identifier go to
+the owner, and so does a ticket with no parent, or whose parent changed
+after it was created (agents can edit Linear, so the spec it names can't be
+trusted). Each decision is a `merge` gate record on the PR and the ticket;
+one a re-run can change (a failed check, an unreadable ticket, an App that
+couldn't merge, GitHub answering a merge with 409 or 5xx, no usable answer
+from the assessor) asks no one and holds nothing, and fails the job. After
+no usable answer, a re-run asks the assessor again, twice at most; then the
+owner decides.
+
+To see and lift holds, open a terminal in a full clone of the held repo
+(its `origin` names it) and, as the user who owns that repo, run the script
+from an agentic-sdlc checkout:
+
+```sh
+GH_TOKEN=$(gh auth token) node <agentic-sdlc>/plugins/sdlc/bin/holds.mjs list
+GH_TOKEN=$(gh auth token) node <agentic-sdlc>/plugins/sdlc/bin/holds.mjs release <KEY>
+```
+
+`list` shows each key with its ticket, PR, failed checks and link. `release`
+posts a newer success status on that key, which counts only from the user
+who owns the repo, then tells you to re-run the PR's Auto-merge job and to
+take the ticket's `Waiting on owner` label off. Releasing a ticket frees it
+from the change and spec holds its own decisions made before the release,
+and lets the assessor be asked about its change again; another ticket's
+hold on the same change, and the spec's other tasks, stay held. Releasing
+a spec's key lets its tasks be decided, but a task decided while the spec
+was held also holds its own ticket and change: release those too. Releasing
+a change key frees that change for every ticket. If the PR is then left
+to you again with the same change and no new assessor answer, a change or
+spec key you released stays released (also when the assessor's re-asks
+ran out); new code, or a new "owner needed", holds the ticket, its change
+and its spec again.
+
+A release can't help a task with no parent, or whose parent changed or
+whose Linear history is too long to check: merge those by hand. An
+assessor that didn't run (no `CLAUDE_CODE_OAUTH_TOKEN`, a failed install)
+fails the job without counting toward the two re-asks: fix it and re-run.
+
+Holds can only be released on a repo a user owns: on an organization's
+repo every hold, a spec's included, is permanent, so don't opt one in.
+Agents never release holds (the constitution says so, and `release`
+refuses inside Claude Code), but their GitHub calls may run as your
+account, so until they have their own identity (TRU-68) leave auto-merge
+off.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor
@@ -113,7 +157,9 @@ A failed or cancelled check counts until its own workflow run is re-run.
 A head with 1,000 check suites, 1,000 statuses in one context, or more
 workflow runs, check runs, statuses, PR events, or PRs from its branch or
 head commit than GitHub lists, can't be read in full (GitHub hides or
-refuses the rest), so it merges nothing.
+refuses the rest), so it merges nothing. Every run reads all the statuses
+on the base branch's first commit (holds, asks, answers): past 10,000 of
+them every run fails for good, as statuses can't be deleted.
 A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
 issue, named by a status on that first commit. Until the user who owns the
 repo (any person, if an organization does) closes it by hand, every ticket
@@ -165,6 +211,9 @@ Callers from before the Environment: create step 2's Environment, then drop `mer
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
 Moving past the App-made records: grant the App step 1's permissions first.
+Moving past change and spec holds: an open PR held before then is decided
+again on its next run, and if it's still left to you, its change and its
+spec are held too, so the spec's other tasks come to you as well.
 Decisions `github-actions[bot]` posted no longer count (holds still do): open
 PRs get decided and asked about again, and a change held only by such a
 comment (its hold failed to post) can be assessed again.

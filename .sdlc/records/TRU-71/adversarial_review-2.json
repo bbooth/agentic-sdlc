@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-71",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-07T02:23:42.249Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "a4afaad",
+    "verify_record": ".sdlc/records/TRU-71/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/verify-3.json says pass at aa4d34e"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since aa4d34e"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at a4afaad"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read a4afaad"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "8 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [security] plugins/sdlc/bin/auto-merge.mjs:653: when finish can't read the ticket from Linear, holdKeys gets no parent id, so a final decision posts no SPEC-<parent> hold. isFinal (line 175) only retries an unread ticket when the assessor gave no answer, so an \"owner needed\" from the assessor is final. The test at auto-merge.test.mjs:775 confirms that such a decision holds only `sdlc-merge-hold/TRU-9`. The sequence: prepare reads ticket C, records the ask, and runs the assessor for several minutes. During that time the Linear read fails, either through an outage or because the agent makes C unreadable for the job's key (it can drain the shared key's Linear quota, or move or trash C). The assessor answers \"owner needed\". finish then holds C by its identifier and the change, but never the approved spec P. The decision is final, so no later run on that head posts the missing hold. The agent then creates task D with parent P set at creation, with different code, and D is decided afresh by the rules and the assessor. That is the 'another ticket under the same approved spec' path AC-6's spec hold exists to close. Fix: carry the ticket id and parent id that prepare read (the asse"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:653: when finish can't read the ticket from Linear, holdKeys gets no parent id, so a final decision posts no SPEC-<parent> hold. isFinal (line 175) only retries an unread ticket when the assessor gave no answer, so an \"owner needed\" from the assessor is final. The test at auto-merge.test.mjs:775 confirms that such a decision holds only `sdlc-merge-hold/TRU-9`. The sequence: prepare reads ticket C, records the ask, and runs the assessor for several minutes. During that time the Linear read fails, either through an outage or because the agent makes C unreadable for the job's key (it can drain the shared key's Linear quota, or move or trash C). The assessor answers \"owner needed\". finish then holds C by its identifier and the change, but never the approved spec P. The decision is final, so no later run on that head posts the missing hold. The agent then creates task D with parent P set at creation, with different code, and D is decided afresh by the rules and the assessor. That is the 'another ticket under the same approved spec' path AC-6's spec hold exists to close. Fix: carry the ticket id and parent id that prepare read (the assess step already requires them) into prepared.json and hold on them in finish; or make a decision with an unread ticket non-final until its spec hold is posted.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Reproduced at a4afaad in a scratch worktree (removed): the auto-merge.test.mjs:775 scenario (owner needed, linearDownAfter: 1) posts only sdlc-merge-hold/TRU-9 and sdlc-merge-hold/CHANGE-<change>, no SPEC- hold, and priorDecisions reads the posted PR record as final:true, ownerNeeded:true, so context() (line 328) skips every later run at that head. Path: ticketOf (line ~411) returns null on a Linear failure, so finish line 653 calls holdKeys with ticket?.parent?.id undefined. isFinal line 175 returns false only when every failed check is an unread or an assessed_low_risk without 'The risk assessor said'; an 'owner needed' answer carries that prefix, so failed=['assessed_low_risk'] and the decision is final. A sibling under the same parent with different code then only meets leftToOwner's CHANGE and SPEC lookups, and neither stands. prepare already has the parent: assess (line ~538) needs ticket, and not_left_to_owner (line 259) fails any ticket with no parent, so in the assess path ticket.parent.id is always known. Yet prepared.json (line 549) writes only {pr, head, assess}. It also fits AC-7 poorly: the job fails (ticketOf sets exitCode 1) while a final hold-bearing decision is still posted. It needs a Linear failure inside the assessor window, but an outage is enough, and the C hold and CHANGE hold still stand, so the gap is limited to new code on a sibling ticket under P.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:237: ofTicket ties a CHANGE, SPEC, ask or void status to a ticket by the display identifier in its description (identifier and previousIdentifiers), not by the issue's stable id. Linear can reassign display identifiers: rename team TRU to TRX, then give a new team the freed key TRU, and its issue TRU-50 carries the text that ticket A's old holds name. A ticket in the new team whose identifier matches the identifier in A's old hold descriptions makes the owner's release of that ticket free A's CHANGE and SPEC holds and spend A's asks. This depends on Linear letting a team key be reused, which I couldn't verify. The issue UUID (36 chars) fits within the 140-char description: write it there and match on it.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/holds.mjs:71: list shows each CHANGE- and SPEC- key as held from the raw statuses. After the owner releases a ticket, those keys still read as held, even though auto-merge (auto-merge.mjs:254) now treats the holds that name that ticket as freed for it. list also shows only the newest hold per key, so the owner can't see which other PRs and changes a ticket release lets the assessor decide again. The README states the rule, but the tool the owner uses to decide a release shows a different picture.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:261: the spec hold is matched only against the task's direct parent. A new task created under a held ticket, or under another task of a held spec (parent set at creation, so parentMoved is false), sees no SPEC-<parent> hold. With different code it is decided afresh inside the held spec's own tree, so no new spec is needed. This is a variant of the known 'new ticket under another unheld spec' minor; checking the parent chain, or requiring the parent to be a spec, would close it.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:259: the no-parent, re-parented and unreadable-history checks run before the release pass at :264, so releasing such a ticket never lets it be decided. When the owner follows holds.mjs's own instruction (holds.mjs:95: \"Re-run the Auto-merge job for its PR to decide it again\"), the re-run fails not_left_to_owner again. It posts a fresh ticket hold, a new \"Waiting on owner\" comment and the label, and the owner ends up where they started. The README and the release output don't say that a release can't help these tickets and that they are merged by hand. Normal tickets are not affected. I checked in Linear: tasks created with a parent have no parent event in their history (TRU-71, TRU-7, TRU-58 and TRU-53 show none). Their history counts are 13, 11, 53 and 22, all under the 100 page.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:129: a ticket with more than 100 history entries gets parentMoved=null. :260 then tells the owner its parent \"history couldn't be read\", which suggests a transient read failure that a re-run fixes. In fact it is permanent, because the history list is never paged. TRU-58 already has 53 entries, so a long-running ticket can reach 100. The detail should say the history is too long to check, so the owner knows to merge it by hand rather than re-run.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:636: a void is posted even when the assessor never ran. That covers a missing or expired CLAUDE_CODE_OAUTH_TOKEN and a failed npm install (run-assessor.sh:16-25), which leave no answer exactly like an assessor that gave no usable answer. A repo-wide config problem or an Anthropic outage therefore uses up MAX_VOIDS for every change that is re-run. Each one then becomes final and holds its ticket, its change and its SPEC key, and the SPEC hold sends every sibling task to the owner too. The owner then has to release three or more keys per affected ticket. These are short-lived failures that AC-7 says should hold nothing, but they still count toward the cap meant for an assessor that may have been gamed.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:281: the owner's ask still says \"From now on you merge every PR for X: auto-merge won't decide it again\". It gives no pointer to holds.mjs or the README step for releasing a hold (AC-8). It also doesn't say that the spec is now held, so the spec's other tasks will come back as asks too. In `holds.mjs list` (holds.mjs:71), SPEC and ticket keys appear as Linear UUIDs, and the description names only the task, so the owner can't tell which spec a SPEC-<uuid> key belongs to without looking it up. The release message at holds.mjs:95 also says \"its PR\" and \"the ticket\" for a SPEC key, which has neither.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
