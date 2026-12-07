@@ -1,0 +1,129 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 7,
+  "result": "fail",
+  "recorded_at": "2026-12-07T03:39:30.109Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "06cc6ef",
+    "build_record": ".sdlc/records/TRU-71/build-7.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-7.json says pass at 1896351"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 1896351"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 06cc6ef"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 06cc6ef"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-6 is not_met (The existing tests pass, but the new skip in finish (auto-merge.mjs:682-683) breaks this criterion for a new rejection after a release. The skip drops any key the owner released after ANY earlier owner-needed App decision on this PR. It doesn't check the head or the change, and it covers the ticket key too, not only CHANGE/SPEC. I wrote a scratch probe in a worktree at 06cc6ef (since removed). The earlier owner-needed decision on PR #1 was about other code. The owner released the ticket key UUID-9 and SPEC-UUID-8. Then new code reached the same PR and the assessor said owner needed. Result: the record failed on assessed_low_risk, but the only hold posted was CHANGE-<new change>. The ticket and SPEC-UUID-8 were not held again. Two follow-ups, using the holds that run left: a sibling TRU-10 under the same spec with other code merged ('No earlier decision left this change to the owner'), and TRU-9 with yet other code merged even with the Waiting on owner label ('The owner released the hold on this ticket or change'). The same probe run against e520368's auto-merge.mjs held UUID-9 and SPEC-UUID-8 again, and the sibling and TRU-9 both went to the owner. So 1896351 introduced this.); AC-8 is not_met (list, release and owner-only release work. But after a release, the next run's decision about the ticket can't hold it again. Probe 2 at 06cc6ef: same head, owner releases only the ticket key, re-run, the assessor answers 'owner needed' again (assess=true, assessed_low_risk failed: 'The risk assessor said owner needed: Still risky'). Zero holds were posted. The ticket stays released, so a later push to TRU-9 passes not_left_to_owner and is decided by the assessor alone, even with the Waiting on owner label (see AC-6). The new test at auto-merge.test.mjs:776-785 checks only a re-decision with the same answer, so it can't catch this.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "10 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "7 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold with its reason\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=\"^anyone's release but the repo owner's\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release posts a success on the held context, as the repo owner passed: node --test --test-name-pattern=\"^release posts a success on the held context\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/auto-merge.mjs:683: the new skip leaves out a key the owner released after ANY earlier owner-needed decision on the same PR. It doesn't limit itself to that decision's head or change, or to the CHANGE/SPEC keys. It also drops the ticket key. So a genuinely new owner-needed rejection is not held: new code pushed to the same PR, or a fresh 'owner needed' answer after a release. Observed at 06cc6ef: after the owner released UUID-9 and SPEC-UUID-8, new code answered 'owner needed' was held only by CHANGE-<new>. A sibling TRU-10 under the same spec then merged, and TRU-9 with other code merged even with the Waiting on owner label. Same head, ticket released, fresh 'owner needed': no hold posted at all. At e520368 the ticket and spec were held again. Limit the skip to re-posting the same decision's keys (same change, no new assessor answer, ideally the CHANGE/SPEC keys only), and add a test for the new-code and new-answer cases."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:683: the new skip leaves out a key the owner released after ANY earlier owner-needed decision on the same PR. It doesn't limit itself to that decision's head or change, or to the CHANGE/SPEC keys. It also drops the ticket key. So a genuinely new owner-needed rejection is not held: new code pushed to the same PR, or a fresh 'owner needed' answer after a release. Observed at 06cc6ef: after the owner released UUID-9 and SPEC-UUID-8, new code answered 'owner needed' was held only by CHANGE-<new>. A sibling TRU-10 under the same spec then merged, and TRU-9 with other code merged even with the Waiting on owner label. Same head, ticket released, fresh 'owner needed': no hold posted at all. At e520368 the ticket and spec were held again. Limit the skip to re-posting the same decision's keys (same change, no new assessor answer, ideally the CHANGE/SPEC keys only), and add a test for the new-code and new-answer cases."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:776: the new loop only checks a re-decision of the same change with the same answer. Nothing tests that a new rejection after a release holds again, which is why the blocking regression above passes the suite (69/69 pass in auto-merge.test.mjs and holds.test.mjs)."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: ok 1, pass 1. Covers only holds posted with no release in between.",
+    "AC-6 inspection plugins/sdlc/bin/auto-merge.mjs:683: Filter: !(c.prior ?? []).some((d) => d.ownerNeeded && d.at && released(k) > d.at). It covers every key from holdKeys (the ticket too) and has no head or change condition. c.prior is every App decision comment on the PR, matched by PR number only.",
+    "AC-6 inspection scratch probe (worktree of 06cc6ef, removed): prior owner-needed comment with change rewritten to a different hash, owner releases of UUID-9 and SPEC-UUID-8 at +100s, new run answered 'owner needed': 1896351: ticket holds [], key holds [CHANGE-6C2C8F...], sibling TRU-10 merges 1, TRU-9 with other code merges 1. e520368: ticket holds [sdlc-merge-hold/UUID-9], sibling merges 0 (TRU-8's spec was left to the owner), TRU-9 merges 0.",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: ok 1, pass 1",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: ok 1, pass 1",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: ok 1, pass 1",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: ok 1, pass 1",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release posts a success on the held context, as the repo owner: ok 1, pass 1",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: ok 1, pass 1",
+    "AC-8 inspection scratch probe 2 (worktree of 06cc6ef, removed): prior owner-needed comment at the current head, owner release of UUID-9 at +100s, answer 'owner needed': assess=true, result fail on assessed_low_risk, holds [] and key holds []: nothing held."
+  ]
+}
