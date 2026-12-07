@@ -25,7 +25,7 @@
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { STATUS_PREFIX, SUSPENDED } from './suspend-auto-merge.mjs';
@@ -196,6 +196,8 @@ export function asksFrom(statuses, appLogin, prefix = ASK_CONTEXT) {
 // Asks `spent` says are spent (by the App's note that an ask got no usable answer, or
 // by the owner's release) don't count.
 export const MAX_VOIDS = 2;
+// A void where the assessor never ran spends the ask but doesn't count toward MAX_VOIDS.
+const NOT_RUN = 'assessor not run';
 export function askedBefore(asksIn = [], recorded, spent = () => false, voided = 0) {
   // This run's own ask always counts: a clock can put it before a release made just ahead of it.
   const asks = asksIn.filter((a) => String(a.description).startsWith(RUN_TAG()) || !spent(a));
@@ -256,8 +258,8 @@ export function leftToOwner(prior, change, ticket, holds = new Map()) {
   const byChange = change && stands(`CHANGE-${change}`.toUpperCase());
   if (byChange) return { name: 'not_left_to_owner', pass: false, detail: `This change was left to the owner (${byChange.description}); the owner merges it` };
   // Agents can edit Linear: a task with no parent, or one whose parent changed, can't be tied to its spec.
-  if (ticket?.id && !ticket.parent) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} has no parent, so no approved spec it came from; the owner merges it` };
-  if (ticket?.id && ticket.parentMoved !== false) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier}'s parent ${ticket.parentMoved ? 'changed after it was created' : "history couldn't be read"}; the owner merges it` };
+  if (ticket?.id && !ticket.parent) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} has no parent, so no approved spec it came from; the owner merges it by hand (a release can't change that)` };
+  if (ticket?.id && ticket.parentMoved !== false) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier}'s parent ${ticket.parentMoved ? 'changed after it was created' : 'history is too long to check'}; the owner merges it by hand (a release can't change that)` };
   const spec = ticket?.parent && [ticket.parent.id, ticket.parent.identifier].filter(Boolean).map((k) => stands(`SPEC-${k}`.toUpperCase())).find(Boolean);
   if (spec) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.parent.identifier}'s spec was left to the owner (${spec.description}); the owner merges its tasks' PRs` };
   // The owner's release of the ticket or the change outranks the label and earlier comments.
@@ -278,7 +280,7 @@ export function prComment(record, head, render = comment) {
 // The ask on the ticket when the owner has to merge.
 export function ownerAsk(record, pr) {
   const failed = record.checks.filter((c) => !c.pass);
-  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), '', `From now on you merge every PR for ${record.ticket}: auto-merge won't decide it again.`].join('\n');
+  return [`Waiting on owner: merge PR #${pr.number} (${pr.html_url})`, '', 'Auto-merge left it to you:', ...failed.map((c) => `- ${c.name}: ${c.detail}`), '', `From now on you merge every PR for ${record.ticket}, for this change and, while it's held, for this ticket's spec: auto-merge won't decide them again until you release the hold (agentic-sdlc README, "Auto-merge").`].join('\n');
 }
 
 const git = (args, opts = {}) => {
@@ -458,8 +460,9 @@ async function decide(ctxIn, answer) {
   // so a diff shaped to time the assessor out can't re-roll it.
   const voids = (change ? ctxIn.voids?.get(change) ?? [] : []).filter((v) => !released(v));
   const lastVoid = voids.map(at).sort().at(-1) ?? '';
-  const capped = voids.length >= MAX_VOIDS;
-  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, (x) => released(x) || (!capped && lastVoid && at(x) <= lastVoid), capped ? voids.length : 0);
+  const counted = voids.filter((v) => !String(v.description).includes(`: ${NOT_RUN} for `)).length;
+  const capped = counted >= MAX_VOIDS;
+  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, (x) => released(x) || (!capped && lastVoid && at(x) <= lastVoid), capped ? counted : 0);
   const assessment = recorded ?? (asked.mine ? answer : null);
   let record = judge(ctx, {
     round, checks, assessment,
@@ -546,7 +549,8 @@ export async function prepare(out) {
     }
     materials(join(out, 'assess'), { ctx, ticket, pr: c.pr });
   }
-  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head, assess }));
+  // The ticket and spec as read now, so finish holds them even if Linear can't be read then.
+  writeFileSync(join(out, 'prepared.json'), JSON.stringify({ pr: c.pr.number, head: c.head, assess, ticketId: ticket?.id, parentId: ticket?.parent?.id }));
   summary(assess ? `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}: asking the risk assessor` : left.length ? `PR #${c.pr.number} at ${c.head.slice(0, 7)}: owner needed (${left.join(', ')})` : `Every rule passed for PR #${c.pr.number} at ${c.head.slice(0, 7)}, with the assessor's answer on record`);
   output('act', 'true');
   output('assess', String(assess));
@@ -609,6 +613,8 @@ export async function finish(out, answerPath) {
   if (c.appError) { summary(`PR #${c.pr.number}: nothing recorded, ${c.appError}`); process.exitCode = 1; return 0; }
   let prepared = null;
   try { prepared = JSON.parse(readFileSync(join(out, 'prepared.json'), 'utf8')); } catch { /* checked below */ }
+  // No answer file: the assessor never ran (no token, a failed install), which no diff can cause.
+  const ran = Boolean(answerPath) && existsSync(answerPath);
   let answer = null;
   try { answer = answerPath ? readAssessment(readFileSync(answerPath, 'utf8')) : null; } catch { /* no answer */ }
   // The answer counts only if prepare asked for it, at this head.
@@ -630,10 +636,10 @@ export async function finish(out, answerPath) {
     summary(`PR #${c.pr.number}: the head moved while the risk assessor ran, so its answer is dropped; the next run leaves this change to the owner`);
     process.exitCode = 1;
   } else if (unanswered) {
-    summary(`PR #${c.pr.number}: the risk assessor gave no usable answer (its step's log says why); re-run the job`);
+    summary(ran ? `PR #${c.pr.number}: the risk assessor gave no usable answer (its step's log says why); re-run the job` : `PR #${c.pr.number}: the risk assessor didn't run (its step's log says why: a missing token or a failed install); fix that and re-run the job`);
     process.exitCode = 1;
     // Only an ask this run's prepare says it made is spent; else the next run leaves the change to the owner.
-    if (prepared?.assess && prepared.pr === c.pr.number) try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} ${ticket?.identifier ?? record.ticket}: no usable answer for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
+    if (prepared?.assess && prepared.pr === c.pr.number) try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} ${ticket?.identifier ?? record.ticket}: ${ran ? 'no usable answer' : NOT_RUN} for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
   }
   const inputs = record.inputs;
   if (record.result === 'pass') {
@@ -650,7 +656,8 @@ export async function finish(out, answerPath) {
   if (record.checks.some((x) => x.name === 'merged' && !x.pass && APP_FAILED.test(String(x.detail)))) process.exitCode = 1;
   // Hold first, so nothing failing after it leaves the change open; Linear unread, under the records' name.
   // The ticket, the change and the approved spec each get one, so a new ticket can't carry the change off.
-  const toHold = holdKeys(ticket?.id ?? record.ticket, change, ticket?.parent?.id).filter((k) => !c.holds.has(k));
+  const same = prepared?.pr === c.pr.number;
+  const toHold = holdKeys(ticket?.id ?? (same ? prepared.ticketId : undefined) ?? record.ticket, change, ticket?.parent?.id ?? (same ? prepared.parentId : undefined)).filter((k) => !c.holds.has(k));
   if (record.result !== 'pass' && isFinal(record) && toHold.length) {
     const why = record.checks.filter((x) => !x.pass).map((x) => x.name).join(', ');
     // Until the holds are posted, only comments hold the change.

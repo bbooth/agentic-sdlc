@@ -128,6 +128,11 @@ a spec's key lets its tasks be decided, but a task decided while the spec
 was held also holds its own ticket and change: release those too. Releasing
 a change key frees that change for every ticket.
 
+A release can't help a task with no parent, or whose parent changed or
+whose Linear history is too long to check: merge those by hand. An
+assessor that didn't run (no `CLAUDE_CODE_OAUTH_TOKEN`, a failed install)
+fails the job without counting toward the two re-asks: fix it and re-run.
+
 Holds can only be released on a repo a user owns: on an organization's
 repo every hold, a spec's included, is permanent, so don't opt one in.
 Agents never release holds (the constitution says so, and `release`

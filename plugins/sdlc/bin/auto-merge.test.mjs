@@ -200,7 +200,7 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   let fin = null;
   // As in Actions: a failed prepare skips the steps after it.
   if (outputs.act === 'true' && prep.code === 0) {
-    if (answer) writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
+    if (answer && answer !== 'missing') writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
     if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(typeof prepared === 'function' ? prepared(p.head) : prepared));
     fin = await run(p.checkout, env, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
   }
@@ -464,7 +464,7 @@ test("earlier decisions are read only from the merge App's comments, and only fa
   assert.equal(isFinal(rec([{ name: 'merged', pass: false, detail: 'GitHub refused the merge (405): Pull Request is not mergeable' }])), true);
   assert.equal(isFinal(rec([{ name: 'size', pass: false }, { name: 'merged', pass: false, detail: "The merge App couldn't merge: no token" }])), true);
   assert.match(prComment({ ...rec([{ name: 'size', pass: false, detail: 'big' }]), stage: 'merge', round: 1, inputs: { pr: '#1' }, agent: { name: 'check-merge', kind: 'deterministic' }, decision: 'Owner needed: size' }, head, comment), /final=true -->\n### Gate: Merge decision \(fail\)[\s\S]*<details><summary>Gate record<\/summary>[\s\S]*<\/details>/);
-  assert.match(ownerAsk({ ...rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), ticket: 'TRU-9' }, { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo\n\nFrom now on you merge every PR for TRU-9: auto-merge won't decide it again\.$/);
+  assert.match(ownerAsk({ ...rec([{ name: 'opted_in', pass: false, detail: 'auto-merge is off for this repo' }]), ticket: 'TRU-9' }, { number: 3, html_url: 'u' }), /^Waiting on owner: merge PR #3 \(u\)\n\nAuto-merge left it to you:\n- opted_in: auto-merge is off for this repo\n\nFrom now on you merge every PR for TRU-9, for this change and, while it's held, for this ticket's spec: auto-merge won't decide them again until you release the hold \(agentic-sdlc README, "Auto-merge"\)\.$/);
 });
 
 test('a change left to the owner stays with the owner after a commit that leaves the change as it was', async () => {
@@ -735,7 +735,7 @@ test('a held change stays held on a new ticket, and a held spec holds its other 
   assert.match(recordIn(bReleased.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^This change was left to the owner \(TRU-9: PR #1/);
   assert.match(recordIn(bReleased.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /no answer was recorded; the owner decides$/);
   // A task with no parent, or one whose parent changed, can't be tied to its spec: the owner merges it.
-  for (const [over, why] of [[{ parentId: null }, /^TRU-10 has no parent, so no approved spec it came from/], [{ parentHistory: [{ fromParent: null, toParent: { id: 'uuid-6' } }] }, /^TRU-10's parent changed after it was created/], [{ parentHistory: 'long' }, /^TRU-10's parent history couldn't be read/]]) {
+  for (const [over, why] of [[{ parentId: null }, /^TRU-10 has no parent, so no approved spec it came from/], [{ parentHistory: [{ fromParent: null, toParent: { id: 'uuid-6' } }] }, /^TRU-10's parent changed after it was created/], [{ parentHistory: 'long' }, /^TRU-10's parent history is too long to check; the owner merges it by hand/]]) {
     const moved = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', ...over });
     assert.deepEqual([moved.outputs.assess, moved.seen.merges.length], ['false', 0], JSON.stringify(over));
     assert.match(recordIn(moved.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, why);
@@ -772,10 +772,26 @@ test("the repo owner's release lets the next run decide; anyone else's, or an ol
   assert.equal(stale.seen.merges.length, 0);
 });
 
-test("an \"owner needed\" when Linear can't be read at finish still holds the ticket, under the name its records give", async () => {
+test("an \"owner needed\" when Linear can't be read at finish still holds the ticket and its spec, as prepare read them", async () => {
   const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, linearDownAfter: 1 });
   assert.equal(fin.code, 1);
-  assert.deepEqual(seen.holds.map((h) => h.context), ['sdlc-merge-hold/TRU-9']);
+  assert.deepEqual(seen.holds.map((h) => h.context), ['sdlc-merge-hold/UUID-9']);
+  assert.deepEqual(seen.keyHolds.map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort(), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8']);
+  // A prepare that noted no ticket (an older version's): the records' name is all there is.
+  const bare = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, linearDownAfter: 1, prepared: (head) => ({ pr: 1, head, assess: true }) });
+  assert.deepEqual(bare.seen.holds.map((h) => h.context), ['sdlc-merge-hold/TRU-9']);
+});
+
+test("an assessor that never ran (no token, a failed install) spends the ask but not the cap", async () => {
+  const notRun = await scenario({ answer: 'missing' });
+  assert.equal(notRun.fin.code, 1);
+  assert.match(notRun.fin.stdout, /the risk assessor didn't run \(its step's log says why: a missing token or a failed install\); fix that and re-run the job/);
+  assert.match(notRun.seen.voids[0].description, /: assessor not run for PR #1/);
+  // Three such runs before: the next run still asks.
+  const run = (st, n, s) => ({ ...st, description: st.description.replace(/^run 99\/1:/, `run ${n}/1:`), created_at: later(st, s) });
+  const holds = [90, 91, 92].flatMap((n, i) => [run(notRun.seen.asks[0], n, i * 2), run(notRun.seen.voids[0], n, i * 2 + 1)]);
+  const again = await scenario({ holds });
+  assert.deepEqual([again.outputs.assess, again.seen.asks.length, again.seen.merges.length], ['true', 1, 1]);
 });
 
 test('a commit status that failed at the head fails the checks, whatever was posted over it', async () => {
