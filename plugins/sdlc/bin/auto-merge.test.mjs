@@ -783,6 +783,21 @@ test("the repo owner's release lets the next run decide; anyone else's, or an ol
     assert.match(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-9 was left to the owner/, kind);
     assert.ok(!again.seen.keyHolds.some((h) => h.context === key.context), kind);
   }
+  // New code on the PR after the owner released the ticket and spec: all three are held again, so
+  // neither a sibling under the spec nor this ticket's other code merges.
+  const changeKey = asked.seen.keyHolds.find((h) => h.context.includes('/CHANGE-')).context.split('/CHANGE-')[1];
+  const oldChange = (x) => JSON.parse(JSON.stringify(x).replaceAll(changeKey, changeKey.toLowerCase() === changeKey ? 'f'.repeat(changeKey.length) : 'F'.repeat(changeKey.length)));
+  const oldPrior = (head) => oldChange(priorComment(head));
+  const freed = [...oldChange(all), release(ticketHold, 'o', 100), release(specHold, 'o', 100)];
+  const risky = { answer: { decision: 'owner needed', reasons: ['Risky'] } };
+  const newCode = await scenario({ ...risky, comments: oldPrior, holds: freed });
+  assert.equal(newCode.seen.merges.length, 0);
+  const reheld = (r) => [...r.seen.holds, ...r.seen.keyHolds].map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort();
+  assert.deepEqual(reheld(newCode), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8', 'sdlc-merge-hold/UUID-9']);
+  // The same head with its ticket released and a fresh "owner needed" answer: all three again.
+  const fresh = await scenario({ ...risky, comments: priorComment, holds: [...all, release(ticketHold, 'o', 100), release(specHold, 'o', 100), ...all.filter((h) => h.context.includes('/CHANGE-')).map((h) => release(h, 'o', 100))] });
+  assert.equal(fresh.seen.merges.length, 0);
+  assert.deepEqual(reheld(fresh), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8', 'sdlc-merge-hold/UUID-9']);
   const notMine = await scenario({ comments: priorComment, holds: [...all, { ...release(ticketHold, 'o', 100), context: 'sdlc-merge-hold/UUID-77' }] });
   assert.match(notMine.prep.stdout, /already decided/);
   // A second ticket decided under the held spec adds its own hold there, so releasing the first

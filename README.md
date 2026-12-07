@@ -126,7 +126,10 @@ and lets the assessor be asked about its change again; another ticket's
 hold on the same change, and the spec's other tasks, stay held. Releasing
 a spec's key lets its tasks be decided, but a task decided while the spec
 was held also holds its own ticket and change: release those too. Releasing
-a change key frees that change for every ticket.
+a change key frees that change for every ticket. If the PR is then left
+to you again with the same change and no new assessor answer, a change or
+spec key you released stays released; new code, or a new "owner needed",
+holds the ticket, its change and its spec again.
 
 A release can't help a task with no parent, or whose parent changed or
 whose Linear history is too long to check: merge those by hand. An

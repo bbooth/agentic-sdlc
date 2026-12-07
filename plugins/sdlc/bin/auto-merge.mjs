@@ -679,8 +679,9 @@ export async function finish(out, answerPath) {
   const named = [ticket?.identifier ?? record.ticket].filter(Boolean).map((n) => String(n).toUpperCase());
   const toHold = holdKeys(ticketIds.length ? ticketIds : record.ticket, change, [ticket?.parent?.id, same ? prepared.parentId : undefined])
     .filter((k) => !c.holds.has(k) || (/^(CHANGE|SPEC)-/.test(k) && !(c.holds.all?.get(k) ?? []).some((s) => ofTicket(s.description, named))))
-    // A key the owner released after this PR's earlier owner-needed decision stays released when it's decided again.
-    .filter((k) => !(c.prior ?? []).some((d) => d.ownerNeeded && d.at && (c.holds.released?.get(k) ?? '') > String(d.at)));
+    // Only the same decision again (this change, no new answer) leaves a change or spec key the owner
+    // released after it released; the ticket, a new change or a new answer is held again.
+    .filter((k) => answer || !/^(CHANGE|SPEC)-/.test(k) || !(c.prior ?? []).some((d) => d.ownerNeeded && d.at && d.change === change && (c.holds.released?.get(k) ?? '') > String(d.at)));
   if (record.result !== 'pass' && isFinal(record) && toHold.length) {
     const why = record.checks.filter((x) => !x.pass).map((x) => x.name).join(', ');
     // Until the holds are posted, only comments hold the change.
