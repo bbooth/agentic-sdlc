@@ -1,0 +1,183 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-07T02:16:45.276Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "aa4d34e",
+    "build_record": ".sdlc/records/TRU-71/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-3.json says pass at 1a9c0c0"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 1a9c0c0"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at aa4d34e"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged aa4d34e"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "14 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "11 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket, and a held spec holds its other tasks$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a hold outlives a move of the ticket to another team passed: node --test --test-name-pattern=\"^a hold outlives a move of the ticket to another team$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing, says so, and lets a re-run ask again$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:with no token, or no claude to run, there is no answer and the step still passes passed: node --test --test-name-pattern=\"^with no token, or no claude to run, there is no answer and the step still passes$\" plugins/sdlc/bin/run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold with its reason and PR, and what the owner released$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release refuses another user's token, an unheld key and an org's repo, posting nothing passed: node --test --test-name-pattern=\"^release refuses another user's token, an unheld key and an org's repo, posting nothing$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:without --anchor it reads the default branch's first commit along first parents passed: node --test --test-name-pattern=\"first commit along first parents$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release refuses when a new hold lands on the key while it runs passed: node --test --test-name-pattern=\"^release refuses when a new hold lands on the key while it runs$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release posts a success on the held context, as the repo owner passed: node --test --test-name-pattern=\"^release posts a success on the held context, as the repo owner$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "8 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:34: the origin regex resolves https, git@github.com: and ssh://git@github.com/ URLs. It returns nothing for ssh host aliases (git@github.com-work:o/r.git), ssh with a port (ssh://git@github.com:22/o/r.git), a capitalised host and proxy-style URLs (http://proxy@127.0.0.1:N/git/o/r). Those clones are refused, which fails closed: the only way through is --repo plus --anchor. The README's holds steps don't say so."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:228: no test puts two holds on one key. If holdsFrom keeps only the newest hold per key in `.all`, every test still passes, yet an owner release of TRU-10 would then free a change that an older TRU-9 hold covers. A probe showed the current code holds correctly, but this part of fix 1 has no test that fails without it."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:129: parent moves are detected through the fromParent/toParent objects, which resolve null when the referenced issue can't be read (deleted, or outside the key's access). IssueHistory also has fromParentId/toParentId scalars, which don't depend on that. I found no bypass: the last move's toParent is the current parent, which resolves. The scalars would still be the sturdier signal."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:254: a ticket release frees that ticket's own CHANGE/SPEC holds by created_at <= the release time. A hold the same ticket's decision posts in the same second, after the release, is treated as released. That needs a run racing the owner by under a second."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/holds.mjs:80: release refuses only when CLAUDECODE is set. Agents' GitHub calls can run as the owner and post the success status directly, which counts as a release. Moved to TRU-68."
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:367: gate records on the branch can be forged by whoever writes the branch. Moved to TRU-68."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:131: carried from review 1. On an organization-owned repo no hold can be released (holds.mjs refuses; isRelease needs a User owner), so every hold there is permanent. The README now says so."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:257: carried from review 1. A new ticket under another, unheld approved spec, with different code, is not reached by the CHANGE or SPEC hold and is decided afresh."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: pass 1 fail 0. Fails with each fix reverted: ofTicket dropped from stands (actual 'The owner released the hold...'); ofTicket dropped from asks' spent (actual \"The assessor wasn't asked...\"); no-parent check removed; parentMoved check removed; parentMoved null treated as false; byChange return removed; spec return removed",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a hold outlives a move of the ticket to another team: pass 1 fail 0",
+    "AC-6 inspection probe script importing holdsFrom/leftToOwner/ofTicket from 1a9c0c0: Two CHANGE holds with an owner release of TRU-10 held, citing the TRU-9 hold. Prefix spoofs TRU-7/TRU-71 and TRU-1/TRU-10 don't match. A same-second hold from another ticket stands",
+    "AC-6 inspection Linear GraphQL (read-only): issue TRU-71 history and IssueHistory schema: No fromParent/toParent entries for a sub-issue created under its parent. The schema also has scalar fromParentId/toParentId",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: pass 1 fail 0; fails with the MAX_VOIDS cap disabled",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: pass 1 fail 0; fails with 409/5xx removed from APP_FAILED",
+    "AC-7 test plugins/sdlc/bin/run-assessor.test.mjs:with no token, or no claude to run, there is no answer and the step still passes: pass",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: pass",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release refuses another user's token, an unheld key and an org's repo, posting nothing: pass",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:without --anchor it reads the default branch's first commit along first parents: pass 1 fail 0 at aa4d34e, and the pattern matches only this test (the only test name in the file containing that text); fails with the origin check removed",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release refuses when a new hold lands on the key while it runs: pass; fails with the recheck removed",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release posts a success on the held context, as the repo owner: pass; fails without the Waiting on owner wording",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass; fails when isRelease ignores the login",
+    "AC-8 e2e README holds steps run from a full bbooth/booking clone against a local fake GitHub API: list: 3 holds with ticket TRU-71, PR #12, reason and link, anchor 518c4ca. release UUID-71: one POST success on sdlc-merge-hold/uuid-71 after a re-read. Refused inside Claude Code, from another repo's clone, and with a mismatched GITHUB_REPOSITORY"
+  ]
+}
