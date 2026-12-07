@@ -1,0 +1,138 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-07T01:49:25.019Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "8f07cfe",
+    "build_record": ".sdlc/records/TRU-71/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-2.json says pass at 30eb428"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 30eb428"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 8f07cfe"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 8f07cfe"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "14 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "8 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket, and a held spec holds its other tasks$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing, says so, and lets a re-run ask again$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release refuses inside Claude Code: agents never release holds passed: node --test --test-name-pattern=\"^release refuses inside Claude Code: agents never release holds$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold with its reason and PR, and what the owner released$\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:release refuses another user's token, an unheld key and an org's repo, posting nothing passed: node --test --test-name-pattern=\"^release refuses another user's token\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "2 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/holds.mjs:69: agents' GitHub calls can still run as the owner's account, so an agent could post a release that counts (the CLAUDECODE check is a guard, not a lock). The owner accepted this on 2026-12-07 and moved the agent GitHub identity to TRU-68. The constitution rule, the skill rules, the guard and README's 'leave auto-merge off until TRU-68' are in place."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:433-437: the void count is reset by any owner release of the PR's current ticket, not only of the change. From reading the code: a change voided twice under ticket Y gets asked again if it is moved onto a PR for ticket X that the owner released after those voids. This needs an owner release, so it isn't agent-triggerable alone, but it does let the voided change be asked again. Consider counting voids against releases of CHANGE-<change> or of the ticket the voids were posted under."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: pass 1, fail 0",
+    "AC-6 inspection scratch worktree at 8f07cfe: auto-merge.mjs leftToOwner with `if (byChange) return` changed to `if (false && byChange) return`: the test fails (pass 0, fail 1)",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1, fail 0. A spec hold made after a ticket release still holds, and a sibling task stays held",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: pass 1, fail 0",
+    "AC-7 inspection scratch worktree at 8f07cfe: MAX_VOIDS = 99: the no-usable-answer test fails (pass 0, fail 1)",
+    "AC-7 inspection scratch tests on a copy of auto-merge.test.mjs (forged second void, owner vs mallory release after 2 voids, 3 voids, unvoided later ask, second unusable answer): all 5 behaved as described in the notes",
+    "AC-7 inspection npm test run once in this session in /home/user/agentic-sdlc at 8f07cfe: 213 pass, 0 fail in that run. Not a rerunnable item: the coordinator reports that 17 check-build tests depend on the checkout's branch",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release refuses inside Claude Code: agents never release holds: pass 1. Fails (pass 0, fail 1) with the CLAUDECODE check disabled",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: pass (all 7 holds tests pass when the file is run)",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:release refuses another user's token, an unheld key and an org's repo, posting nothing: pass",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1. Fails (pass 0, fail 1) with isRelease reduced to state==='success'",
+    "AC-8 inspection GH_TOKEN=x node plugins/sdlc/bin/holds.mjs release TRU-1 run inside this Claude Code session: stderr 'Only the owner releases holds, by hand, outside Claude Code: agents never release them', exit 1",
+    "AC-8 inspection plugins/sdlc/constitution.md:62-65, skills/build-ticket/SKILL.md:70, skills/review-ticket/SKILL.md:78, skills/watch-rollout/SKILL.md:86, README.md:121-125, bin/holds.mjs:8-9,69-70: the rule and the TRU-68 deferral are present and consistent"
+  ]
+}
