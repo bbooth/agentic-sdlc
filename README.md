@@ -99,30 +99,41 @@ up again under a new ticket) and `sdlc-merge-hold/SPEC-<parent issue id>`
 for its spec (so the spec's other tasks go to the owner too). Statuses can't
 be deleted and any on a hold context holds, so removing the label or
 comments doesn't lift it. Records not under the ticket's identifier go to
-the owner. Each decision is a `merge` gate record on the PR and the ticket;
+the owner, and so does a ticket with no parent, or whose parent changed
+after it was created (agents can edit Linear, so the spec it names can't be
+trusted). Each decision is a `merge` gate record on the PR and the ticket;
 one a re-run can change (a failed check, an unreadable ticket, an App that
 couldn't merge, GitHub answering a merge with 409 or 5xx, no usable answer
 from the assessor) asks no one and holds nothing, and fails the job. After
-no usable answer, a re-run asks the assessor again.
+no usable answer, a re-run asks the assessor again, twice at most; then the
+owner decides.
 
-To see and lift holds, run in a full clone of the repo, as the user who
-owns it:
+To see and lift holds, open a terminal in a full clone of the held repo
+(its `origin` names it) and, as the user who owns that repo, run the script
+from an agentic-sdlc checkout:
 
 ```sh
-GH_TOKEN=$(gh auth token) node plugins/sdlc/bin/holds.mjs list --repo owner/name
-GH_TOKEN=$(gh auth token) node plugins/sdlc/bin/holds.mjs release <KEY> --repo owner/name
+GH_TOKEN=$(gh auth token) node <agentic-sdlc>/plugins/sdlc/bin/holds.mjs list
+GH_TOKEN=$(gh auth token) node <agentic-sdlc>/plugins/sdlc/bin/holds.mjs release <KEY>
 ```
 
 `list` shows each key with its ticket, PR, failed checks and link. `release`
 posts a newer success status on that key, which counts only from the user
-who owns the repo (an organization's repos can't release holds); then
-re-run the PR's Auto-merge job. Releasing the ticket (or the change) frees
-it from the change and spec holds made before the release, and lets the
-assessor be asked about the change again; the spec's other tasks stay held
-until you release the spec's key. Agents never release holds (the
-constitution says so, and `release` refuses inside Claude Code), but their
-GitHub calls may run as your account, so until they have their own
-identity (TRU-68) leave auto-merge off.
+who owns the repo, then tells you to re-run the PR's Auto-merge job and to
+take the ticket's `Waiting on owner` label off. Releasing a ticket frees it
+from the change and spec holds its own decisions made before the release,
+and lets the assessor be asked about its change again; another ticket's
+hold on the same change, and the spec's other tasks, stay held. Releasing
+a spec's key lets its tasks be decided, but a task decided while the spec
+was held also holds its own ticket and change: release those too. Releasing
+a change key frees that change for every ticket.
+
+Holds can only be released on a repo a user owns: on an organization's
+repo every hold, a spec's included, is permanent, so don't opt one in.
+Agents never release holds (the constitution says so, and `release`
+refuses inside Claude Code), but their GitHub calls may run as your
+account, so until they have their own identity (TRU-68) leave auto-merge
+off.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor

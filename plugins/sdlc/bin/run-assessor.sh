@@ -13,14 +13,14 @@ dir=$1 agent=$2 answer=$3
 # Only this run's answer can count.
 rm -f "$answer"
 if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-  echo "No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment: the assessor can't run, so the owner merges."
+  echo "No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment: the assessor can't run, so the job fails; add the token and re-run (after two such runs the owner decides the change)."
   exit 0
 fi
 tmp=$(mktemp -d)
 claude=${CLAUDE_BIN:-}
 if [ -z "$claude" ]; then
   if ! timeout 300 npm install --silent --no-audit --no-fund --prefix "$tmp/claude" "@anthropic-ai/claude-code@${VERSION:?}"; then
-    echo "Couldn't install Claude Code $VERSION: the owner merges."
+    echo "Couldn't install Claude Code $VERSION: the job fails; re-run it (after two such runs the owner decides the change)."
     exit 0
   fi
   claude=$tmp/claude/node_modules/.bin/claude

@@ -74,7 +74,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8' }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8', parentHistory = [] }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], keyHolds: [], asks: [], answers: [], voids: [], order: [] };
   // GitHub's created_at, later for each status posted.
@@ -97,7 +97,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (/commentCreate|issueAddLabel/.test(query)) seen.order.push(/Waiting on owner:/.test(JSON.stringify(variables)) ? 'ask' : /issueAddLabel/.test(query) ? 'label' : 'ticket record');
         if (query.includes('issue(id')) seen.issueReads = (seen.issueReads ?? 0) + 1;
         if (linearDown || seen.issueReads > linearDownAfter) return send(503, { errors: [{ message: 'down' }] });
-        if (query.includes('issue(id')) return send(200, { data: { issue: { id: ticketId, identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: { id: parentId, identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
+        if (query.includes('issue(id')) return send(200, { data: { issue: { id: ticketId, identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: parentId && { id: parentId, identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, history: parentHistory === 'long' ? { nodes: [], pageInfo: { hasNextPage: true } } : { nodes: parentHistory, pageInfo: { hasNextPage: false } }, comments: { nodes: posted.map((b) => ({ body: b })), pageInfo: { hasNextPage: false, endCursor: null } } } } });
         if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: labelsMissing ? [] : [{ id: 'waiting', team: { id: 'team' } }] } } });
         if (query.includes('issueAddLabel')) { seen.labels.push(variables); return send(200, { data: { issueAddLabel: { success: true } } }); }
         if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
@@ -185,10 +185,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
 // One clock for every scenario, so a later scenario's statuses are newer than an earlier one's.
 const STAMP_BASE = Math.floor(Date.now() / 1000) * 1000;
 let stamps = 0;
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -726,6 +726,20 @@ test('a held change stays held on a new ticket, and a held spec holds its other 
   const sibling = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: [byKey('SPEC')] });
   assert.equal(sibling.seen.merges.length, 0);
   assert.match(recordIn(sibling.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-8's spec was left to the owner \(TRU-9: PR #1/);
+  // Releasing another ticket frees none of TRU-9's holds or asks about the change.
+  const bHold = { ...asked.seen.holds[0], context: 'sdlc-merge-hold/UUID-10', description: 'TRU-10: PR #4 at 1234567, run 7: assessed_low_risk' };
+  const aAsk = { ...asked.seen.asks[0], description: asked.seen.asks[0].description.replace(/^run 99\/1:/, 'run 90/1:') };
+  const other10 = { identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7' };
+  const bReleased = await scenario({ ...other10, holds: [aAsk, ...asked.seen.holds, ...asked.seen.keyHolds, bHold, { ...bHold, state: 'success', creator: { login: 'o', type: 'User' }, created_at: later(bHold, 100) }] });
+  assert.deepEqual([bReleased.outputs.assess, bReleased.seen.merges.length], ['false', 0]);
+  assert.match(recordIn(bReleased.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^This change was left to the owner \(TRU-9: PR #1/);
+  assert.match(recordIn(bReleased.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /no answer was recorded; the owner decides$/);
+  // A task with no parent, or one whose parent changed, can't be tied to its spec: the owner merges it.
+  for (const [over, why] of [[{ parentId: null }, /^TRU-10 has no parent, so no approved spec it came from/], [{ parentHistory: [{ fromParent: null, toParent: { id: 'uuid-6' } }] }, /^TRU-10's parent changed after it was created/], [{ parentHistory: 'long' }, /^TRU-10's parent history couldn't be read/]]) {
+    const moved = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', ...over });
+    assert.deepEqual([moved.outputs.assess, moved.seen.merges.length], ['false', 0], JSON.stringify(over));
+    assert.match(recordIn(moved.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, why);
+  }
   // Neither key reaches a ticket of another spec with another change.
   const other = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', parentId: 'uuid-7', holds: [byKey('SPEC')] });
   assert.equal(other.seen.merges.length, 1, JSON.stringify(recordIn(other.seen.prComments[0])?.checks.filter((c) => !c.pass)));

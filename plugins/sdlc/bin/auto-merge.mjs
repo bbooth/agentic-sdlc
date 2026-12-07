@@ -121,9 +121,13 @@ export async function ticketFromLinear(id) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
       id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
       parent { id identifier title description }
+      history(first: 100) { nodes { fromParent { id } toParent { id } } pageInfo { hasNextPage } }
       comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
-    issue = data.issue;
-    if (!issue) return null;
+    if (!data.issue) return null;
+    // A parent set after creation is a moved parent, so the spec can't be trusted; null: history unread.
+    const h = data.issue.history;
+    const moved = !h || h.pageInfo?.hasNextPage ? null : h.nodes.some((n) => n.fromParent || n.toParent);
+    issue = { ...data.issue, parentMoved: moved };
     bodies.push(...issue.comments.nodes.map((n) => n.body));
     if (!issue.comments.pageInfo.hasNextPage) break;
     after = issue.comments.pageInfo.endCursor;
@@ -189,12 +193,12 @@ export function asksFrom(statuses, appLogin, prefix = ASK_CONTEXT) {
 
 // The assessor is asked once per change. Asked in an earlier run with no answer on
 // record (cancelled, made draft, the head moved meanwhile): the owner decides, not a new ask.
-// Asks up to `since` (the App's note that an ask got no usable answer, or the owner's
-// release) are spent.
+// Asks `spent` says are spent (by the App's note that an ask got no usable answer, or
+// by the owner's release) don't count.
 export const MAX_VOIDS = 2;
-export function askedBefore(asksIn = [], recorded, since = '', voided = 0) {
+export function askedBefore(asksIn = [], recorded, spent = () => false, voided = 0) {
   // This run's own ask always counts: a clock can put it before a release made just ahead of it.
-  const asks = since ? asksIn.filter((a) => String(a.description).startsWith(RUN_TAG()) || String(a.created_at ?? '') > since) : asksIn;
+  const asks = asksIn.filter((a) => String(a.description).startsWith(RUN_TAG()) || !spent(a));
   const mine = asks.length > 0 && asks.every((a) => String(a.description).startsWith(RUN_TAG()));
   const pass = Boolean(recorded) || !asks.length || mine;
   const detail = recorded ? "The assessor's answer about this change is on record"
@@ -209,20 +213,28 @@ export function askedBefore(asksIn = [], recorded, since = '', voided = 0) {
 // Any status on a hold context holds, whoever posted it, unless the newest is the
 // repo-owning user's release (success); released keys are in `.released`, with when.
 export const isRelease = (s, owner) => Boolean(owner) && s.state === 'success' && s.creator?.type === 'User' && s.creator?.login === owner;
+// `.all` has every hold on a key since its last release, newest first.
 export function holdsFrom(statuses, owner) {
   const held = new Map();
   const released = new Map();
-  const seen = new Set();
+  const all = new Map();
+  const stopped = new Set();
   for (const s of statuses) {
     if (!String(s.context).startsWith(HOLD_CONTEXT)) continue;
     const id = String(s.context).slice(HOLD_CONTEXT.length).toUpperCase();
-    if (seen.has(id)) { if (held.has(id) && held.get(id).state !== 'failure' && s.state === 'failure') held.set(id, s); continue; }
-    seen.add(id);
-    if (isRelease(s, owner)) released.set(id, String(s.created_at ?? '')); else held.set(id, s);
+    if (stopped.has(id)) continue;
+    // Newest first: a release ends the key's holds; one older than a hold releases nothing.
+    if (isRelease(s, owner)) { if (!held.has(id)) released.set(id, String(s.created_at ?? '')); stopped.add(id); continue; }
+    all.set(id, [...(all.get(id) ?? []), s]);
+    if (!held.has(id) || (held.get(id).state !== 'failure' && s.state === 'failure')) held.set(id, s);
   }
   held.released = released;
+  held.all = all;
   return held;
 }
+
+// Whether a hold, ask or void names one of the ticket's identifiers first (after a run tag).
+export const ofTicket = (description, names) => names.some((n) => String(description ?? '').replace(/^run \S+ /, '').toUpperCase().startsWith(`${n}:`));
 
 // The keys a decision holds: the ticket, the change, and the approved spec it came from.
 export const holdKeys = (ticketId, change, specId) => [ticketId, change && `CHANGE-${change}`, specId && `SPEC-${specId}`].filter(Boolean).map((k) => String(k).toUpperCase());
@@ -234,17 +246,22 @@ export function leftToOwner(prior, change, ticket, holds = new Map()) {
   const ticketKeys = ticket ? [ticket.id, ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => String(k).toUpperCase()) : [];
   const hold = ticketKeys.map((k) => holds.get(k)).find(Boolean);
   if (hold) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} was left to the owner (${hold.description}); the owner merges its PRs` };
-  // The owner's release of the ticket or the change outranks change and spec holds made before it,
-  // as one decision posts all three: releasing the ticket frees it and keeps the spec's other tasks held.
-  const releasedAt = [...ticketKeys, change && `CHANGE-${change}`.toUpperCase()].map((k) => (k && holds.released?.get(k)) || '').sort().at(-1) ?? '';
-  const after = (s) => (s && (!releasedAt || String(s.created_at ?? '') > releasedAt) ? s : undefined);
+  // The owner's release of the ticket outranks the change and spec holds its own decisions posted
+  // before it, and no one else's: releasing the ticket frees it, and keeps another ticket's hold
+  // on the same change and the spec's other tasks held. A change key's own release frees that key.
+  const names = ticket ? [ticket.identifier, ...(ticket.previousIdentifiers ?? [])].filter(Boolean).map((k) => String(k).toUpperCase()) : [];
+  const releasedAt = ticketKeys.map((k) => holds.released?.get(k) ?? '').sort().at(-1) ?? '';
+  const stands = (key) => (holds.all?.get(key) ?? [holds.get(key)].filter(Boolean)).find((s) => !(releasedAt && String(s.created_at ?? '') <= releasedAt && ofTicket(s.description, names)));
   // The same code on another ticket, or another ticket under the same approved spec.
-  const byChange = change && after(holds.get(`CHANGE-${change}`.toUpperCase()));
+  const byChange = change && stands(`CHANGE-${change}`.toUpperCase());
   if (byChange) return { name: 'not_left_to_owner', pass: false, detail: `This change was left to the owner (${byChange.description}); the owner merges it` };
-  const spec = ticket?.parent && [ticket.parent.id, ticket.parent.identifier].filter(Boolean).map((k) => after(holds.get(`SPEC-${k}`.toUpperCase()))).find(Boolean);
+  // Agents can edit Linear: a task with no parent, or one whose parent changed, can't be tied to its spec.
+  if (ticket?.id && !ticket.parent) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} has no parent, so no approved spec it came from; the owner merges it` };
+  if (ticket?.id && ticket.parentMoved !== false) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier}'s parent ${ticket.parentMoved ? 'changed after it was created' : "history couldn't be read"}; the owner merges it` };
+  const spec = ticket?.parent && [ticket.parent.id, ticket.parent.identifier].filter(Boolean).map((k) => stands(`SPEC-${k}`.toUpperCase())).find(Boolean);
   if (spec) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.parent.identifier}'s spec was left to the owner (${spec.description}); the owner merges its tasks' PRs` };
   // The owner's release of the ticket or the change outranks the label and earlier comments.
-  if (releasedAt) return { name: 'not_left_to_owner', pass: true, detail: 'The owner released the hold on this ticket or change' };
+  if (releasedAt || (change && holds.released?.has(`CHANGE-${change}`.toUpperCase()))) return { name: 'not_left_to_owner', pass: true, detail: 'The owner released the hold on this ticket or change' };
   const waiting = (ticket?.labels?.nodes ?? []).some((l) => String(l.name).toLowerCase() === WAITING_LABEL.toLowerCase());
   if (waiting) return { name: 'not_left_to_owner', pass: false, detail: `${ticket.identifier} is waiting on the owner (${WAITING_LABEL}); the owner merges its PRs` };
   const asked = prior.find((d) => d.ownerNeeded && (!d.change || !change || d.change === change));
@@ -429,14 +446,20 @@ async function decide(ctxIn, answer) {
   const said = change ? ctxIn.answers?.get(`${pr.number}/${change}`)?.[0] : undefined;
   const recorded = said ? { decision: 'low risk', reasons: [`as recorded (${said.description})`] } : undefined;
   const ticket = ctx.ticket ? await ticketOf(ctx.ticket) : null;
-  // Asks spent: by a usable-answer failure the App noted, or by the owner's release of the ticket or change.
-  const keys = holdKeys(ticket?.id ?? ctx.ticket, change);
-  const releasedAt = keys.map((k) => ctxIn.holds?.released?.get(k) ?? '').sort().at(-1) ?? '';
-  // After MAX_VOIDS unusable answers about a change (since the owner's last
-  // release) it goes to the owner, so a diff shaped to time the assessor out can't re-roll it.
-  const voids = (change ? ctxIn.voids?.get(change) ?? [] : []).map((v) => String(v.created_at ?? '')).filter((t) => t > releasedAt).sort();
-  const since = voids.length >= MAX_VOIDS ? releasedAt : [releasedAt, ...voids].sort().at(-1);
-  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, since, voids.length >= MAX_VOIDS ? voids.length : 0);
+  // Asks spent: by a usable-answer failure the App noted, by the owner's release of the change,
+  // or of this ticket for its own asks (another ticket's ask about the change still counts).
+  const names = ticket ? [ticket.identifier, ...(ticket.previousIdentifiers ?? [])].map((k) => String(k).toUpperCase()) : [String(ctx.ticket ?? '').toUpperCase()];
+  const ticketKeys = [ticket?.id, ...names].filter(Boolean).map((k) => String(k).toUpperCase());
+  const ticketAt = ticketKeys.map((k) => ctxIn.holds?.released?.get(k) ?? '').sort().at(-1) ?? '';
+  const changeAt = (change && ctxIn.holds?.released?.get(`CHANGE-${change}`.toUpperCase())) || '';
+  const at = (x) => String(x.created_at ?? '');
+  const released = (x) => (changeAt && at(x) <= changeAt) || (ticketAt && at(x) <= ticketAt && ofTicket(x.description, names));
+  // After MAX_VOIDS unusable answers about a change (since its release) it goes to the owner,
+  // so a diff shaped to time the assessor out can't re-roll it.
+  const voids = (change ? ctxIn.voids?.get(change) ?? [] : []).filter((v) => !released(v));
+  const lastVoid = voids.map(at).sort().at(-1) ?? '';
+  const capped = voids.length >= MAX_VOIDS;
+  const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, (x) => released(x) || (!capped && lastVoid && at(x) <= lastVoid), capped ? voids.length : 0);
   const assessment = recorded ?? (asked.mine ? answer : null);
   let record = judge(ctx, {
     round, checks, assessment,
@@ -610,7 +633,7 @@ export async function finish(out, answerPath) {
     summary(`PR #${c.pr.number}: the risk assessor gave no usable answer (its step's log says why); re-run the job`);
     process.exitCode = 1;
     // Only an ask this run's prepare says it made is spent; else the next run leaves the change to the owner.
-    if (prepared?.assess && prepared.pr === c.pr.number) try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} no usable answer for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
+    if (prepared?.assess && prepared.pr === c.pr.number) try { await postMark(c, { state: 'error', context: `${VOID_CONTEXT}${change}`, target_url: c.pr.html_url, description: `${RUN_TAG()} ${ticket?.identifier ?? record.ticket}: no usable answer for PR #${c.pr.number} at ${c.head.slice(0, 7)}`.slice(0, 140) }); } catch (e) { summary(`Couldn't note that, so the next run leaves the change to the owner: ${e.message}`); }
   }
   const inputs = record.inputs;
   if (record.result === 'pass') {

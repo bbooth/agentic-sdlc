@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// Lists and releases auto-merge's holds, run by the repo owner in a clone of the repo:
-//   node bin/holds.mjs list [--repo owner/name] [--anchor <sha>]
-//   node bin/holds.mjs release <KEY> [--repo owner/name] [--anchor <sha>]
+// Lists and releases auto-merge's holds. The repo owner runs it from a full clone of the
+// held repo (whose origin names it), with this file's path in an agentic-sdlc checkout:
+//   node <agentic-sdlc>/plugins/sdlc/bin/holds.mjs list [--repo owner/name] [--anchor <sha>]
+//   node <agentic-sdlc>/plugins/sdlc/bin/holds.mjs release <KEY> [--repo owner/name] [--anchor <sha>]
 // A hold is a status on the default branch's first commit, keyed by a ticket's id,
 // CHANGE-<change> or SPEC-<spec's id>. Statuses can't be deleted: a release is a
 // newer success status on the same context, which counts only when the repo-owning
@@ -25,9 +26,16 @@ async function gh(path, { method = 'GET', body } = {}) {
   return json;
 }
 
+const git = (...args) => spawnSync('git', args, { encoding: 'utf8', timeout: 60_000 });
+
+// owner/name from the clone's origin, as written (not rewritten by insteadOf), if it's GitHub's.
+function originRepo() {
+  const url = git('config', '--get', 'remote.origin.url').stdout?.trim() ?? '';
+  return url.match(/github\.com[:/]([^/]+\/[^/]+?)(\.git)?\/?$/)?.[1];
+}
+
 // The anchor as auto-merge finds it: the default branch's first commit, along first parents.
 function anchorOf(branch) {
-  const git = (...args) => spawnSync('git', args, { encoding: 'utf8', timeout: 60_000 });
   if (git('rev-parse', '--is-shallow-repository').stdout.trim() !== 'false') throw new Error('Run this in a full clone of the repo (not shallow), or pass --anchor <sha>');
   const fetched = git('fetch', '-q', 'origin', branch);
   if (fetched.status !== 0) throw new Error(`Couldn't fetch origin/${branch} (${fetched.error?.message ?? fetched.stderr.trim().split('\n').at(-1)}): pass --anchor <sha> instead`);
@@ -38,8 +46,11 @@ function anchorOf(branch) {
 }
 
 async function context(flags) {
-  const repo = flags.repo ?? process.env.GITHUB_REPOSITORY;
-  if (!repo) throw new Error('Name the repo: --repo owner/name');
+  // Without --anchor the anchor comes from this clone, so it must be the repo's own.
+  const origin = flags.anchor ? undefined : originRepo();
+  const repo = flags.repo || process.env.GITHUB_REPOSITORY || origin;
+  if (!repo) throw new Error('Run this in a clone of the held repo, or name it: --repo owner/name --anchor <sha>');
+  if (!flags.anchor && origin?.toLowerCase() !== repo.toLowerCase()) throw new Error(`This clone's origin is ${origin ?? 'not a GitHub repo'}, not ${repo}: run this in a full clone of ${repo}, or pass --anchor <sha>`);
   if (!process.env.GH_TOKEN) throw new Error('Set GH_TOKEN to your own token (e.g. GH_TOKEN=$(gh auth token))');
   const r = await gh(`/repos/${repo}`);
   const anchor = flags.anchor ?? anchorOf(r.default_branch);
@@ -76,9 +87,12 @@ export async function release(key, flags) {
   if (!held) throw new Error(c.holds.released.has(id) ? `${id} is already released` : `Nothing is held under ${id} (holds.mjs list shows what is)`);
   const me = await gh('/user');
   if (me.login !== c.owner) throw new Error(`Only ${c.owner}, who owns ${c.repo}, can release a hold; GH_TOKEN is ${me.login}'s`);
+  // A hold posted since the read would be released unseen: read again, and stop if it changed.
+  const again = (await context({ ...flags, repo: c.repo, anchor: c.anchor })).holds.all.get(id)?.[0];
+  if (again?.id !== c.holds.all.get(id)?.[0]?.id) throw new Error(`${id} got a new hold while this ran (${again?.description ?? 'unreadable'}): run list and look again`);
   // The held status's own context, so the release lands on the same one whatever its case.
   await gh(`/repos/${c.repo}/statuses/${c.anchor}`, { method: 'POST', body: { state: 'success', context: held.context, description: `Released by ${me.login}`.slice(0, 140) } });
-  return `Released ${id} (${held.description ?? ''}). Re-run the Auto-merge job for its PR to decide it again.`;
+  return `Released ${id} (${held.description ?? ''}, held ${held.created_at ?? '?'}). Re-run the Auto-merge job for its PR to decide it again, and take the ticket's Waiting on owner label off if nothing else waits on you.`;
 }
 
 async function main(argv) {
