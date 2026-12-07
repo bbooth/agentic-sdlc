@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-71",
+  "round": 5,
+  "result": "pass",
+  "recorded_at": "2026-12-07T04:13:41.308Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "b32ecd8",
+    "verify_record": ".sdlc/records/TRU-71/verify-9.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/verify-9.json says pass at 9093acb"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 9093acb"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at b32ecd8"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read b32ecd8"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "3 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 3 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:684: the skip keys on \"this run has no answer\" (`answer`), and an agent decides whether a run has one. After the owner releases a PR's ticket and SPEC key (and CHANGE) following owner-needed decision d at change X, the next run asks the assessor about X. The agent can then push an empty commit while the assessor runs (headMoved at :650 drops the answer and posts no void) or cancel the run with the owner's token. The next run at X fails not_asked_before (an unspent ask with no answer) and is final with answer=null. Since d.change===X and both keys were released after d.at, CHANGE-X and SPEC-<parent> are filtered out of toHold and only the ticket is held again. If the assessor had said \"owner needed\", the spec-wide hold it would have re-posted never happens, and the spec's sibling tasks keep being decided without the owner. This path is reached in one step, without the MAX_VOIDS cap. The impact is limited: the PR itself stays held by its ticket, each sibling is still assessed on its own diff with the parent spec in its materials, and the agent can't see the answer before suppressing it (run-assessor.sh no longer prints it). That makes it the same class as the documented capped-re-ask minor.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:126: \"Releasing a change key frees that change for every ticket\" leaves out what the spec sentence just before it warns about. A ticket decided while the change was held also holds its own ticket key and its own spec. I checked this with the test harness at aa6c57f. TRU-9 is held as owner needed. TRU-10 has the same change and parent uuid-7, and it is decided while the change is held, so it holds UUID-10, CHANGE-x and SPEC-UUID-7. The owner releases CHANGE-x and re-runs TRU-10's job, as holds.mjs's release message says. The re-decision is owner needed again ('TRU-10 was left to the owner ...'), and auto-merge posts a new ask and adds the Waiting on owner label again. Only releasing UUID-10 as well gets TRU-10 assessed. TRU-10's spec siblings stay held under SPEC-UUID-7 until that key is released too. The owner can get out of this state, but the README sends them through an extra round. Add the same 'release those too' note here.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:262 (with holds.mjs:91): the not_left_to_owner detail names the ticket by its identifier ('TRU-10 was left to the owner'). The ticket's hold, though, is keyed by its Linear UUID (sdlc-merge-hold/UUID-10). An owner who follows the record runs `holds.mjs release TRU-10` and gets 'Nothing is held under TRU-10'. That error does point to list, which shows the UUID key, so they can recover. Either name the key in the detail or let release accept the identifier.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
