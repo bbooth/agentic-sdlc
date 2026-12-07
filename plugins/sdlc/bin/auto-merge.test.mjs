@@ -783,17 +783,27 @@ test("the repo owner's release lets the next run decide; anyone else's, or an ol
     assert.match(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-9 was left to the owner/, kind);
     assert.ok(!again.seen.keyHolds.some((h) => h.context === key.context), kind);
   }
-  // New code on the PR after the owner released the ticket and spec: all three are held again, so
-  // neither a sibling under the spec nor this ticket's other code merges.
+  // New code on the PR with its ticket still held and its spec released after the earlier decision:
+  // no new answer, but the spec is held again, as the released key was for other code.
   const changeKey = asked.seen.keyHolds.find((h) => h.context.includes('/CHANGE-')).context.split('/CHANGE-')[1];
-  const oldChange = (x) => JSON.parse(JSON.stringify(x).replaceAll(changeKey, changeKey.toLowerCase() === changeKey ? 'f'.repeat(changeKey.length) : 'F'.repeat(changeKey.length)));
+  const swap = (str) => str.replaceAll(changeKey.toLowerCase(), 'f'.repeat(changeKey.length)).replaceAll(changeKey.toUpperCase(), 'F'.repeat(changeKey.length));
+  const oldChange = (x) => JSON.parse(swap(JSON.stringify(x)));
   const oldPrior = (head) => oldChange(priorComment(head));
-  const freed = [...oldChange(all), release(ticketHold, 'o', 100), release(specHold, 'o', 100)];
-  const risky = { answer: { decision: 'owner needed', reasons: ['Risky'] } };
-  const newCode = await scenario({ ...risky, comments: oldPrior, holds: freed });
-  assert.equal(newCode.seen.merges.length, 0);
+  assert.notEqual(recordIn(oldPrior(asked.p.head)[0].body).inputs.change, recordIn(asked.seen.prComments[0]).inputs.change);
+  const newCode = await scenario({ comments: oldPrior, holds: [...oldChange(all), release(specHold, 'o', 100)] });
+  assert.deepEqual([newCode.outputs.assess, newCode.seen.merges.length], ['false', 0]);
   const reheld = (r) => [...r.seen.holds, ...r.seen.keyHolds].map((h) => h.context.replace(/CHANGE-.*/, 'CHANGE-')).sort();
-  assert.deepEqual(reheld(newCode), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8', 'sdlc-merge-hold/UUID-9']);
+  assert.deepEqual(reheld(newCode), ['sdlc-merge-hold/CHANGE-', 'sdlc-merge-hold/SPEC-UUID-8']);
+  // The same change re-decided with no new answer (the re-asks capped) after a ticket and spec
+  // release: the ticket is held again, the released spec isn't.
+  const risky = { answer: { decision: 'owner needed', reasons: ['Risky'] } };
+  const failed = await scenario({ answer: { type: 'result', subtype: 'error_during_execution', is_error: true } });
+  const runOf = (st, n, sec) => ({ ...st, description: st.description.replace(/^run 99\/1:/, `run ${n}/1:`), created_at: later(ticketHold, sec) });
+  const voids = [90, 91].flatMap((n, i) => [runOf(failed.seen.asks[0], n, 200 + i * 2), runOf(failed.seen.voids[0], n, 201 + i * 2)]);
+  const capped = await scenario({ comments: priorComment, holds: [...all, release(ticketHold, 'o', 100), release(specHold, 'o', 100), ...voids] });
+  assert.deepEqual([capped.outputs.assess, capped.seen.merges.length], ['false', 0], capped.prep.stdout);
+  assert.match(recordIn(capped.seen.prComments[0]).checks.find((c) => c.name === 'not_asked_before').detail, /2 times; the owner decides$/);
+  assert.deepEqual(reheld(capped), ['sdlc-merge-hold/UUID-9']);
   // The same head with its ticket released and a fresh "owner needed" answer: all three again.
   const fresh = await scenario({ ...risky, comments: priorComment, holds: [...all, release(ticketHold, 'o', 100), release(specHold, 'o', 100), ...all.filter((h) => h.context.includes('/CHANGE-')).map((h) => release(h, 'o', 100))] });
   assert.equal(fresh.seen.merges.length, 0);
