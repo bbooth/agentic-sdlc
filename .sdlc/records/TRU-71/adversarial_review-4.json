@@ -1,0 +1,83 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-71",
+  "round": 4,
+  "result": "fail",
+  "recorded_at": "2026-12-07T03:27:52.203Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "438496e",
+    "verify_record": ".sdlc/records/TRU-71/verify-6.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/verify-6.json says pass at 00cb071"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 00cb071"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 438496e"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 438496e"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "3 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [operability] plugins/sdlc/bin/auto-merge.mjs:680-681 (with releasedSince at :245-249 and context() at :359): a re-decision that is still owner needed puts back the hold the owner just released. A released key is no longer in c.holds, so toHold includes it again and finish posts a new failure on it, along with a new owner ask and the Waiting on owner label. I simulated this with the test harness and fake API in a worktree of ebc000f. (A) TRU-9 holds the spec, and sibling TRU-10 is decided while the spec is held. The owner runs `holds.mjs release SPEC-UUID-8` and re-runs TRU-10's job, as the release message says. TRU-10 is decided again, fails on its own ticket hold, and posts a new SPEC-UUID-8 hold, which holds every sibling again. (B) The owner releases only TRU-9's CHANGE key and re-runs, the README's 'Releasing a change key frees that change for every ticket'. The CHANGE key is held again. (C) The owner releases only TRU-9's ticket key while TRU-10 holds the same change. TRU-9 is held by TRU-10's hold, and UUID-9 is posted again. (E) The owner releases SPEC and TRU-10's ticket to free the siblings, but means to keep TRU-9 held. The next Auto-merge run on TRU-9's PR (any"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:680-681 (with releasedSince at :245-249 and context() at :359): a re-decision that is still owner needed puts back the hold the owner just released. A released key is no longer in c.holds, so toHold includes it again and finish posts a new failure on it, along with a new owner ask and the Waiting on owner label. I simulated this with the test harness and fake API in a worktree of ebc000f. (A) TRU-9 holds the spec, and sibling TRU-10 is decided while the spec is held. The owner runs `holds.mjs release SPEC-UUID-8` and re-runs TRU-10's job, as the release message says. TRU-10 is decided again, fails on its own ticket hold, and posts a new SPEC-UUID-8 hold, which holds every sibling again. (B) The owner releases only TRU-9's CHANGE key and re-runs, the README's 'Releasing a change key frees that change for every ticket'. The CHANGE key is held again. (C) The owner releases only TRU-9's ticket key while TRU-10 holds the same change. TRU-9 is held by TRU-10's hold, and UUID-9 is posted again. (E) The owner releases SPEC and TRU-10's ticket to free the siblings, but means to keep TRU-9 held. The next Auto-merge run on TRU-9's PR (any workflow finishing at its head, or a re-run) is decided again, because releasedSince sees the spec release after a hold that names TRU-9. It posts SPEC-UUID-8 again and the siblings are held again. The README's release-then-re-run flow (AC-8) therefore only works if the owner releases every key the ticket and its siblings hold before any of their jobs runs, and a culprit's spec can't be freed while its PR stays open. The README and the release message ('Re-run the Auto-merge job for its PR to decide it again') warn about none of this.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Reproduced at 438496e with the harness in auto-merge.test.mjs (scratch copy in a throwaway worktree, since removed). After TRU-9's owner-needed decision: releasing only CHANGE-<change> and re-running TRU-9's PR re-decides it (releasedSince :245-249), it fails not_left_to_owner on UUID-9, and finish re-posts sdlc-merge-hold/CHANGE-<change>. Releasing only SPEC-UUID-8 and re-running TRU-9 (the PR that release message names) re-posts SPEC-UUID-8. Case E: SPEC plus TRU-10's ticket and change released, TRU-10 then merges, but the next TRU-9 run re-posts SPEC-UUID-8 and the CHANGE key. The cause is toHold at :680-681: it keeps any key missing from c.holds, and a released key is missing. This contradicts the README's Auto-merge section, which says 'Releasing a change key frees that change for every ticket' and 'Releasing a spec's key lets its tasks be decided', and the release message's own 're-run the Auto-merge job for its PR'. That step re-holds the key at once. The ticket still being owner-needed doesn't make this by design. The README says a ticket release frees it from its own spec and change holds, never that a spec or change release needs the culprit's ticket released too, so the re-hold goes against what the README promises. The finding is smaller than claimed in two ways. Case A as described skips a README step: the README tells the owner to release TRU-10's own ticket and change too ('release those too'), and with all three released TRU-10 merges and nothing is re-posted. AC-8's literal 'releasing one lets the next run decide that ticket' also holds, because the next run does decide again. The cases that stand are B and E: re-running a still-held culprit undoes a CHANGE or SPEC release, against the README's documented behaviour.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:357-359: the anchor's statuses (every ask, answer, void and hold ever posted, never pruned, about 2 to 5 per decided PR) are now read in full, up to 100 pages, before the 'already decided' skip. That happens twice per job (prepare and finish), on every workflow_run completion, including runs at decided heads that used to cost nothing. At a few thousand statuses that is dozens of requests per run against GITHUB_TOKEN's 1,000 per hour (the App's quota is the fallback). Past 10,000 statuses, pages() throws 'Couldn't read all of /commits/<anchor>/statuses' out of context(), so every PR's job exits 2 with no ask, permanently, because statuses can't be deleted. The README names the per-context 1,000 cap but not this ceiling or its growth.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:207-210 (upgrade notes): decisions github-actions[bot] posted no longer count, so an open PR that an old version held by its ticket key is decided again on its first run after the upgrade. That run is owner needed (ticket held), and finish now also posts CHANGE- and SPEC- holds, so every sibling task of a previously held ticket becomes held at upgrade, with a new ask and label on the held ticket. The upgrade note says these PRs 'get decided and asked about again' but not that their specs become held.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
