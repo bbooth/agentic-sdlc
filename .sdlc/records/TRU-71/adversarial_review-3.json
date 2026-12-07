@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-71",
+  "round": 3,
+  "result": "fail",
+  "recorded_at": "2026-12-07T03:03:08.823Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "9e7f19a",
+    "verify_record": ".sdlc/records/TRU-71/verify-5.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/verify-5.json says pass at 379002b"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 379002b"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 9e7f19a"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 9e7f19a"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "7 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "3 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] plugins/sdlc/bin/auto-merge.mjs:663: `.filter((k) => !c.holds.has(k))` skips any key already held, so a spec hold (and a change hold) carries only the first decision's ticket in its description. Combined with the round-2 fix in leftToOwner (auto-merge.mjs:257, where a ticket release frees the change and spec holds that name it), a ticket can escape a spec hold that another task's own failure should have put on it. Sequence: (1) The agent makes ticket T1 (parent P) fail for a final but harmless reason, which posts hold/U1, CHANGE-C1 and SPEC-P, all naming T1. (2) T2 (also under P) had its prepare and assessor run before step 1, and its finish reads the holds after step 1. Its decision fails as final (for example, the assessor said owner needed), but only hold/U2 and CHANGE-C2 are posted; SPEC-P is skipped because it is already held. (3) The owner looks at T1, finds it harmless and releases U1. (4) T1's next PR, for example T2's rejected code with one byte changed, passes not_left_to_owner: SPEC-P's only hold names T1 and is older than the release. So the work goes back to the assessor, even though T2's rejection should keep every task under P with the owner (READ"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:663: `.filter((k) => !c.holds.has(k))` skips any key already held, so a spec hold (and a change hold) carries only the first decision's ticket in its description. Combined with the round-2 fix in leftToOwner (auto-merge.mjs:257, where a ticket release frees the change and spec holds that name it), a ticket can escape a spec hold that another task's own failure should have put on it. Sequence: (1) The agent makes ticket T1 (parent P) fail for a final but harmless reason, which posts hold/U1, CHANGE-C1 and SPEC-P, all naming T1. (2) T2 (also under P) had its prepare and assessor run before step 1, and its finish reads the holds after step 1. Its decision fails as final (for example, the assessor said owner needed), but only hold/U2 and CHANGE-C2 are posted; SPEC-P is skipped because it is already held. (3) The owner looks at T1, finds it harmless and releases U1. (4) T1's next PR, for example T2's rejected code with one byte changed, passes not_left_to_owner: SPEC-P's only hold names T1 and is older than the release. So the work goes back to the assessor, even though T2's rejection should keep every task under P with the owner (README: SPEC key 'so the spec's other tasks go to the owner too'). I reproduced this with the exported holdsFrom and leftToOwner: T1 gets pass, 'The owner released the hold on this ticket or change'. Fix: post the change and spec keys on every final decision whose ticket isn't already named by a standing hold on that key, rather than skipping a key just because something holds it.",
+      "status": "open",
+      "scope": "security",
+      "reason": "auto-merge.mjs:663 drops any key in c.holds, so a second final decision under the spec adds no SPEC hold of its own. leftToOwner's stands() (around line 257) skips holds that name the released ticket and are older than its release. I reproduced it in /tmp/claude-0/s/r71-judge3/f1.mjs at 9e7f19a. The statuses were SPEC-UUID-P naming only TRU-1, a hold plus CHANGE hold for TRU-2, and the owner's release of UUID-1. TRU-1 with a new change gets pass ('The owner released the hold on this ticket or change'). A sibling TRU-3 is still held. No race is needed: any task decided while the spec is held adds no spec hold. The README's line 'a task decided while the spec was held also holds its own ticket and change' confirms this is the design. So T2's own rejection never reaches the spec key, and the released ticket goes back to the assessor under a spec that another task's failure should keep held. The bypass needs a near-copy of T2's code (a new change id) and the owner's release of T1. This narrows AC-6's purpose rather than breaking its literal 'new ticket' case.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/holds.mjs:71: `list` shows one status per key: the one holdsFrom picks, which is the newest failure (auto-merge.mjs:231). It doesn't show the other holds in `.all`. A pull_request workflow on an agent's branch can use GITHUB_TOKEN with statuses: write to post a newer failure on sdlc-merge-hold/<key>, with a harmless description and target_url (e.g. 'checks_green' pointing at a flaky run). The App's real reason (an assessor 'owner needed') is then hidden from the owner, who may release the key, and a release frees every hold on it. The recheck in release only compares the newest id, so it passes. The poster's login is printed, but nothing flags it as not the merge App. Fix: list every hold in `.all` with its poster, and mark the ones the merge App didn't post.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:462: MAX_VOIDS counts per change, and a void holds nothing (not the ticket, the change or the spec). An agent that can make the assessor give an unusable answer, for example a diff shaped to run out its 40 turns, gets 2 re-asks per change. Changing one byte gives a new change with a fresh cap on the same ticket, so the cap doesn't bound re-rolls per ticket or spec. That matches the ticket's wording ('per change'), but the comment's stated aim ('a diff shaped to time the assessor out can't re-roll it') only holds for byte-identical code. Consider counting voids per ticket and spec too.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:331: after the owner runs `holds.mjs release`, the step that message and the README tell them to take next ('Re-run the Auto-merge job for its PR', holds.mjs:95; README 'release ... tells you to re-run the PR's Auto-merge job') does nothing. The held decision's PR comment is final at that head, so context() skips with 'PR #N was already decided at <sha>' before it reads any release. I reproduced this in a scratch copy of the tests: the same scenario as the release test, plus the App's own final comment from the held run, gives act=false, the 'already decided' line and no merge. The existing release test passes only because it leaves that comment out. The owner gets no hint that a new commit, or a merge by hand, is needed. Either let a release after the decision override the skip, or say so in the release message and the README.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "A held decision is final: isFinal is true for owner needed, so prComment writes final=true at the head. context() at auto-merge.mjs:330-331 returns 'already decided' before it reads the anchor's statuses (holdsFrom at about line 377), so no release can override it. holds.mjs:95 and the README both say to re-run the PR's Auto-merge job. I reproduced it in /tmp/claude-0/s/r71-judge3/plugins/sdlc/bin/judge.test.mjs. The run was an owner-needed decision, then a release of all three keys, then a re-run with the App's own posted comment (marker final=true) at the head. Result: act=false, 'PR #1 was already decided at <sha>', 0 merges. The release test at auto-merge.test.mjs:748 passes only because it posts no prior comment. This breaks AC-8's 'releasing one lets the next run decide that ticket' when the owner follows the README's steps: only a new commit is decided again.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:533-538: a short-lived App failure ends up holding the ticket, its change and its whole spec, which breaks AC-7 (short-lived failures hold nothing and a re-run decides again). Sequence: GitHub answers 502 to the App's token or /installation call, so prepare adds the 'Waiting on owner' label and posts 'Auto-merge can't decide: ...'. On the re-run, leftToOwner fails not_left_to_owner because of that label (line 269), and isFinal counts that as final. Finish then posts sdlc-merge-hold/<ticket>, CHANGE-<change> and SPEC-<parent>, which also sends every sibling task to the owner. I reproduced this with tokenStatus 502: the label is added, and the next run posts all three holds. The appError ask doesn't tell the owner to remove the label before re-running. The same chain follows an upgrade where the App hasn't yet been granted the new permissions.",
+      "status": "dismissed",
+      "scope": "operability",
+      "reason": "The chain happens, but AC-7 doesn't cover it. I reproduced it in judge.test.mjs: tokenStatus 502 gives prepare exit 1, one label and no holds. The re-run with the label posts UUID-9, CHANGE-... and SPEC-UUID-8. AC-7's Given in TRU-71 covers only two cases: the assessor gives no usable answer (expired token, outage, timeout), or the merge request gets a 5xx or a 409. A failure of the merge App's token or /installation call in prepare is neither: the assessor is never asked and no merge is attempted. Even for that run, AC-7's Then holds: no hold is posted and the job fails with the reason. Asking the owner and labelling the ticket on an App failure is deliberate and tested (auto-merge.test.mjs:345-357: 'The owner is asked once on the ticket ... nothing is held'). The README describes that run as 'Without the App, nothing is decided and the job fails'. The later hold follows from the owner-ask label, which leftToOwner honoured on main too. The spec-wide reach after a transient App 502 is a real design concern, but no cited AC says this case must not hold.",
+      "judged": "refuted"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:284: ownerAsk always ends 'won't decide them again until you release the hold'. For a ticket with no parent, a re-parented ticket or one whose Linear history is too long, a release can't help (lines 262-263 say merge by hand), so the closing line contradicts the check listed above it. The ask also doesn't name the CHANGE-/SPEC- keys it held, so the owner has to run `holds.mjs list` to find them.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:667: hold descriptions start with `ticket?.identifier ?? record.ticket`. When Linear can't be read at finish, or the records sit under an alias such as the UUID, the change and spec holds carry a name that ofTicket (line 257) doesn't match to the ticket. Releasing the ticket key then leaves them in place, contrary to the README's 'Releasing a ticket frees it from the change and spec holds its own decisions made before the release'. The owner sees 'This change was left to the owner' and has to release each key by hand.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
