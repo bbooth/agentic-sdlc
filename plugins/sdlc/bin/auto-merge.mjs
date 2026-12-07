@@ -148,6 +148,7 @@ export function priorDecisions(comments, appLogin) {
       let final = m[2] === 'true';
       let ownerNeeded = false;
       let change = null;
+      let ticket = null;
       try {
         // The record is the comment's last block: check details above it can carry a branch's text.
         const record = JSON.parse([...body.matchAll(/```json\n([\s\S]*?)\n```/g)].at(-1)[1]);
@@ -155,8 +156,9 @@ export function priorDecisions(comments, appLogin) {
         // A decision whose hold failed still holds its change.
         ownerNeeded = record.result !== 'pass' && (final || record.checks.some((c) => c.name === 'held' && !c.pass));
         if (/^[0-9a-f]{64}$/.test(String(record.inputs?.change ?? ''))) change = record.inputs.change;
+        ticket = typeof record.ticket === 'string' ? record.ticket : null;
       } catch { /* no readable record: keep the marker's word */ }
-      return { head: m[1], final, ownerNeeded, change };
+      return { head: m[1], final, ownerNeeded, change, ticket, at: c.created_at };
     })
     .filter(Boolean);
 }
@@ -237,6 +239,15 @@ export function holdsFrom(statuses, owner) {
 
 // Whether a hold, ask or void names one of the ticket's identifiers first (after a run tag).
 export const ofTicket = (description, names) => names.some((n) => String(description ?? '').replace(/^run \S+ /, '').toUpperCase().startsWith(`${n}:`));
+
+// Whether the owner released, after decision `d` was posted, a key that decision held: its
+// change, or a key whose hold before the release names its ticket. Then the head is decided again.
+export function releasedSince(statuses, owner, d) {
+  const after = (s) => Boolean(d.at) && String(s.created_at ?? '') > String(d.at);
+  return statuses.some((r) => String(r.context).startsWith(HOLD_CONTEXT) && isRelease(r, owner) && after(r) && (
+    (d.change && String(r.context).slice(HOLD_CONTEXT.length).toUpperCase() === `CHANGE-${d.change}`.toUpperCase())
+    || (d.ticket && statuses.some((s) => s.context === r.context && !isRelease(s, owner) && String(s.created_at ?? '') <= String(r.created_at ?? '') && ofTicket(s.description, [String(d.ticket).toUpperCase()])))));
+}
 
 // The keys a decision holds: the ticket, the change, and the approved spec it came from.
 // Each of ticket and spec may be one id or several (as prepare read them and as finish does).
@@ -328,9 +339,24 @@ async function context(out, grants) {
 
   const comments = await pages(`/issues/${pr.number}/comments`);
   const prior = priorDecisions(comments, app?.login);
-  if (prior.some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
+  // Decided at this head: skipped once the anchor shows no release of what that decision held.
+  const decided = prior.find((d) => d.head === head && d.final);
   // With no App to say whose comments count, any bot's final marker at the head skips quietly: nothing merges either way.
   if (appError && priorDecisions(comments.filter((x) => x.user?.type === 'Bot'), (x) => true).some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
+
+  // The head GitHub has for the PR, never the branch as it is by now.
+  const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
+  if (spawnSync('git', ['cat-file', '-e', `${head}^{commit}`]).status !== 0) git([...auth, 'fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head`]);
+  git([...auth, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base.ref}:refs/remotes/origin/${pr.base.ref}`]);
+  // The base branch's config, outside the checkout, and the rules loaded
+  // before the PR's files are.
+  const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
+  if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
+  // Along first parents, so merged unrelated history can't move the anchor.
+  const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
+  const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
+  const holds = holdsFrom(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined);
+  if (decided && !releasedSince(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined, decided)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
   // GitHub lists check runs from only the newest 1,000 suites, takes no 1,001st status in a context, and
   // lists at most 1,000 workflow runs for a commit: a head past any of those can't be read in full.
@@ -366,18 +392,6 @@ async function context(out, grants) {
   }
   const pending = [...checks.checkRuns.filter((r) => r.status !== 'completed').map((r) => r.name), ...checks.statuses.filter((x, i, all) => x.state === 'pending' && all.findIndex((y) => y.context === x.context) === i).map((x) => x.context)];
 
-  // The head GitHub has for the PR, never the branch as it is by now.
-  const auth = env.GH_TOKEN ? ['-c', `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-access-token:${env.GH_TOKEN}`).toString('base64')}`] : [];
-  if (spawnSync('git', ['cat-file', '-e', `${head}^{commit}`]).status !== 0) git([...auth, 'fetch', '--quiet', 'origin', `+refs/pull/${pr.number}/head`]);
-  git([...auth, 'fetch', '--quiet', 'origin', `+refs/heads/${pr.base.ref}:refs/remotes/origin/${pr.base.ref}`]);
-  // The base branch's config, outside the checkout, and the rules loaded
-  // before the PR's files are.
-  const base = spawnSync('git', ['show', `origin/${pr.base.ref}:.sdlc/config.json`], { encoding: 'utf8' });
-  if (base.status !== 0) return { skip: `No .sdlc/config.json on ${pr.base.ref}: no merge decisions` };
-  // Along first parents, so merged unrelated history can't move the anchor.
-  const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
-  const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
-  const holds = holdsFrom(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined);
   const asks = asksFrom(marks, app?.login);
   // A recorded "low risk" is reused rather than asked again.
   const answers = asksFrom(marks, app?.login, ANSWER_CONTEXT);
@@ -660,11 +674,18 @@ export async function finish(out, answerPath) {
   const same = prepared?.pr === c.pr.number;
   // Both the ticket and spec judged at prepare and those read now: a re-parent mid-run can't drop one.
   const ticketIds = [ticket?.id, same ? prepared.ticketId : undefined].filter(Boolean);
-  const toHold = holdKeys(ticketIds.length ? ticketIds : record.ticket, change, [ticket?.parent?.id, same ? prepared.parentId : undefined]).filter((k) => !c.holds.has(k));
+  // A change or spec key gets this ticket's hold too unless a standing hold there names it, so
+  // releasing the first ticket held there doesn't free the key for this one.
+  const named = [ticket?.identifier ?? record.ticket].filter(Boolean).map((n) => String(n).toUpperCase());
+  const toHold = holdKeys(ticketIds.length ? ticketIds : record.ticket, change, [ticket?.parent?.id, same ? prepared.parentId : undefined])
+    .filter((k) => !c.holds.has(k) || (/^(CHANGE|SPEC)-/.test(k) && !(c.holds.all?.get(k) ?? []).some((s) => ofTicket(s.description, named))));
   if (record.result !== 'pass' && isFinal(record) && toHold.length) {
     const why = record.checks.filter((x) => !x.pass).map((x) => x.name).join(', ');
     // Until the holds are posted, only comments hold the change.
-    try { for (const k of toHold) await postMark(c, { state: 'failure', context: `${HOLD_CONTEXT}${k}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}: ${why}`.slice(0, 140) }); } catch (e) {
+    // Every key is tried, so one refused post doesn't leave the others unheld.
+    const failed = [];
+    for (const k of toHold) await postMark(c, { state: 'failure', context: `${HOLD_CONTEXT}${k}`, target_url: c.pr.html_url, description: `${ticket?.identifier ?? record.ticket}: PR #${c.pr.number} at ${c.head.slice(0, 7)}, run ${env.GITHUB_RUN_ID}: ${why}`.slice(0, 140) }).catch((e) => failed.push(e));
+    if (failed.length) { const e = failed[0];
       summary(`Couldn't hold ${record.ticket} for the owner: ${e.message}`);
       process.exitCode = 1;
       record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: record.inputs, findings: record.findings, checks: [...record.checks, { name: 'held', pass: false, detail: `Couldn't hold ${record.ticket} for the owner: ${e.message.slice(0, 200)}` }] });

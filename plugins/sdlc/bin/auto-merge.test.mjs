@@ -209,6 +209,8 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
 }
 
 const later = (h, s) => new Date(Date.parse(h.created_at) + s * 1000).toISOString().replace('.000', '');
+// A prior decision's fields the rules use, without when and for which ticket.
+const core = (ds) => ds.map(({ head, final, ownerNeeded, change }) => ({ head, final, ownerNeeded, change }));
 const recordIn = (body) => JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]);
 
 test('a low-risk ticket PR with every check green squash merges its head and posts the record', async () => {
@@ -366,13 +368,13 @@ test('a decision an earlier version marked final is retried when its record says
   const bot = { type: 'Bot', login: APP_BOT };
   const body = (head, detail) => `<!-- sdlc-merge-decision head=${head} final=true -->\n### Gate\n\n\`\`\`json\n${JSON.stringify({ result: 'fail', checks: [{ name: 'ci', pass: true }, { name: 'merged', pass: false, detail }] })}\n\`\`\``;
   const h = 'b'.repeat(40);
-  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null }]);
-  assert.deepEqual(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }], APP_BOT), [{ head: h, final: true, ownerNeeded: true, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: bot, body: body(h, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }], APP_BOT)), [{ head: h, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: bot, body: body(h, 'GitHub refused the merge (405): not mergeable') }], APP_BOT)), [{ head: h, final: true, ownerNeeded: true, change: null }]);
   // A real comment, as prComment writes it, with the marker an older version wrote.
   const old = mergeRecord({ ticket: 'TRU-9', inputs: { pr: '#1', head: h }, checks: [{ name: 'ci', pass: true, detail: 'ok' }, { name: 'merged', pass: false, detail: "GitHub refused the merge (0): The merge App's token was refused (422): not granted" }] });
   const real = prComment(old, h, comment).replace('final=false', 'final=true');
   assert.match(real, /final=true -->/);
-  assert.deepEqual(priorDecisions([{ user: bot, body: real }], APP_BOT), [{ head: h, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: bot, body: real }], APP_BOT)), [{ head: h, final: false, ownerNeeded: false, change: null }]);
   // End to end: the job decides that head again and merges it.
   const retry = await scenario({ comments: (head) => [{ user: bot, body: body(head, "GitHub refused the merge (0): The merge App's token was refused (422): not granted") }] });
   assert.equal(retry.seen.merges.length, 1);
@@ -451,9 +453,9 @@ test("earlier decisions are read only from the merge App's comments, and only fa
     { user: { type: 'Bot', login: 'github-actions[bot]' }, body: `<!-- sdlc-merge-decision head=${head} final=true -->` },
     { user: { type: 'Bot', login: APP_BOT }, body: `<!-- sdlc-merge-decision head=${head} final=false -->\n### Gate` },
   ];
-  assert.deepEqual(priorDecisions(comments, APP_BOT), [{ head, final: false, ownerNeeded: false, change: null }]);
+  assert.deepEqual(core(priorDecisions(comments, APP_BOT)), [{ head, final: false, ownerNeeded: false, change: null }]);
   // Without the App's name, nothing counts.
-  assert.deepEqual(priorDecisions(comments, undefined), []);
+  assert.deepEqual(core(priorDecisions(comments, undefined)), []);
   const rec = (checks) => ({ result: checks.every((c) => c.pass) ? 'pass' : 'fail', checks });
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }])), false);
   assert.equal(isFinal(rec([{ name: 'checks_green', pass: false }, { name: 'assessed_low_risk', pass: false }])), false);
@@ -643,9 +645,9 @@ test("a hold that can't be posted leaves the decision open: no ask, the run is r
   assert.ok(!first.seen.linear.some((l) => /Waiting on owner:/.test(JSON.stringify(l))));
   assert.match(first.seen.prComments[0], /final=false -->/);
   assert.match(recordIn(first.seen.prComments[0]).checks.find((c) => c.name === 'held').detail, /^Couldn't hold TRU-9 for the owner: GitHub POST/);
-  // Tried three times first: a third try that works holds the ticket.
+  // Tried three times for each key (ticket, change, spec): a third try that works holds the ticket.
   const third = await scenario({ answer: { decision: 'owner needed', reasons: ['Risky'] }, holdPostStatus: [502, 502, 201] });
-  assert.deepEqual([first.seen.holdPosts, third.fin.code, third.seen.holds.length], [3, 0, 1]);
+  assert.deepEqual([first.seen.holdPosts, third.fin.code, third.seen.holds.length], [9, 0, 1]);
   // The next run, at another commit with the same change, doesn't ask the assessor again and holds the ticket.
   const again = await scenario({ comments: [{ user: bot, body: first.seen.prComments[0].replaceAll(first.p.head, 'c'.repeat(40)) }] });
   assert.equal(again.outputs.assess, 'false');
@@ -764,6 +766,23 @@ test("the repo owner's release lets the next run decide; anyone else's, or an ol
   const specHold = asked.seen.keyHolds.find((h) => h.context.includes('SPEC-'));
   const newer = await scenario({ holds: [...all, release(ticketHold, 'o', 100), { ...specHold, created_at: later(specHold, 200) }] });
   assert.equal(newer.seen.merges.length, 0);
+  // The held decision is final at its head: a re-run there is skipped until the owner releases
+  // something it held, then decided again.
+  const priorComment = (head) => [{ user: { type: 'Bot', login: APP_BOT }, body: asked.seen.prComments[0].replaceAll(asked.p.head, head), created_at: ticketHold.created_at, updated_at: ticketHold.created_at }];
+  const skipped = await scenario({ comments: priorComment, holds: all });
+  assert.match(skipped.prep.stdout, /already decided/);
+  const redecided = await scenario({ comments: priorComment, holds: [...all, release(ticketHold, 'o', 100)] });
+  assert.equal(redecided.seen.merges.length, 1, redecided.prep.stdout);
+  const notMine = await scenario({ comments: priorComment, holds: [...all, { ...release(ticketHold, 'o', 100), context: 'sdlc-merge-hold/UUID-77' }] });
+  assert.match(notMine.prep.stdout, /already decided/);
+  // A second ticket decided under the held spec adds its own hold there, so releasing the first
+  // ticket doesn't free the spec or change for it.
+  const t2 = await scenario({ identifier: 'TRU-10', recordsDir: 'TRU-10', ticketId: 'uuid-10', holds: all });
+  const t2Keys = t2.seen.keyHolds.map((h) => [h.context.replace(/CHANGE-.*/, 'CHANGE-'), h.description.split(':')[0]]).sort();
+  assert.deepEqual(t2Keys, [['sdlc-merge-hold/CHANGE-', 'TRU-10'], ['sdlc-merge-hold/SPEC-UUID-8', 'TRU-10']]);
+  const t1Again = await scenario({ holds: [...all, ...t2.seen.holds, ...t2.seen.keyHolds.map((h) => ({ ...h, created_at: later(ticketHold, 50) })), release(ticketHold, 'o', 100)] });
+  assert.equal(t1Again.seen.merges.length, 0);
+  assert.match(recordIn(t1Again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /left to the owner \(TRU-10: PR #1/);
   const byOther = await scenario({ holds: [...all, ...all.map((h) => release(h, 'mallory', 100))] });
   assert.equal(byOther.seen.merges.length, 0);
   assert.equal(byOther.outputs.assess, 'false');
@@ -1048,5 +1067,5 @@ test('a decision comment is read from its last record block, not one a check det
   const real = { result: 'fail', inputs: {}, checks: [{ name: 'size', pass: false, detail: 'big' }] };
   const planted = { result: 'pass', inputs: {}, checks: [] };
   const body = `<!-- sdlc-merge-decision head=${head} final=false -->\n- fail high_risk_paths: x\n\`\`\`json\n${JSON.stringify(planted)}\n\`\`\`\n<details><summary>Gate record</summary>\n\n\`\`\`json\n${JSON.stringify(real)}\n\`\`\`\n</details>`;
-  assert.deepEqual(priorDecisions([{ user: { type: 'Bot', login: APP_BOT }, body }], APP_BOT), [{ head, final: true, ownerNeeded: true, change: null }]);
+  assert.deepEqual(core(priorDecisions([{ user: { type: 'Bot', login: APP_BOT }, body }], APP_BOT)), [{ head, final: true, ownerNeeded: true, change: null }]);
 });
