@@ -32,6 +32,8 @@ jobs:
       sdlc-ref: SDLC_SHA
       branch: ${{ inputs.branch }}
       workflows: ci.yaml pr-review.yaml
+      # The Rollout watch caller, in a repo with .sdlc/rollout.json: each auto-merged release must have been watched.
+      rollout-workflow: rollout-watch.yaml
       switch: ${{ vars.SDLC_AUTO_MERGE }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
     secrets:

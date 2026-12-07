@@ -24,6 +24,10 @@ on:
         description: The CI workflow files (e.g. "ci.yaml pr-review.yaml") that must each have a successful pull_request run of that PR at its head; none listed merges nothing
         type: string
         default: ''
+      rollout-workflow:
+        description: The caller's Rollout watch workflow file (e.g. "rollout-watch.yaml"). A repo with .sdlc/rollout.json merges nothing without it, nor while a release the merge App made has no successful push run of it
+        type: string
+        default: ''
       switch:
         description: The kill switch, the repo variable SDLC_AUTO_MERGE. Unset or "on" leaves auto-merge on; any other value turns it off
         type: string
@@ -71,6 +75,7 @@ jobs:
       BRANCH: ${{ inputs.branch }}
       SDLC_AUTO_MERGE: ${{ inputs.switch }}
       SDLC_WORKFLOWS: ${{ inputs.workflows }}
+      SDLC_ROLLOUT_WORKFLOW: ${{ inputs.rollout-workflow }}
     defaults:
       run:
         working-directory: project
@@ -129,3 +134,9 @@ jobs:
             rm -f "$OUT/answer.json"
             node "$GATE/auto-merge.mjs" finish --out "$OUT"
           fi
+      # One sdlc-auto-merge-decision line per run: this one only when no step above logged it.
+      - name: Outcome line
+        if: always()
+        env:
+          STATUS: ${{ job.status }}
+        run: node "$GATE/auto-merge.mjs" log --out "$OUT" --status "$STATUS"

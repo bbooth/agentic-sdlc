@@ -164,6 +164,14 @@ A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
 issue, named by a status on that first commit. Until the user who owns the
 repo (any person, if an organization does) closes it by hand, every ticket
 goes to the owner and stays held. An unreadable or dangling one decides nothing.
+A release the merge App made since the last suspension was closed (and since
+the App's first status on that commit) needs a successful push run of the
+caller's `rollout-workflow` at its merge commit: until one is there (its
+watch was cancelled, failed or never ran), every PR goes to the owner and
+names it. Check that release, then re-run its watch run. A watch still
+running doesn't stop merges.
+Every run logs one `sdlc-auto-merge-decision {json}` line (repo, PR, ticket,
+result, reason, duration in seconds), even when it's cancelled or fails.
 
 To opt a repo in:
 
@@ -200,7 +208,9 @@ To opt a repo in:
    rather than a second PR from one, or a new PR rather than retargeting
    one. A listed file with no run at all at the head is recorded, then
    fails the job. Move `rollout-watch.yaml` to the same pin too (below),
-   or failed releases won't suspend it.
+   or failed releases won't suspend it, and name its file under
+   `with.rollout-workflow`: a repo with `.sdlc/rollout.json` merges nothing
+   without it.
 5. Set `"autoMerge": { "enabled": true }` in `.sdlc/config.json` on the
    base branch.
 
@@ -210,6 +220,7 @@ A run cancelled after it asked the assessor leaves that change to you once it's 
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
+Callers of a repo that ships moving past `rollout-workflow`: add it, or nothing merges.
 Moving past the App-made records: grant the App step 1's permissions first.
 Moving past change and spec holds: an open PR held before then is decided
 again on its next run, and if it's still left to you, its change and its
