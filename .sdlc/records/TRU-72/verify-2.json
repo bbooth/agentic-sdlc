@@ -1,0 +1,118 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-72",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-07T15:00:55.573Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "903632d",
+    "build_record": ".sdlc/records/TRU-72/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-72/build-2.json says pass at 4018c3f"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 4018c3f"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 903632d"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 903632d"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-9, AC-10"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-9 is not_met (Given: the merge App made release PR #5 on main after its first anchor mark, and that release has no successful rollout-watch.yaml push run at its merge commit. When: Auto-merge runs on PR #1. Then: nothing merges and releases_watched names PR #5. The author's test passes, and the whole file passes 63/63. The test can fail: in a scratch worktree it fails when the `i.labelled` check is dropped, when the owner check is dropped, or when the `head_branch === base` filter is dropped. So the minor finding about other-branch runs from Verify 1 is fixed. I re-ran Verify 1's forged-suspension probe: a github-actions[bot] status `sdlc-auto-merge-suspended/8` names an unlabelled issue #8 that the owner closed by hand after the release. Now 0 merges, and releases_watched fails naming PR #5, so that hole is closed. These also leave the window alone (0 merges each): a labelled issue whose owner close came through a commit, one the owner closed before the release, and one github-actions[bot] closed. A new hole remains. `labelled` is the issue's label set when Auto-merge reads it (auto-merge.mjs:446). It isn't the label set when the issue was closed, and the code never checks that a `labeled` event came before the last `closed` event. Any token with issues: write can add the label to an issue that is already closed. That includes the GITHUB_TOKEN of a branch's own pull_request workflow, which can declare `permissions: issues: write`, so this needs no owner credentials and isn't the TRU-68 case. Take an ordinary issue (say a README typo) that the owner closed by hand after the unwatched release, and add the label afterwards. It then counts as a lifted suspension, and the window moves past the release with no owner action at all. not_suspended stays 'Not suspended' because the issue is closed by the owner. Scratch probe, worktree since removed: issue #8 closed by the owner at 2026-12-03 and labelled now gives 1 merge. releases_watched passes with 'since 2026-12-03T00:00:00Z'. The author's 'before a lifted suspension' case passing (1 merge) shows the same thing: the fake can't tell when the label was added, and neither can the code. There is a second path, weaker because it needs the owner: an agent opens a new labelled issue, which stops auto-merge (not_suspended fails), and the owner closes it. That moves the window, but only through the owner's own close of an issue presented as a suspension, so I don't count it as blocking. Inspection: reopen/close cycles use the last closed or reopened event. A later close by a bot or another user, or a close through a commit, doesn't move the window. A reopened issue has no closedAt.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "4 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "3 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it passed: node --test --test-name-pattern=\"^an earlier release the merge App made with no successful Rollout watch run\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-10",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration passed: node --test --test-name-pattern=\"^every run logs one outcome line\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-10",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer passed: node --test --test-name-pattern=\"^a decision posted nowhere doesn't show\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/auto-merge.mjs:473: an issue counts as a lifted suspension when it is labelled sdlc-auto-merge-suspended now (line 446) and the owner closed it by hand. The code never checks that the label was there before that close. A branch's own workflow GITHUB_TOKEN with issues: write can add the label to any issue the owner already closed by hand after an unwatched App release. That moves the releases_watched window past the release with no owner action. Scratch probe: 0 merges become 1, and releases_watched passes 'since 2026-12-03T00:00:00Z'. Only a close that comes after a `labeled` event for the label (or after the issue was created with it), with no `unlabeled` event in between, should move the window."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:473: an issue counts as a lifted suspension when it is labelled sdlc-auto-merge-suspended now (line 446) and the owner closed it by hand. The code never checks that the label was there before that close. A branch's own workflow GITHUB_TOKEN with issues: write can add the label to any issue the owner already closed by hand after an unwatched App release. That moves the releases_watched window past the release with no owner action. Scratch probe: 0 merges become 1, and releases_watched passes 'since 2026-12-03T00:00:00Z'. Only a close that comes after a `labeled` event for the label (or after the issue was created with it), with no `unlabeled` event in between, should move the window."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:1146: a watch run on another branch is now covered: removing `r.head_branch === base &&` (auto-merge.mjs:485) fails the AC-9 test."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:485: any watch run that hasn't completed counts as watched (queued, waiting for approval), and the PR merged meanwhile is never checked again. A watch stuck in the queue lets merges through until it ends. The code comment and README call this a non-goal."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:473: an agent can open a new issue labelled sdlc-auto-merge-suspended, which stops auto-merge. If the owner closes it by hand as a false alarm, the window moves past any unwatched release before it. That takes the owner's own close, but the owner isn't told that closing a suspension also excuses the earlier unwatched releases."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/auto-merge.yaml:138: the Outcome line step runs the gate script from the agentic-sdlc checkout. A job that fails or is cancelled before both checkouts finish logs no sdlc-auto-merge-decision line. Without run.json, the line's duration is null (auto-merge.mjs:786)."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-9 test plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it: pass 1 fail 0. In a scratch worktree it fails (pass 0 fail 1) with `i.labelled &&` removed, with the owner check replaced by true, and with `r.head_branch === base &&` removed.",
+    "AC-9 inspection plugins/sdlc/bin/auto-merge.mjs:446,452,473 (scratch probe test in a removed worktree): Verify 1's forged mark (github-actions[bot] status naming an unlabelled issue #8 the owner closed) now gives 0 merges and releases_watched fails naming PR #5. Issue #8 closed by hand by the owner at 2026-12-03 (after release #5) and labelled later gives 1 merge, with releases_watched passing 'since 2026-12-03T00:00:00Z' and not_suspended passing. Labelled and closed through a commit, closed before the release, or closed by github-actions[bot]: 0 merges each.",
+    "AC-10 test plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration: pass 1 fail 0. It fails (pass 0 fail 1) with the `finally` decisionLine call removed, and with the `logged` existence guard removed.",
+    "AC-10 test plugins/sdlc/bin/auto-merge.test.mjs:a decision posted nowhere doesn't show the assessor's answer: Passes within the full-file run (63/63); its one outcome line is \"error: the decision couldn't be posted anywhere\"."
+  ]
+}
