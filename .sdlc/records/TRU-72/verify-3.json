@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-72",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-07T15:13:22.969Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "3c9ec19",
+    "build_record": ".sdlc/records/TRU-72/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-72/build-3.json says pass at b916aa3"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since b916aa3"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 3c9ec19"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 3c9ec19"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-9, AC-10"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "3 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "2 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it passed: node --test --test-name-pattern=\"^an earlier release the merge App made with no successful Rollout watch run\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-10",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration passed: node --test --test-name-pattern=\"^every run logs one outcome line\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "6 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:455: Verify 2's blocking hole (adding the label after the owner's close made the issue count as a lifted suspension) is closed. Only a label present at the last close counts. Probe: 0 merges, and releases_watched names #5. The test case 'labelled after the owner closed it' (auto-merge.test.mjs:1150) fails without the `e === last` break."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:477: a branch workflow's GITHUB_TOKEN can label an ordinary open issue the owner opened, such as a README typo. While it is open, not_suspended reads 'Auto-merge is suspended after a failed release: #8 is open', which is untrue. Once the owner closes it by hand for its own reasons, the window moves past the unwatched release. Probe: 1 merge. This needs the owner's own close. The decision shown meanwhile also names PR #5 under releases_watched, and README:173 warns about this, so it isn't a bypass. A suspension could be required to be one the suspend step made, for example labelled when it was created and named by an anchor mark. Or not_suspended could say which unwatched releases the close would excuse."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:451: pages() reads at most 2000 events of each issue. Anyone with issues: write can push a labelled issue past that, for example with label churn on an old lifted suspension. After that, every run decides nothing and exits 1. Probe: 'nothing decided ... couldn't be read'. This fails closed, so it only affects availability. Merges stop until the owner intervenes, and the line doesn't say which issue is the cause."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:173: Verify 2's minor finding was that the owner isn't told a hand close excuses earlier unwatched releases. The README now warns about it."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489: a watch run that hasn't completed (for example, queued) counts as watched, and the PR is never checked again. The code and README call this a non-goal. Carried from Verify 2."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/auto-merge.yaml:138: the Outcome line step runs the gate script from the agentic-sdlc checkout. A job that fails or is cancelled before both checkouts finish logs no sdlc-auto-merge-decision line, and without run.json the duration is null. Carried from Verify 2."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-9 test plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it: pass 1 fail 0. It fails (pass 0, fail 1) in a scratch worktree with `if (e === last) break;` removed at auto-merge.mjs:455. Full file: 63/63.",
+    "AC-9 inspection plugins/sdlc/bin/auto-merge.mjs:444-477 (scratch probe test, worktree removed): Forged mark on an unlabelled owner-closed issue: 0 merges. Labelled after the owner's close: 0. Labelled, then unlabelled, then closed: 0. Reopened, then a bot close: 0. Commit close: 0. Old label name: 0. Over 2000 events, or events down: nothing decided. Label event on page 2: read. An open ordinary issue a bot labelled: held, with not_suspended and releases_watched both failing (#5 named). The same issue closed by the owner: 1 merge.",
+    "AC-10 test plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration: pass 1 fail 0. It fails (pass 0, fail 1) with the finally decisionLine call removed."
+  ]
+}
