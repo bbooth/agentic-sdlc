@@ -1,0 +1,132 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-72",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-07T15:34:43.153Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "ce9d025",
+    "build_record": ".sdlc/records/TRU-72/build-4.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-72/build-4.json says pass at a2dc074"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since a2dc074"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at ce9d025"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged ce9d025"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-9, AC-10"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "3 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "2 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it passed: node --test --test-name-pattern=\"^an earlier release the merge App made with no successful Rollout watch run\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-10",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration passed: node --test --test-name-pattern=\"^every run logs one outcome line\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "9 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:500: Adversarial review 1 blocker 1 (the read cap was a permanent retryable UNREAD_RELEASES) is fixed. Hitting the cap is now final: prepare exits 0, finish holds the PR, asks the owner with the Waiting label, and logs one line with result held. The detail names the labelled-issue close as the way out. An agent that forces the cap gets a hold, never a merge or a retry loop."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:496 and README.md:171-177: Adversarial review 1 blocker 2 is fixed. When re-running the watch can't work (older than 30 days, never ran, renamed file, cap), the detail and the README now name the way that does work: open a labelled sdlc-auto-merge-suspended issue and close it yourself."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:492: re-runs are now counted only at run_attempt 1 or when triggering_actor is the repo-owning user. A GITHUB_TOKEN re-run (github-actions[bot], attempt 2), whether queued or completed successfully, doesn't count, and neither does one by the App bot. Probed in a scratch worktree."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:473: a rollout-workflow missing from the base is now a final, named failure. The check reads origin/<base>: a PR head that adds the file still fails. Probed in a scratch worktree."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:485,500: anyone who can comment on PRs (a branch workflow's GITHUB_TOKEN included) can force the closed-PR cap. Bumping updated_at on 1000 closed PRs into the base is enough, because the loop's stop test uses updated_at. The decision then reads 'More releases ... than can be read: check the releases since <date>' and no longer names the unwatched PR. Probe: #5 is absent from the detail, 0 merges, held. The owner's remedy it offers, closing a labelled issue, then excuses #5 unnamed. This is the documented owner action, and the message says to check the releases first, so the result is still a hold, not a bypass. Naming the unwatched releases found in the pages already read, or listing merges by merge time rather than update time, would keep AC-9's naming in this case."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:106,500: pages() throws 'Couldn't read all of' when total_count is larger than the unique ids it read. With more than 100 watch runs in the window, a watch run created mid-read (a merge landing then) shifts the pages, and that is enough to trigger it. That throw is now matched by the cap branch, so a transient read race becomes a final hold that the owner must release by hand, where it used to be a retryable red run. Found by inspection; not probed."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:492: carried. A watch run that hasn't completed (queued, attempt 1) counts as watched. The watch's concurrency group can cancel the middle of three quick releases' watches. A watch that ran with nothing to watch (no kubeconfig) counts; the README now says so."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:478: owner-only lifting and re-run counting need a User-owned repo. On an organization's repo, an unwatched release can't be excused by a re-run or by closing a labelled issue, so every PR stays with the owner. This is consistent with README.md:140 (holds need a user-owned repo), but README 'Auto-merge' doesn't say it for this check."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/auto-merge.yaml:138: carried from Verify 2. A job that fails or is cancelled before both checkouts finish logs no sdlc-auto-merge-decision line."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-9 test plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it: pass 1 fail 0. It fails (pass 0, fail 1) in a scratch worktree with the cap branch at :500, the attempt/actor filter at :492, or the base file check at :473 removed.",
+    "AC-9 inspection plugins/sdlc/bin/auto-merge.mjs:172-186,602,744,756: The cap detail ('More releases or ... runs ... than can be read') doesn't start with UNREAD_RELEASES. isFinal therefore counts releases_watched as a failed rule and returns true. Prepare's unread exit-1 path (:602) doesn't match it, and finish holds the PR and asks the owner (:744, :756). Scratch probe: prep 0, fin 0, merges 0, labels 1, result held.",
+    "AC-10 test plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration: pass 1 fail 0. It fails (pass 0, fail 1) with the finally decisionLine call removed."
+  ]
+}
