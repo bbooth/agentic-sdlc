@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-72",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-07T15:39:35.947Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "8b5cbb4",
+    "verify_record": ".sdlc/records/TRU-72/verify-4.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-72/verify-4.json says pass at ce9d025"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since ce9d025"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 8b5cbb4"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 8b5cbb4"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "8 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 blocking findings refuted, 7 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:486: the merged-PR scan pages through `/pulls?state=closed&sort=updated`, and that order changes whenever a PR is updated. Suppose more than 100 closed PRs into the base were updated after the unwatched App release P1. Then P1 sits on page 2 or later. If anyone with GITHUB_TOKEN issues/pull-requests write (any branch workflow) comments on P1 or relabels it after page 1 is read and before page 2 is, P1 jumps to the top of the list, the rest shift down, and P1 is never read. It is left out of `merged`, releases_watched passes, and the PR merges. Bumping 100 old closed PRs to set this up is cheap. The timing is the hard part: the gap between page reads is under a second, secondary rate limits slow the bumps, and a miss holds the ticket. So this is a race, not a reliable bypass. A stable source would close it, for example the first-parent commits of origin/<base> since `since` (the checkout already has full history) mapped to their PRs, or a check that the newest release seen is P1's successor.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:479: any labelled suspension issue the owner closes by hand moves the window past every earlier release, and that includes a genuine one the Rollout watch opened for another release. Sequence: the App merges P1. While P1's watch is still running, P2 is decided (a running watch counts) and merged. A branch workflow cancels P1's watch (actions: write). P2's watch then fails and opens a suspension issue that names P2. If no Auto-merge decision runs before the owner fixes P2 and closes that issue, which is the owner's natural action, P1's unwatched release is excused without ever being named to the owner. The README says closing excuses everything before it, but the suspension issue's own text and P2's failure give the owner no reason to look at P1. Possible fixes: only an issue whose title or body names the excused releases moves the window, or list those releases in the issue before it can be closed.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:496: following the message does not clear what it caused. A releases_watched failure is final, so finish (around line 745) posts sdlc-merge-hold failures on the current PR's ticket, its CHANGE key and its SPEC key. Example: App-merged PR #5's watch was cancelled, then PR #9 (TRU-X under spec S) is decided. The owner does what the detail says and re-runs #5's watch (or opens and closes a labelled issue). #9 still stays held because it was 'already decided at <head>' (context(), line 367), and every other task of spec S still goes to the owner, until the owner runs `holds.mjs release` on each key and re-runs the job. Neither the detail at :496 and :500 nor README.md:170 ('every PR goes to the owner and names it') says this. The not_suspended text, by contrast, says 'stays held'. Under the 1,000 cap (:500), or after an upgrade with old unwatched releases, every PR decided before the owner notices piles up ticket, change and spec holds. Fix one of two ways: say in the detail and the README that PRs decided meanwhile stay held and their keys need releasing, or don't hold the change and spec keys when releases_watched is the only failed rule.",
+      "status": "dismissed",
+      "scope": "operability",
+      "reason": "The mechanics are described correctly, but they are the documented behaviour of every final failure, not a defect TRU-72 adds. At a2dc074, isFinal (auto-merge.mjs:172-186) treats only an UNREAD_RELEASES releases_watched failure as retryable. Every other final failure goes through the same holdKeys path in finish (ticket, CHANGE-, SPEC-, :735-755), and the same releasedSince skip at :367 comes from TRU-71. README.md:90-99 defines what 'goes to the owner' means for anything that doesn't merge: the Waiting on owner label plus sdlc-merge-hold statuses on the ticket, CHANGE-<change> and SPEC-<parent>, so the spec's other tasks go to the owner too. README.md:111-133 says how to list and release those keys with holds.mjs, that the owner re-runs the PR's job after a release, and that a task decided while its spec was held also holds its own ticket and change, which need releasing too. So README:170's 'every PR goes to the owner' uses the term the section already defines, and the claim that nothing tells the owner this is false. The detail at :496 and :500 names how to clear the cause for future decisions, as AC-9 asks. Clearing holds on PRs already decided is the general holds.mjs flow (spec TRU-66), and the not_suspended rule shares it: that rule also holds the spec key, and its paragraph at README:163-166 doesn't spell out key releases either. Saying 'stays held' in the releases_watched paragraph as well would be a wording improvement, not a blocking defect.",
+      "judged": "refuted"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:500: the cap detail says 'check the releases since then, or open an issue labelled ... and close it yourself'. That reads as two choices, and the first one (checking) changes nothing: the next run hits the same cap. It should say that checking comes first and the labelled-issue close is the only way out, as README.md:173-176 does.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:484: the window only moves when the owner closes a labelled issue. So even when every watch passed, the 1,001st push run of the watch file, or the 1,001st closed PR updated since `since`, stops auto-merge for good until the owner opens and closes an issue. For lab-notebook and booking that will recur every ~1,000 pushes to main (bots that touch closed PRs count too, because the loop counts PRs updated since then, not merged since then). README.md:173 lists it only as a case 'where that can't work'. It doesn't say this is routine upkeep that will come back, or that every run's cost grows until then: up to 20 list pages, plus one /pulls/N read per unwatched merged PR, on GITHUB_TOKEN's 1,000/hour quota.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:492: the runs list gives only each run's latest attempt. If anyone other than the owner re-runs an already-successful attempt-1 watch (any workflow with actions: write can), the attempt-2 result replaces it, the release no longer counts as watched, and PRs are held until the owner re-runs it again. README.md:172 says only that a non-owner's re-run 'doesn't count', not that it can undo a watch that already passed.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:484: closed PRs are read sorted by updated desc. If a closed PR on page 2+ is updated (a comment, a label) between page reads, it moves to page 1, which was already read, so it is skipped. An unwatched App release can then pass this run. Unlike pages(), nothing here checks that the read was consistent. The next run usually catches it.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:228: the upgrade note for booking and lab-notebook ('add it, or nothing merges') doesn't say that on the first run every App release since the App's first status on the anchor is checked. Releases whose watches are now over 30 days old, or never ran, can only be cleared with the labelled-issue close, and that is easier to do (and to look at the releases first) before turning auto-merge on. Neither repo has an Auto-merge caller yet, so nothing breaks today. The needed permissions (pull-requests and actions read) are already in the template, and actionlint v1.7.7 passes both workflow files.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
