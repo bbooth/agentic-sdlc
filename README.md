@@ -153,7 +153,9 @@ A failed or cancelled check counts until its own workflow run is re-run.
 A head with 1,000 check suites, 1,000 statuses in one context, or more
 workflow runs, check runs, statuses, PR events, or PRs from its branch or
 head commit than GitHub lists, can't be read in full (GitHub hides or
-refuses the rest), so it merges nothing.
+refuses the rest), so it merges nothing. Every run reads all the statuses
+on the base branch's first commit (holds, asks, answers): past 10,000 of
+them every run fails for good, as statuses can't be deleted.
 A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
 issue, named by a status on that first commit. Until the user who owns the
 repo (any person, if an organization does) closes it by hand, every ticket
@@ -205,6 +207,9 @@ Callers from before the Environment: create step 2's Environment, then drop `mer
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
 Moving past the App-made records: grant the App step 1's permissions first.
+Moving past change and spec holds: an open PR held before then is decided
+again on its next run, and if it's still left to you, its change and its
+spec are held too, so the spec's other tasks come to you as well.
 Decisions `github-actions[bot]` posted no longer count (holds still do): open
 PRs get decided and asked about again, and a change held only by such a
 comment (its hold failed to post) can be assessed again.

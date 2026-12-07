@@ -773,6 +773,16 @@ test("the repo owner's release lets the next run decide; anyone else's, or an ol
   assert.match(skipped.prep.stdout, /already decided/);
   const redecided = await scenario({ comments: priorComment, holds: [...all, release(ticketHold, 'o', 100)] });
   assert.equal(redecided.seen.merges.length, 1, redecided.prep.stdout);
+  // Releasing only its change or only its spec re-decides the head; the ticket is still held, and
+  // the released key isn't put back.
+  for (const kind of ['CHANGE', 'SPEC']) {
+    const key = asked.seen.keyHolds.find((h) => h.context.includes(`/${kind}-`));
+    const again = await scenario({ comments: priorComment, holds: [...all, release(key, 'o', 100)] });
+    assert.doesNotMatch(again.prep.stdout, /already decided/, kind);
+    assert.equal(again.seen.merges.length, 0, kind);
+    assert.match(recordIn(again.seen.prComments[0]).checks.find((c) => c.name === 'not_left_to_owner').detail, /^TRU-9 was left to the owner/, kind);
+    assert.ok(!again.seen.keyHolds.some((h) => h.context === key.context), kind);
+  }
   const notMine = await scenario({ comments: priorComment, holds: [...all, { ...release(ticketHold, 'o', 100), context: 'sdlc-merge-hold/UUID-77' }] });
   assert.match(notMine.prep.stdout, /already decided/);
   // A second ticket decided under the held spec adds its own hold there, so releasing the first

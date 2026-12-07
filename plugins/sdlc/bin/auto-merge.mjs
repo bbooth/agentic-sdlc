@@ -340,7 +340,7 @@ async function context(out, grants) {
   const comments = await pages(`/issues/${pr.number}/comments`);
   const prior = priorDecisions(comments, app?.login);
   // Decided at this head: skipped once the anchor shows no release of what that decision held.
-  const decided = prior.find((d) => d.head === head && d.final);
+  const decided = prior.filter((d) => d.head === head && d.final).at(-1);
   // With no App to say whose comments count, any bot's final marker at the head skips quietly: nothing merges either way.
   if (appError && priorDecisions(comments.filter((x) => x.user?.type === 'Bot'), (x) => true).some((d) => d.head === head && d.final)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
@@ -678,7 +678,9 @@ export async function finish(out, answerPath) {
   // releasing the first ticket held there doesn't free the key for this one.
   const named = [ticket?.identifier ?? record.ticket].filter(Boolean).map((n) => String(n).toUpperCase());
   const toHold = holdKeys(ticketIds.length ? ticketIds : record.ticket, change, [ticket?.parent?.id, same ? prepared.parentId : undefined])
-    .filter((k) => !c.holds.has(k) || (/^(CHANGE|SPEC)-/.test(k) && !(c.holds.all?.get(k) ?? []).some((s) => ofTicket(s.description, named))));
+    .filter((k) => !c.holds.has(k) || (/^(CHANGE|SPEC)-/.test(k) && !(c.holds.all?.get(k) ?? []).some((s) => ofTicket(s.description, named))))
+    // A key the owner released after this PR's earlier owner-needed decision stays released when it's decided again.
+    .filter((k) => !(c.prior ?? []).some((d) => d.ownerNeeded && d.at && (c.holds.released?.get(k) ?? '') > String(d.at)));
   if (record.result !== 'pass' && isFinal(record) && toHold.length) {
     const why = record.checks.filter((x) => !x.pass).map((x) => x.name).join(', ');
     // Until the holds are posted, only comments hold the change.
