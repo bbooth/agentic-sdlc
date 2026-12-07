@@ -168,10 +168,13 @@ A release the merge App made since you last closed a suspension issue by hand (a
 the App's first status on that commit) needs a successful push run of the
 caller's `rollout-workflow` at its merge commit: until one is there (its
 watch was cancelled, failed or never ran), every PR goes to the owner and
-names it. Check that release, then re-run its watch run. A watch still
-running doesn't stop merges.
-Closing an `sdlc-auto-merge-suspended` issue by hand also excuses every
-release before the close, so look at the releases since the last one first.
+names it. Check that release, then re-run its watch run yourself (a re-run
+by anyone else doesn't count). Where that can't work (a run older than 30
+days, a watch that never ran, a renamed watch file, or more than 1,000
+releases or watch runs to read), open an issue labelled
+`sdlc-auto-merge-suspended` and close it yourself: that excuses every release
+before the close, so look at them first. A watch still running doesn't stop
+merges, and a watch that ran with nothing to watch (no kubeconfig) counts.
 Every run logs one `sdlc-auto-merge-decision {json}` line (repo, PR, ticket,
 result, reason, duration in seconds), even when it's cancelled or fails.
 

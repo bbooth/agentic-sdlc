@@ -38,6 +38,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
   write('.sdlc/rollout.json', JSON.stringify({ services: { identity: { smoke: '/', metrics: true, inputs: ['services/identity/'] } } }));
   write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } }));
   write('.github/workflows/ci.yaml', 'on: pull_request\n');
+  write('.github/workflows/rollout-watch.yaml', 'on: push\n');
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'base');
   if (otherRoot) {
@@ -1149,11 +1150,25 @@ test('an earlier release the merge App made with no successful Rollout watch run
     ['closed by someone else', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'mallory', type: 'User' } }] }],
     ['labelled after the owner closed it', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' }, labelledAfter: true }] }],
     ['watched on another branch', { watchRuns: otherBranch }],
+    ['re-run by someone else', { watchRuns: [watched({ run_attempt: 2, triggering_actor: { login: 'github-actions[bot]' } })] }],
   ]) {
     const { seen } = await scenario({ holds: [firstMark], released: [release()], ...over });
     assert.equal(seen.merges.length, 0, why);
     assert.ok(recordIn(seen.prComments[0]).checks.some((c) => c.name === 'releases_watched' && !c.pass && /^PR #5 /.test(c.detail)), why);
   }
+  // The owner's own re-run counts.
+  const rerun = await scenario({ holds: [firstMark], released: [release()], watchRuns: [watched({ run_attempt: 2, triggering_actor: { login: 'o' } })] });
+  assert.equal(rerun.seen.merges.length, 1);
+  // Each failure names the way out; too many to read is final and named too, not a retry.
+  const never = await scenario({ holds: [firstMark], released: [release()] });
+  assert.match(recordIn(never.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /re-run its watch run yourself, or open an issue labelled sdlc-auto-merge-suspended and close it yourself/);
+  const flooded = await scenario({ holds: [firstMark], released: [release()], watchRuns: Array.from({ length: 1000 }, () => watched()) });
+  assert.deepEqual([flooded.prep.code, flooded.seen.merges.length, flooded.seen.labels.length], [0, 0, 1]);
+  assert.match(recordIn(flooded.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /^More releases or rollout-watch\.yaml runs since 2026-12-01T00:00:00Z than can be read: check the releases since then, or open an issue labelled/);
+  // A file the base has no workflow of.
+  const misnamed = await scenario({ rolloutWorkflow: 'watch.yaml' });
+  assert.equal(misnamed.seen.merges.length, 0);
+  assert.match(recordIn(misnamed.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /names watch\.yaml, which isn't a workflow file on main/);
   // No `rollout-workflow` input in a repo that ships: nothing merges.
   const unnamed = await scenario({ rolloutWorkflow: '' });
   assert.equal(unnamed.seen.merges.length, 0);

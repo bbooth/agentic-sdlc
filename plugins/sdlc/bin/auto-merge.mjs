@@ -463,12 +463,14 @@ async function suspensions(marked = []) {
 // successful push run of the caller's Rollout watch at its merge commit: a cancelled or dropped
 // watch never suspends. One still running counts (holding merges meanwhile is a non-goal).
 export const UNREAD_RELEASES = "Earlier releases couldn't be read";
+const LIFT = `or open an issue labelled ${SUSPENDED} and close it yourself, which excuses every release before the close (README "Auto-merge")`;
 async function releasesWatched(c, sus) {
   const name = 'releases_watched';
   const base = c.pr.base.ref;
   if (!c.ships) return { name, pass: true, detail: `No .sdlc/rollout.json on ${base}: no release to watch` };
   const file = workflowFile(env.SDLC_ROLLOUT_WORKFLOW);
   if (!file) return { name, pass: false, detail: "The Auto-merge caller's `rollout-workflow` input names no Rollout watch workflow, so earlier releases can't be shown watched" };
+  if (spawnSync('git', ['cat-file', '-e', `origin/${base}:.github/workflows/${file}`]).status !== 0) return { name, pass: false, detail: `The Auto-merge caller's \`rollout-workflow\` input names ${file}, which isn't a workflow file on ${base}` };
   if (!c.appSince) return { name, pass: true, detail: 'The merge App has made no release here' };
   if (!sus) return { name, pass: false, detail: UNREAD_RELEASES };
   // Only a suspension the owner lifted by hand moves the window: a labelled issue the repo-owning
@@ -486,13 +488,18 @@ async function releasesWatched(c, sus) {
       if (got.length < 100 || String(got.at(-1).updated_at) < since) break;
     }
     const runs = await pages(`/actions/workflows/${encodeURIComponent(file)}/runs?event=push&branch=${encodeURIComponent(base)}&created=${encodeURIComponent(`>=${since}`)}`, 'workflow_runs', 10);
-    const watched = new Set(runs.filter((r) => r.event === 'push' && r.head_branch === base && (r.status !== 'completed' || r.conclusion === 'success')).map((r) => r.head_sha));
+    // A re-run counts only if the owner made it: a branch workflow's token can re-run a cancelled watch.
+    const watched = new Set(runs.filter((r) => r.event === 'push' && r.head_branch === base && ((r.run_attempt ?? 1) === 1 || (owner && r.triggering_actor?.login === owner)) && (r.status !== 'completed' || r.conclusion === 'success')).map((r) => r.head_sha));
     // Only a release with no such run is read in full, to see who merged it.
     const unwatched = [];
     for (const p of merged.filter((m) => !watched.has(m.merge_commit_sha))) if ((await gh(`/pulls/${p.number}`)).json?.merged_by?.login === c.app?.login) unwatched.push(`#${p.number}`);
-    if (unwatched.length) return { name, pass: false, detail: `PR ${unwatched.join(', ')} was merged by the merge App with no successful ${file} push run at its merge commit (its watch was cancelled, failed or never ran): check that release, then re-run its watch` };
+    if (unwatched.length) return { name, pass: false, detail: `PR ${unwatched.join(', ')} was merged by the merge App with no successful ${file} push run at its merge commit (its watch was cancelled, failed or never ran): check that release, then re-run its watch run yourself, ${LIFT}` };
     return { name, pass: true, detail: `Each release the merge App made since ${since} has a successful or running ${file} push run at its merge commit` };
-  } catch (e) { return { name, pass: false, detail: `${UNREAD_RELEASES}: ${e.message.slice(0, 200)}` }; }
+  } catch (e) {
+    // Too many to read since the window opened is final, and named: a re-run reads no fewer.
+    if (/^more PRs closed|^Couldn't read all of /.test(e.message)) return { name, pass: false, detail: `More releases or ${file} runs since ${since} than can be read: check the releases since then, ${LIFT}` };
+    return { name, pass: false, detail: `${UNREAD_RELEASES}: ${e.message.slice(0, 200)}` };
+  }
 }
 
 // Records under an alias (the UUID, another case) go to the owner.
