@@ -448,8 +448,12 @@ async function suspensions(marked = []) {
     for (const n of new Set([...labelled, ...marked])) {
       const i = (await gh(`/issues/${n}`)).json;
       // The last close, unless a commit or PR ("Closes #N") made it: then no one's.
-      const last = i.state === 'closed' ? (await pages(`/issues/${n}/events`)).filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) : null;
-      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null, closedAt: last?.event === 'closed' ? last.created_at : null, labelled: labelled.includes(n) });
+      const events = i.state === 'closed' ? await pages(`/issues/${n}/events`) : [];
+      const last = events.filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) ?? null;
+      // Labelled when it was closed: a label added after the close can't make it a suspension.
+      let on = false;
+      for (const e of events) { if (e === last) break; if (e.label?.name === SUSPENDED) on = e.event === 'labeled' ? true : e.event === 'unlabeled' ? false : on; }
+      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null, closedAt: last?.event === 'closed' ? last.created_at : null, labelled: on });
     }
     return out;
   } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); process.exitCode = 1; return undefined; }

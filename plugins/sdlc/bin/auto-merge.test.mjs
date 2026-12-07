@@ -111,7 +111,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       }
       if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return issues === 'down' ? send(502, { message: 'Bad Gateway' }) : send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.filter((i) => !i.unlabelled).map(({ closed_by, ...i }) => i) : []);
       const evs = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}/events`);
-      if (evs) return send(200, page > 1 ? [] : [{ event: 'closed', actor: evs.closed_by, commit_id: evs.commit_id ?? null, created_at: evs.closed_at ?? '2026-12-03T00:00:00Z' }]);
+      if (evs) return send(200, page > 1 ? [] : [...(evs.labelledAfter || evs.unlabelled ? [] : [{ event: 'labeled', label: { name: 'sdlc-auto-merge-suspended' } }]), { event: 'closed', actor: evs.closed_by, commit_id: evs.commit_id ?? null, created_at: evs.closed_at ?? '2026-12-03T00:00:00Z' }, ...(evs.labelledAfter ? [{ event: 'labeled', label: { name: 'sdlc-auto-merge-suspended' } }] : [])]);
       const one = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}`);
       if (one && req.method === 'GET') return send(200, one);
       // Releases closed into main, newest update first, and the Rollout watch's runs.
@@ -1147,6 +1147,7 @@ test('an earlier release the merge App made with no successful Rollout watch run
   for (const [why, over] of [
     ['unlabelled, named by a mark', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' }, unlabelled: true }], holds: [firstMark, { context: 'sdlc-auto-merge-suspended/7', state: 'failure', creator: { login: 'github-actions[bot]', type: 'Bot' }, created_at: '2026-12-01T00:00:00Z' }] }],
     ['closed by someone else', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'mallory', type: 'User' } }] }],
+    ['labelled after the owner closed it', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' }, labelledAfter: true }] }],
     ['watched on another branch', { watchRuns: otherBranch }],
   ]) {
     const { seen } = await scenario({ holds: [firstMark], released: [release()], ...over });

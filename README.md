@@ -170,6 +170,8 @@ caller's `rollout-workflow` at its merge commit: until one is there (its
 watch was cancelled, failed or never ran), every PR goes to the owner and
 names it. Check that release, then re-run its watch run. A watch still
 running doesn't stop merges.
+Closing an `sdlc-auto-merge-suspended` issue by hand also excuses every
+release before the close, so look at the releases since the last one first.
 Every run logs one `sdlc-auto-merge-decision {json}` line (repo, PR, ticket,
 result, reason, duration in seconds), even when it's cancelled or fails.
 
