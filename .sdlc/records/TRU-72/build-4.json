@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-72",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-07T15:25:48.623Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "a2dc074"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-72-unwatched"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "12 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "1 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "210 lines changed, counting 112 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at a2dc074"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "16 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:470-483 (task review): the releases_watched window starts at the merge App's first anchor status and moves only when a suspension is closed, so it grows; past 1,000 PRs closed into the base, or 1,000 watch push runs, in the window, every run reads as unread and decides nothing. (Partly fixed: only PRs with no successful or running watch run at their merge commit are read one by one, so the per-run cost no longer grows with every release; the 1,000 ceiling stays, carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:484-486 / README.md:171 (task review): only a push run at the merge commit counts, so a release whose watch never started, or whose run is older than GitHub's 30-day re-run limit, can't be cleared by re-running it; workflow_dispatch runs are refused on purpose. (Carried to the PR as a follow-up: an owner-only release for an unwatched release.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:745,812 (task review): with the decision posted nowhere, the outcome line said result held, reason assessed_low_risk, showing the assessor's decision before any record of it (parent AC-4). (It now says result error, \"the decision couldn't be posted anywhere\"; the reason never carries assessed_low_risk's detail; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:784-787 / .github/workflows/auto-merge.yaml:138 (task review): a job that fails before prepare starts (checkout, setup-node) logs duration null and pr null; if the agentic-sdlc checkout failed, no line at all. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:470 (Verify 1, was blocking): the releases_watched window started at the newest close of any suspension, including an unlabelled issue named only by a mark any workflow can post, or one someone else closed, so an unwatched release could be skipped. Fixed: only an issue still labelled sdlc-auto-merge-suspended that the repo-owning user closed by hand moves it; tested (unlabelled issue named by a github-actions mark, closed by another user), each failing without its condition."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:1124 (Verify 1): no test with a watch run on another branch. (Added; fails without the head_branch filter.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:481 (Verify 1): a watch run that never completes counts as watched for good. (Documented in the README; carried to the PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:470 (Verify 1 follow-on): a label any workflow can add to an issue the owner later closes by hand still moves the window; it takes the owner's own close. (Carried to the PR with TRU-68's identity work.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:473 (Verify 2, was blocking): an issue labelled now and closed by the owner counted as a lifted suspension, so a workflow could label an ordinary issue the owner had closed and move the window past an unwatched release. Fixed: the issue's events must show the sdlc-auto-merge-suspended label on (labeled, no later unlabeled) before its last close; tested with a label added after the close, failing without the check."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:172 (Verify 2): an agent-opened labelled issue the owner closes as a false alarm also excuses earlier unwatched releases, unsaid. (README now says a close excuses every release before it.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:478 (Adversarial review 1, was blocking): the window only grows, and past 1,000 closed PRs or watch runs every run read as unread (retry, never held or asked), so auto-merge stuck for good. Fixed: hitting either cap is a final failure naming the releases since the window opened and the way out (open an sdlc-auto-merge-suspended issue and close it yourself); README says so; tested with 1,000 watch runs (prepare exits 0, held), failing without it."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:493 / README.md:171 (Adversarial review 1, was blocking): 're-run its watch' can't work for a run older than 30 days, a watch that never ran, or a renamed file. Fixed: the detail and README name the labelled-issue close as the way out where a re-run can't help; tested."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489 (Adversarial review 1): a branch workflow could re-run a cancelled watch so it read as watched. Fixed: a run counts only at run_attempt 1 or when the repo owner triggered it; tested both ways."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:488 (Adversarial review 1): a misnamed rollout-workflow 404ed into a retry loop. Fixed: a file the base has no workflow of fails, named; tested."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489 (Adversarial review 1): the watch's concurrency group can cancel the middle watch when three merges land within one canary; that release then needs a re-run or the owner's close. (Carried to the PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489 (Adversarial review 1): a successful watch that watched nothing (no kubeconfig secret) counts. (README says so; carried to the PR.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
