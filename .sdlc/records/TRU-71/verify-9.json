@@ -1,0 +1,141 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 9,
+  "result": "pass",
+  "recorded_at": "2026-12-07T04:07:36.704Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "9093acb",
+    "build_record": ".sdlc/records/TRU-71/build-9.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-9.json says pass at aa6c57f"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since aa6c57f"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 9093acb"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 9093acb"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "7 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "7 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold with its reason and PR\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=\"^anyone's release but the repo owner's leaves the hold listed\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:786: (Verify 8, blocking) The new-code case now really changes the change: the prior decision's inputs.change differs, and the case has no answer. Dropping `d.change === change` at auto-merge.mjs:684 now makes the test fail."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:684: (Verify 8, blocking) The 'ticket key always held again' clause now has a test that can fail. In the capped case, with the clause removed, nothing is posted where the test expects sdlc-merge-hold/UUID-9."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:131: (Verify 8, minor) The README now says a released change or spec key stays released also when the assessor's re-asks ran out."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:357-359: (Adversarial review 4) The anchor's statuses, which are never pruned, are read in full (up to 100 pages) before the 'already decided' skip, twice per job and on every workflow_run, so the cost grows with the repo's history of decisions."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:207-210: (Adversarial review 4) The upgrade notes don't say this: decisions github-actions[bot] posted no longer count, so an open PR an old version held is decided again on its first run after the upgrade. Finish then also posts CHANGE- and SPEC- holds, which holds every sibling task of that ticket."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: pass 1, fail 0",
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1, fail 0. With `d.change === change` removed from auto-merge.mjs:684, it fails at the newCode assertion (SPEC-UUID-8 not held again)",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1, fail 0. It fails under each of the three mutations of auto-merge.mjs:684: d.change === change, the ticket-key clause, and answer ||",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: pass 1, fail 0"
+  ]
+}
