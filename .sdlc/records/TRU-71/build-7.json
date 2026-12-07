@@ -1,0 +1,297 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-71",
+  "round": 7,
+  "result": "pass",
+  "recorded_at": "2026-12-07T03:33:13.015Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "1896351"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-71-holds"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "26 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "579 lines changed, counting 391 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1896351"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "46 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:440: when the head moved while the assessor ran, a dropped answer (even \"owner needed\") was treated as no usable answer and voided the ask, so the next run asked again. (A moved head voids nothing: the run is red and the next run leaves the change to the owner; a void is posted only when this run's prepare asked at this PR; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:233-245: releasing a ticket's hold didn't free it, as the change and spec holds the same decision posted still held; releasing the spec freed every sibling. (An owner release of the ticket or change outranks change and spec holds made before it; the spec's other tasks stay held, and a later spec hold still holds; README says so; tested.)"
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/holds.mjs:29-31: git fetch had no timeout and its failure was ignored, so the anchor could come from a stale origin. (60 s timeout; a failed fetch stops with the reason and suggests --anchor; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/holds.mjs:45-50: the statuses read stopped at 100 pages and listed what it had. (It fails past 100 pages, as auto-merge decides nothing there; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:619: the hold description is cut at 140 characters, so with many failed checks holds.mjs list shows the reasons cut short. (The hold links the PR, whose record lists them all; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:602-607: a merge PUT answered with a 5xx isn't re-read, though GitHub may have merged; the run is red with a non-final record and holds nothing. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:66: a task held only by its spec's key can't be released alone; the owner releases the spec (freeing its other tasks) or merges by hand. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "moved",
+      "summary": "plugins/sdlc/bin/holds.mjs:75 (Verify 1, blocking there): a release counts from any token of the owner's account, and agents' GitHub calls run as the owner, so an agent could release holds. (Owner chose a rule now and the agent identity in TRU-68: the constitution, build-ticket, review-ticket and watch-rollout say agents never release holds or post sdlc-merge-* statuses; holds.mjs release refuses inside Claude Code; README says to keep auto-merge off until TRU-68; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:196 (Verify 1, blocking there): re-asks after voids were unbounded, so a diff shaped to time the assessor out could re-roll it. (After MAX_VOIDS = 2 unusable answers since the owner's last release, the change goes to the owner, saying so; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:242 (Verify 1): the SPEC hold matches the live Linear parent, which an agent writing as the owner can change. (Same root as TRU-68's identity; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:59 (Verify 1): list shows failed check names, not the assessor's reasons, and pre-TRU-71 holds show none. (The hold links the PR, whose record has the reasons; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:7 (Verify 1): the header said an unusable answer is owner needed. (It says finish makes it red, holds nothing and lets a re-run ask again, up to MAX_VOIDS.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:239 (Adversarial review 1, blocking there): an owner release of ticket B outranked every older CHANGE-/SPEC- hold and moved askedBefore's since past other tickets' asks, so a held change could come back under B. (holdsFrom keeps every hold since a key's last release; a ticket's release outranks only holds and asks whose description names that ticket; a change key's release frees that key; voids name their ticket; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:244 (Adversarial review 1, blocking there): the SPEC key came only from Linear's live parent, which an agent can clear or change. (A ticket with no parent, or whose Linear history shows a parent change after creation or can't be read in one page, goes to the owner; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:108-113 / plugins/sdlc/bin/holds.mjs:29-45 (Adversarial review 1, blocking there): holds.mjs isn't in caller repos, and from another clone it read the wrong first commit and said nothing was held. (The repo defaults to the clone's origin and any other --repo is refused unless --anchor is given; README runs the script by its agentic-sdlc path from the held repo's clone; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/holds.mjs:75 (Adversarial review 1): release didn't recheck before posting, so a hold landing meanwhile was released unseen. (It reads again and refuses if the key's newest hold changed; prints the hold's time; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:16,23 (Adversarial review 1): no token or a failed install said the owner merges. (It says the job fails and the owner decides after two such runs.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:244-245 / README.md:117 (Adversarial review 1): a sibling decided while the spec was held also holds its own ticket and change. (README says to release those too.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/holds.mjs:79-83 (Adversarial review 1): nothing told the owner to clear the Waiting on owner label after a release. (release's output and README say so.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:76 (Adversarial review 1): on an org-owned repo no release counts, so holds are permanent. (README now says not to opt such a repo in; no opt-in check yet; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:258 (Adversarial review 1 follow-on): an agent writing Linear as the owner can still create a new ticket under another, unheld spec carrying an edited change. (Same root as TRU-68's identity; carried to the PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:653 (Adversarial review 2, blocking there): when finish couldn't read the ticket from Linear, a final decision posted no SPEC hold, so a sibling task was decided afresh. (prepare writes the ticket and parent ids it read to prepared.json, and finish holds on them when Linear can't be read; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:636 (Adversarial review 2): a void was posted and counted when the assessor never ran (no token, failed install), so a config problem spent MAX_VOIDS. (With no answer file the void says 'assessor not run', spends the ask and doesn't count toward MAX_VOIDS; the summary says to fix and re-run; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:259 (Adversarial review 2): a release can't help a no-parent or re-parented task, unsaid. (The check's detail and README say to merge those by hand.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:129 (Adversarial review 2): over 100 history entries read as 'couldn't be read'. (It says the history is too long to check and to merge by hand; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:281 (Adversarial review 2): the owner's ask didn't mention the change and spec holds or how to release. (It names them and points at the README's Auto-merge section; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:237 (Adversarial review 2): ofTicket ties statuses to a ticket by display identifier, which Linear might reassign after a team key change. (Unverified that Linear reuses keys; carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:71 (Adversarial review 2): list shows CHANGE- and SPEC- keys as held after a ticket release frees them for that ticket, and only the newest hold per key; SPEC keys show only a uuid. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:261 (Adversarial review 2): only the direct parent's SPEC hold is checked, so a task created under a held ticket or a sibling task isn't held. (Variant of the TRU-68 Linear-identity minor; carried to the PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:660 (Verify 4, blocking there): Linear's parent at finish was used ahead of prepare's, so re-parenting during the assessor run left the judged spec unheld. (finish holds both the ticket and spec ids prepare noted and those it reads, deduplicated; tested with a parent changed between prepare and finish.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:8,16,23 (Verify 4): messages said two no-token runs send the change to the owner. (They say the job fails; the header says a run with no answer file doesn't count toward MAX_VOIDS.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:659 (Verify 4): no test pinned the same-PR guard on prepared.json. (A test with another PR's note holds none of its ids; it fails without the guard.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:663 (Adversarial review 3, blocking there): a key already held wasn't held again, so a change or spec hold named only the first ticket and releasing that ticket freed it for a later one. (A CHANGE-/SPEC- key gets this ticket's hold too unless a standing hold there names it; tested with a second ticket under the held spec, then the first ticket released.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:331 (Adversarial review 3, blocking there): re-running a held PR's job after a release did nothing, as the final decision at that head skipped it. (The anchor is read before the skip; an owner release, after that decision comment, of its change or of a key whose hold names its ticket lets the head be decided again; tested with the prior final comment, with and without a matching release.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:667 (Verify 5): holds stopped at the first failed post, leaving later keys unheld. (Every key is tried; any failure is recorded as before; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:663 (Verify 5): a partial hold failure then a re-parent before the re-run can lose the judged spec. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:71 (Adversarial review 3): list shows only the newest hold per key, so other tickets' holds on the same key aren't shown. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:462 (Adversarial review 3): MAX_VOIDS counts per change, so an edited diff gets two more re-asks. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:284 (Adversarial review 3): the owner's ask says to release the hold even where a release can't help (no parent, re-parented). (The check's detail says merge by hand; carried to the PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:667 (Adversarial review 3): hold descriptions use the records' name when Linear is unread or records sit under an alias, which ofTicket may not match. (Carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:680-681 (Adversarial review 4, blocking there): a re-decision that was still owner needed re-posted keys the owner had just released. (A key the owner released after one of this PR's owner-needed decisions isn't posted again; tested for a CHANGE-only and a SPEC-only release, then a re-run of the still-held ticket; fails without the filter.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:343 (Verify 6): releasedSince compared against the oldest final decision at the head, so every later run re-decided. (It uses the newest.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:207-210 (Adversarial review 4): the upgrade note didn't say open held PRs will now hold their change and spec. (Said.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:357-359 (Adversarial review 4): every run reads all anchor statuses before the skip, and past 10,000 every run fails, unsaid. (README says so; the growth itself stays open.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:245 (Verify 6): releasedSince's ticket branch matches an owner release of any key whose hold, from anyone, names the ticket. (Re-decides only; carried to the PR.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:680 (Verify 6): a shared key with 1,000 statuses makes this ticket's own hold post always fail. (Carried to the PR with the anchor-growth follow-up.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
