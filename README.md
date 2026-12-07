@@ -119,7 +119,10 @@ who owns the repo (an organization's repos can't release holds); then
 re-run the PR's Auto-merge job. Releasing the ticket (or the change) frees
 it from the change and spec holds made before the release, and lets the
 assessor be asked about the change again; the spec's other tasks stay held
-until you release the spec's key.
+until you release the spec's key. Agents never release holds (the
+constitution says so, and `release` refuses inside Claude Code), but their
+GitHub calls may run as your account, so until they have their own
+identity (TRU-68) leave auto-merge off.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor

@@ -83,6 +83,8 @@ then too: `check-outcome.mjs` needs every task's Rollout to have passed.
 
 ## Rules
 
+- Never release an Auto-merge hold or post a status on an `sdlc-merge-*`
+  context (the constitution's Gates section): only the owner releases holds.
 - The smoke requests are refused (401) before any handler runs. They
   show the new pods are reachable and answering through the public path,
   not that the ticket's behavior works; Verify showed that.

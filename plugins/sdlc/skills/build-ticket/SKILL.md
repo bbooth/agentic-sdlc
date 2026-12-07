@@ -67,5 +67,7 @@ gate do.
 - Post the checker's output as it is, including what it says wasn't run.
 - When you need the owner for something that isn't a sign-off, ask as
   the constitution's Gates section says (`Waiting on owner`).
+- Never release an Auto-merge hold or post a status on an `sdlc-merge-*`
+  context (the constitution's Gates section): only the owner releases holds.
 - If the task can't meet its criteria as planned, say so on the ticket,
   set the Stage label to **Blocked**, and stop.

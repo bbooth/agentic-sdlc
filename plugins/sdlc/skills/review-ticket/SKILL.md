@@ -75,6 +75,8 @@ say so and stop.
 
 ## Rules
 
+- Never release an Auto-merge hold or post a status on an `sdlc-merge-*`
+  context (the constitution's Gates section): only the owner releases holds.
 - Never drop, reword or re-grade a finding. A reviewer's finding is
   wrong only when the judge refutes it.
 - A minor finding doesn't fail the gate and isn't forgotten: it goes in

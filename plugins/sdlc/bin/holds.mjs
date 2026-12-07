@@ -5,7 +5,8 @@
 // A hold is a status on the default branch's first commit, keyed by a ticket's id,
 // CHANGE-<change> or SPEC-<spec's id>. Statuses can't be deleted: a release is a
 // newer success status on the same context, which counts only when the repo-owning
-// user posts it. Env: GH_TOKEN (the owner's own, e.g. `gh auth token`),
+// user posts it. Only the owner runs release, by hand: agents never do (the
+// constitution), and it refuses inside Claude Code. Env: GH_TOKEN (the owner's own, e.g. `gh auth token`),
 // GITHUB_REPOSITORY (or --repo), GITHUB_API_URL. Exits 1 when it couldn't do it.
 
 import { spawnSync } from 'node:child_process';
@@ -65,6 +66,8 @@ export async function list(flags) {
 }
 
 export async function release(key, flags) {
+  // A guard, not a lock: agents' calls can run as the owner's account (TRU-68).
+  if (process.env.CLAUDECODE) throw new Error('Only the owner releases holds, by hand, outside Claude Code: agents never release them');
   if (!key) throw new Error('Name the hold to release: holds.mjs release <KEY> (holds.mjs list shows them)');
   const c = await context(flags);
   const id = key.replace(new RegExp(`^${HOLD_CONTEXT}`), '').toUpperCase();

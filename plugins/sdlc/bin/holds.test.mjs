@@ -35,9 +35,11 @@ async function fake({ statuses = [], me = 'o', owner = { login: 'o', type: 'User
   return { url: `http://127.0.0.1:${server.address().port}`, server, seen };
 }
 
-function run(args, api, cwd = tmpdir()) {
+// As the owner runs it by hand: outside Claude Code.
+const { CLAUDECODE, ...outside } = process.env;
+function run(args, api, cwd = tmpdir(), extra = {}) {
   return new Promise((resolve) => {
-    const child = spawn('node', [BIN, ...args], { cwd, env: { ...process.env, GITHUB_API_URL: api.url, GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r' } });
+    const child = spawn('node', [BIN, ...args], { cwd, env: { ...outside, GITHUB_API_URL: api.url, GH_TOKEN: 't', GITHUB_REPOSITORY: 'o/r', ...extra } });
     let stdout = '';
     let stderr = '';
     child.stdout.on('data', (d) => { stdout += d; });
@@ -121,4 +123,12 @@ test("a clone that can't fetch, or an anchor with more statuses than GitHub list
   const over = await run(['list', '--anchor', ANCHOR], flooded);
   assert.equal(over.code, 1);
   assert.match(over.stderr, /more statuses than GitHub lists/);
+});
+
+test('release refuses inside Claude Code: agents never release holds', async () => {
+  const api = await fake({ statuses: [hold('UUID-9', 1)] });
+  const { code, stderr } = await run(['release', 'UUID-9', '--anchor', ANCHOR], api, tmpdir(), { CLAUDECODE: '1' });
+  assert.equal(code, 1);
+  assert.match(stderr, /^Only the owner releases holds, by hand, outside Claude Code/);
+  assert.deepEqual(api.seen.posts, []);
 });
