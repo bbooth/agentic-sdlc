@@ -1,0 +1,126 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-71",
+  "round": 8,
+  "result": "fail",
+  "recorded_at": "2026-12-07T03:56:48.588Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "7f9caef",
+    "build_record": ".sdlc/records/TRU-71/build-8.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/build-8.json says pass at 11c983d"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 11c983d"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 7f9caef"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 7f9caef"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "7 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "6 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks passed: node --test --test-name-pattern=\"^a held change stays held on a new ticket\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again passed: node --test --test-name-pattern=\"^no usable answer from the assessor holds nothing\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again passed: node --test --test-name-pattern=\"^a merge GitHub answers with a 409 or a 5xx\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing passed: node --test --test-name-pattern=\"^the repo owner's release lets the next run decide\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released passed: node --test --test-name-pattern=\"^list shows each hold with its reason and PR\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=\"^anyone's release but the repo owner's leaves the hold listed\" plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 open: plugins/sdlc/bin/auto-merge.test.mjs:786: The test case commented as 'New code on the PR after the owner released the ticket and spec' does not put new code on the PR. oldChange swaps only the uppercase CHANGE key in the hold contexts. The prior comment's inputs.change is lowercase, so priorDecisions still reads the same change. The case also supplies a fresh 'owner needed' answer, so `answer ||` alone makes it hold all three keys again. I removed `d.change === change` from auto-merge.mjs:684 and all 61 tests in auto-merge.test.mjs still passed. That brings back Verify 7's bug for new code. A probe showed SPEC not held again: new code on the culprit PR after a SPEC release, ticket held, no answer. The behavior the condition guards has no test that can fail.; plugins/sdlc/bin/auto-merge.mjs:684: 'The ticket key is always held again' (`!/^(CHANGE|SPEC)-/.test(k) ||`) is not covered by any test. With that clause removed, the release test still passes. In my probe, the owner released the ticket and SPEC, then the assessor gave no usable answer twice on the same change until the cap. That final owner-needed decision posted no hold at all: the culprit's ticket stayed released. In the unmutated code it posts sdlc-merge-hold/UUID-9."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:786: The test case commented as 'New code on the PR after the owner released the ticket and spec' does not put new code on the PR. oldChange swaps only the uppercase CHANGE key in the hold contexts. The prior comment's inputs.change is lowercase, so priorDecisions still reads the same change. The case also supplies a fresh 'owner needed' answer, so `answer ||` alone makes it hold all three keys again. I removed `d.change === change` from auto-merge.mjs:684 and all 61 tests in auto-merge.test.mjs still passed. That brings back Verify 7's bug for new code. A probe showed SPEC not held again: new code on the culprit PR after a SPEC release, ticket held, no answer. The behavior the condition guards has no test that can fail."
+    },
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:684: 'The ticket key is always held again' (`!/^(CHANGE|SPEC)-/.test(k) ||`) is not covered by any test. With that clause removed, the release test still passes. In my probe, the owner released the ticket and SPEC, then the assessor gave no usable answer twice on the same change until the cap. That final owner-needed decision posted no hold at all: the culprit's ticket stayed released. In the unmutated code it posts sdlc-merge-hold/UUID-9."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:684: In the probe, the owner released the ticket and SPEC, then the same change got two runs with no usable answer and the third run hit the cap. Only the ticket was held again. SPEC stayed released, and a sibling TRU-11 with its own code then merged after its own low-risk answer. This matches the README ('same change and no new assessor answer … stays released'), since the voids are not an 'owner needed' answer. It does mean a capped re-ask never puts the spec back. The README could say so for the owner."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/auto-merge.test.mjs:a held change stays held on a new ticket, and a held spec holds its other tasks: pass 1, fail 0",
+    "AC-6 inspection probe: SPEC-only release, then new code on the culprit PR: keyHolds posted: CHANGE-<new>, SPEC-UUID-8; 0 merges. With `d.change === change` removed, only CHANGE-<new> was posted (SPEC stayed released)",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:no usable answer from the assessor holds nothing, says so, and lets a re-run ask again: pass 1, fail 0",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a merge GitHub answers with a 409 or a 5xx holds nothing, shows red, and is decided again: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:the repo owner's release lets the next run decide; anyone else's, or an older one, changes nothing: pass 1, fail 0. It still passes with `d.change === change` removed and with `!/^(CHANGE|SPEC)-/.test(k) ||` removed; it fails only when `answer ||` is removed",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:list shows each hold with its reason and PR, and what the owner released: pass 1, fail 0",
+    "AC-8 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: pass 1, fail 0"
+  ]
+}
