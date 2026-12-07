@@ -1,0 +1,117 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-71",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-07T01:54:03.514Z",
+  "inputs": {
+    "branch": "feat/tru-71-holds",
+    "commit": "525dec5",
+    "verify_record": ".sdlc/records/TRU-71/verify-2.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-71/verify-2.json says pass at 8f07cfe"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 8f07cfe"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 525dec5"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 525dec5"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "8 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "3 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 stand: [security] plugins/sdlc/bin/auto-merge.mjs:239: the owner's release of one ticket (B) outranks every CHANGE-/SPEC- hold created before it, whichever ticket's decision posted them (the `after()` filter at :240-244 never checks that the hold came from B's own decision). Sequence: change C is held for ticket A at t1 (assessor said owner needed, so CHANGE-C and A are held). Later the owner releases B with holds.mjs at t2 > t1 for B's own reasons. An agent then opens a PR whose gate records are B's and whose diff is exactly C. In leftToOwner, B's ticket key is released, so releasedAt = t2. CHANGE-C (t1) is then ignored and the check passes ('The owner released the hold on this ticket or change'), and B's Waiting on owner label is skipped too. In decide (:433-439) the same releasedAt becomes `since`, so A's earlier ask about C is filtered out: askedBefore says 'wasn't asked before' and the assessor is asked about the held change again. If it says low risk, C merges. I reproduced this with the exported holdsFrom, leftToOwner and askedBefore on 525dec5. This breaks AC-6 (a hold follows the change). Releasing a CHANGE key has the same effect, so it also frees earlier SPEC holds for"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:239: the owner's release of one ticket (B) outranks every CHANGE-/SPEC- hold created before it, whichever ticket's decision posted them (the `after()` filter at :240-244 never checks that the hold came from B's own decision). Sequence: change C is held for ticket A at t1 (assessor said owner needed, so CHANGE-C and A are held). Later the owner releases B with holds.mjs at t2 > t1 for B's own reasons. An agent then opens a PR whose gate records are B's and whose diff is exactly C. In leftToOwner, B's ticket key is released, so releasedAt = t2. CHANGE-C (t1) is then ignored and the check passes ('The owner released the hold on this ticket or change'), and B's Waiting on owner label is skipped too. In decide (:433-439) the same releasedAt becomes `since`, so A's earlier ask about C is filtered out: askedBefore says 'wasn't asked before' and the assessor is asked about the held change again. If it says low risk, C merges. I reproduced this with the exported holdsFrom, leftToOwner and askedBefore on 525dec5. This breaks AC-6 (a hold follows the change). Releasing a CHANGE key has the same effect, so it also frees earlier SPEC holds for any other ticket that carries that change. Possible fix: a ticket's release should outrank only the holds posted by that ticket's own decisions (for example, match the ticket named in the hold's description or a key derived from it), and should not move askedBefore's `since` for asks made under another ticket.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Reproduced at 525dec5: holdsFrom with an owner success on hold/B (t2) and Bot failures on hold/A and hold/CHANGE-C (t1 < t2), then leftToOwner([], C, {id:'B', labels:[Waiting on owner]}, holds) returns pass 'The owner released the hold on this ticket or change'. releasedAt (:239) takes the newest release of any of the PR's ticket keys or its change key, and after() (:240) drops CHANGE-/SPEC- holds older than it with no check of which ticket posted them. The :239 return comes before the Waiting-label check (:248), so the label is skipped too. decide (:433-436) uses the same releasedAt as `since`, and askedBefore([{A's ask at t1}], undefined, t2) returns pass 'wasn't asked before'. Nothing else in leftToOwner or decide ties a hold to the ticket whose decision posted it.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:244: the SPEC key is read only from Linear's mutable `ticket.parent` at decision time. Nothing in the gate records or check-merge.mjs ties a task to its approved spec, and :630 posts SPEC- only when a parent exists. An agent can edit Linear. Sequence: SPEC-S is held because sibling task T1 went to the owner. The agent working on task T2 under S sets T2's parent to none or to another issue (save_issue). On T2's PR, leftToOwner finds no SPEC-S hold, T2 itself isn't held, and T2's change is new (the change is a sha256 of the exact diff, so any one-byte edit changes it). The assessor is asked and a low-risk answer merges T2. A new parentless ticket carrying a lightly edited version of a held change gets past the ticket, change and spec holds the same way. This defeats AC-6's 'a hold follows the approved spec'. Possible fixes: take the spec id from something the agent can't edit (the gate records, or the parent recorded when the owner approved the spec), or treat a ticket whose parent changed since approval, or that has none, as left to the owner.",
+      "status": "open",
+      "scope": "security",
+      "reason": "The only source of the spec is ticketFromLinear's `parent { id identifier ... }` (auto-merge.mjs:123), read live at decision time. leftToOwner (:244) checks SPEC- holds only `ticket?.parent &&`, and :630 posts SPEC- only from ticket?.parent?.id. check-merge.mjs has no reference to the parent or the approved spec, so nothing the agent can't edit ties the task to S. Agents have Linear write access (save_issue), so clearing T2's parent skips the SPEC-S hold. The second sequence, a lightly edited copy under a new parentless ticket, is real too, but it leans on 'same code' being an exact-diff hash. The parent-edit bypass alone is enough to confirm.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/holds.mjs:75: release reads the hold (`c.holds.get(id)`), then fetches /user, then POSTs success to `held.context` at :80, with no recheck in between. If an Auto-merge run posts a new failure on that context during this window (a new owner-needed decision for another PR of the same ticket), the owner's release lands after it and becomes the newest status, so holdsFrom treats it as released. Because the release is newer, leftToOwner also ignores the CHANGE- hold that decision just posted. The owner never saw that decision. Possible fix: re-read the context's newest status just before the POST and refuse if it changed. Also consider printing the hold's created_at in the confirmation.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:108-113 / plugins/sdlc/bin/holds.mjs:29-45: the README says to run `node plugins/sdlc/bin/holds.mjs ... --repo owner/name` \"in a full clone of the repo\", but holds.mjs exists only in agentic-sdlc. Project clones such as booking and lab-notebook have no plugins/ directory, so following the step literally in the held repo fails with a module-not-found error. If the owner runs it from an agentic-sdlc clone with `--repo bbooth/booking` instead, anchorOf() takes the root commit of the cwd's `origin` (agentic-sdlc's own first commit, since both default branches are `main`) and never checks that origin is the `--repo` repo. It then reads statuses on the wrong commit and prints `Nothing held on bbooth/booking`, and `release` says `Nothing is held under <KEY>`, while auto-merge keeps holding every PR. AC-8 (the owner lists and releases holds by following the README) fails for every caller repo except agentic-sdlc itself. Fix: read the anchor from the --repo through the API, or refuse when origin's URL isn't --repo; and give the README command as a path to an agentic-sdlc checkout, run with cwd in the project clone.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Both halves hold. First: README.md:108-113 gives the path `plugins/sdlc/bin/holds.mjs` relative to 'a full clone of the repo', but /home/user/booking and /home/user/lab-notebook have no plugins/ directory, and auto-merge.yaml is a reusable workflow_call that caller repos run. Second: holds.mjs anchorOf (:29-38) fetches `origin <default_branch>` from the cwd's git and takes its root commit. It never compares origin with --repo, so run from an agentic-sdlc clone it reads statuses on the wrong commit. The README doesn't mention --anchor. Release then fails safe ('Nothing is held'), but list reports 'Nothing held', which is wrong. Either way the owner can't release holds by following the README in a caller repo.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-assessor.sh:16,23: with no CLAUDE_CODE_OAUTH_TOKEN, or when the Claude Code install fails, the step still logs \"...: the owner merges.\" Under the new flow neither case holds anything or asks the owner. It is a void: the job goes red and asks the owner to re-run. After MAX_VOIDS=2 re-runs it becomes a final decision that holds the ticket, the change and the SPEC key. The log tells the owner the wrong thing. A config failure (an expired or missing token, an npm outage) that the owner re-runs through without fixing turns into durable holds on the spec, which then have to be released by hand. Prepare could check the token before it posts the ask, and the message should say the job will fail and that it is capped.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:244-245,630-634 / README.md:117-118: the README says the spec's other tasks \"stay held until you release the spec's key\". But any sibling task whose PR is decided while SPEC-<id> is held fails not_left_to_owner. That is final, so it also posts holds on that task's own ticket key and its CHANGE- key, plus a Linear ask and the Waiting on owner label. If the owner then releases only the SPEC key and re-runs, those PRs stay held (\"TRU-x was left to the owner\") until each task's ticket key is released too. The README should say so, or the spec-hold path should not post per-task holds.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:247 / holds.mjs:79-83: after a release, auto-merge's not_left_to_owner passes, but nothing removes the ticket's `Waiting on owner` label or answers the earlier \"Waiting on owner: merge PR #...\" comment. If the PR then auto-merges, the board keeps listing the ticket under Needs you. Neither the release output nor the README tells the owner to clear the label.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/holds.mjs:76 / auto-merge.mjs:211: on a repo owned by an organization no release counts, so every hold posted there, including a SPEC- hold that sends all of the spec's future tasks to the owner, is permanent and can't be lifted. The README mentions this only in a parenthesis. No check at opt-in time, and no message in the job, warns an org-owned caller before its first hold.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
