@@ -239,7 +239,8 @@ export function holdsFrom(statuses, owner) {
 export const ofTicket = (description, names) => names.some((n) => String(description ?? '').replace(/^run \S+ /, '').toUpperCase().startsWith(`${n}:`));
 
 // The keys a decision holds: the ticket, the change, and the approved spec it came from.
-export const holdKeys = (ticketId, change, specId) => [ticketId, change && `CHANGE-${change}`, specId && `SPEC-${specId}`].filter(Boolean).map((k) => String(k).toUpperCase());
+// Each of ticket and spec may be one id or several (as prepare read them and as finish does).
+export const holdKeys = (ticketIds, change, specIds) => [...new Set([...[ticketIds].flat(), change && `CHANGE-${change}`, ...[specIds].flat().map((s) => s && `SPEC-${s}`)].filter(Boolean).map((k) => String(k).toUpperCase()))];
 
 // The hold or the label keeps every PR for the ticket with the owner; an
 // earlier decision on the PR holds the same change at a new commit.
@@ -657,7 +658,9 @@ export async function finish(out, answerPath) {
   // Hold first, so nothing failing after it leaves the change open; Linear unread, under the records' name.
   // The ticket, the change and the approved spec each get one, so a new ticket can't carry the change off.
   const same = prepared?.pr === c.pr.number;
-  const toHold = holdKeys(ticket?.id ?? (same ? prepared.ticketId : undefined) ?? record.ticket, change, ticket?.parent?.id ?? (same ? prepared.parentId : undefined)).filter((k) => !c.holds.has(k));
+  // Both the ticket and spec judged at prepare and those read now: a re-parent mid-run can't drop one.
+  const ticketIds = [ticket?.id, same ? prepared.ticketId : undefined].filter(Boolean);
+  const toHold = holdKeys(ticketIds.length ? ticketIds : record.ticket, change, [ticket?.parent?.id, same ? prepared.parentId : undefined]).filter((k) => !c.holds.has(k));
   if (record.result !== 'pass' && isFinal(record) && toHold.length) {
     const why = record.checks.filter((x) => !x.pass).map((x) => x.name).join(', ');
     // Until the holds are posted, only comments hold the change.

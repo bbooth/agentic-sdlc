@@ -5,7 +5,8 @@
 # Read, Grep and Glob and no allow rules, so a read outside it is denied.
 # Its env is the Claude token, PATH and an empty HOME, nothing else. It
 # never fails: finish judges what it left (no usable answer is red, holds
-# nothing, and lets a re-run ask again, up to auto-merge.mjs's MAX_VOIDS).
+# nothing, and lets a re-run ask again; with no answer file, as when this
+# exits early, the run doesn't count toward auto-merge.mjs's MAX_VOIDS).
 # It prints nothing of the answer: until finish records it, no log may show it.
 # CLAUDE_BIN names a claude to run (tests); else VERSION is installed.
 set -u
@@ -13,14 +14,14 @@ dir=$1 agent=$2 answer=$3
 # Only this run's answer can count.
 rm -f "$answer"
 if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-  echo "No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment: the assessor can't run, so the job fails; add the token and re-run (after two such runs the owner decides the change)."
+  echo "No CLAUDE_CODE_OAUTH_TOKEN in the sdlc-auto-merge Environment: the assessor can't run, so the job fails; add the token and re-run."
   exit 0
 fi
 tmp=$(mktemp -d)
 claude=${CLAUDE_BIN:-}
 if [ -z "$claude" ]; then
   if ! timeout 300 npm install --silent --no-audit --no-fund --prefix "$tmp/claude" "@anthropic-ai/claude-code@${VERSION:?}"; then
-    echo "Couldn't install Claude Code $VERSION: the job fails; re-run it (after two such runs the owner decides the change)."
+    echo "Couldn't install Claude Code $VERSION: the job fails; re-run it."
     exit 0
   fi
   claude=$tmp/claude/node_modules/.bin/claude
