@@ -1141,6 +1141,18 @@ test('an earlier release the merge App made with no successful Rollout watch run
     const { seen } = await scenario({ holds: [firstMark], released: [release()], ...over });
     assert.equal(seen.merges.length, 1, `${why}: ${JSON.stringify(recordIn(seen.prComments[0])?.checks.filter((c) => !c.pass))}`);
   }
+  // Only a labelled issue the owner closed by hand moves the window: not an unlabelled one a
+  // workflow's mark names, nor one someone else closed. A watch on another branch counts for nothing.
+  const otherBranch = [watched({ head_branch: 'fix/x' })];
+  for (const [why, over] of [
+    ['unlabelled, named by a mark', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' }, unlabelled: true }], holds: [firstMark, { context: 'sdlc-auto-merge-suspended/7', state: 'failure', creator: { login: 'github-actions[bot]', type: 'Bot' }, created_at: '2026-12-01T00:00:00Z' }] }],
+    ['closed by someone else', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'mallory', type: 'User' } }] }],
+    ['watched on another branch', { watchRuns: otherBranch }],
+  ]) {
+    const { seen } = await scenario({ holds: [firstMark], released: [release()], ...over });
+    assert.equal(seen.merges.length, 0, why);
+    assert.ok(recordIn(seen.prComments[0]).checks.some((c) => c.name === 'releases_watched' && !c.pass && /^PR #5 /.test(c.detail)), why);
+  }
   // No `rollout-workflow` input in a repo that ships: nothing merges.
   const unnamed = await scenario({ rolloutWorkflow: '' });
   assert.equal(unnamed.seen.merges.length, 0);

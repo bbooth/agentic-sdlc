@@ -164,7 +164,7 @@ A failed release of a PR an app merged opens an `sdlc-auto-merge-suspended`
 issue, named by a status on that first commit. Until the user who owns the
 repo (any person, if an organization does) closes it by hand, every ticket
 goes to the owner and stays held. An unreadable or dangling one decides nothing.
-A release the merge App made since the last suspension was closed (and since
+A release the merge App made since you last closed a suspension issue by hand (and since
 the App's first status on that commit) needs a successful push run of the
 caller's `rollout-workflow` at its merge commit: until one is there (its
 watch was cancelled, failed or never ran), every PR goes to the owner and

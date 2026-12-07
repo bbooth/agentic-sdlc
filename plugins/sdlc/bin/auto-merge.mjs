@@ -449,7 +449,7 @@ async function suspensions(marked = []) {
       const i = (await gh(`/issues/${n}`)).json;
       // The last close, unless a commit or PR ("Closes #N") made it: then no one's.
       const last = i.state === 'closed' ? (await pages(`/issues/${n}/events`)).filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) : null;
-      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null, closedAt: last?.event === 'closed' ? last.created_at : null });
+      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null, closedAt: last?.event === 'closed' ? last.created_at : null, labelled: labelled.includes(n) });
     }
     return out;
   } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); process.exitCode = 1; return undefined; }
@@ -467,7 +467,11 @@ async function releasesWatched(c, sus) {
   if (!file) return { name, pass: false, detail: "The Auto-merge caller's `rollout-workflow` input names no Rollout watch workflow, so earlier releases can't be shown watched" };
   if (!c.appSince) return { name, pass: true, detail: 'The merge App has made no release here' };
   if (!sus) return { name, pass: false, detail: UNREAD_RELEASES };
-  const since = [c.appSince, ...sus.map((i) => i.closedAt ?? '')].sort().at(-1);
+  // Only a suspension the owner lifted by hand moves the window: a labelled issue the repo-owning
+  // user closed. A mark or label anyone's workflow can post on any issue doesn't.
+  const owner = c.pr.base?.repo?.owner?.type === 'User' ? c.pr.base.repo.owner.login : undefined;
+  const lifted = sus.filter((i) => i.labelled && i.closedAt && owner && i.closedBy?.type === 'User' && i.closedBy.login === owner);
+  const since = [c.appSince, ...lifted.map((i) => i.closedAt)].sort().at(-1);
   try {
     // Newest update first: a PR merged since then was updated since then.
     const merged = [];
