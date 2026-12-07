@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-72",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-07T15:18:53.864Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "8d7eae2",
+    "verify_record": ".sdlc/records/TRU-72/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-72/verify-3.json says pass at 3c9ec19"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 3c9ec19"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 8d7eae2"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 8d7eae2"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "6 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [operability] plugins/sdlc/bin/auto-merge.mjs:478: nothing but a lifted suspension moves the start of the window. `since` is the App's first status on the anchor commit (line 365) or the last labelled issue the owner closed, so when no suspension happens the window only grows. Every decide (prepare and then finish, on every triggering workflow run) reads up to 10 pages of closed PRs (line 483) and up to 10 pages of push runs of the watch (line 488, `pages(..., 10)`, which throws at 1,000; GitHub's filtered runs listing also stops at 1,000). Closed PRs (Dependabot's, unmerged ones and merged ones) and watch push runs both count toward that. lab-notebook has about 50 merges a month, so it reaches 1,000 in about a year or two. After that, every run ends `Earlier releases couldn't be read: more PRs closed into main since ... than can be read` (or `Couldn't read all of ...`), which is UNREAD_RELEASES. prepare then says 're-run the job' and exits 1, and isFinal treats this as retryable, so no PR is ever held or asked to the owner. Re-running can never succeed. The only way out is undocumented: create an issue by hand, label it sdlc-auto-merge-suspended and close it. The read nee"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489: releases_watched counts any push run of the watch at the merge commit that is successful or not completed, whoever started that attempt. Here is the sequence. The merge App's release A has a cancelled watch, so releases_watched fails and the record says 'check that release, then re-run its watch' (README.md:171 tells the owner to do this). An agent then pushes a branch with a workflow that has `permissions: actions: write` and calls POST /actions/runs/{A's watch run}/rerun with GITHUB_TOKEN. The run keeps event=push, head_branch=main and head_sha=A's merge commit, and its status goes back to queued or in_progress. From that moment A counts as watched, and the next auto-merge passes without the owner having checked A. If the rerun later succeeds against a rollout that has moved on, A stays excused for good. A related route: a branch workflow that holds `concurrency: group: rollout-watch` keeps A's push-run watch pending, so it counts as watched while the agent's run holds the group. This route is bounded, because the next release's watch cancels A's pending run and that is caught. This goes beyond the known 'not-completed counts' non-goal because the agent can trigger it whenever it wants. It is not blocking only because TRU-68 (agents' gh calls run as the owner) already lets an agent rerun the watch directly. The fix is cheap: count a run only when run_attempt is 1 or triggering_actor is the repo owner or the App. That closes the GITHUB_TOKEN route, which is separate from TRU-68.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:478: nothing but a lifted suspension moves the start of the window. `since` is the App's first status on the anchor commit (line 365) or the last labelled issue the owner closed, so when no suspension happens the window only grows. Every decide (prepare and then finish, on every triggering workflow run) reads up to 10 pages of closed PRs (line 483) and up to 10 pages of push runs of the watch (line 488, `pages(..., 10)`, which throws at 1,000; GitHub's filtered runs listing also stops at 1,000). Closed PRs (Dependabot's, unmerged ones and merged ones) and watch push runs both count toward that. lab-notebook has about 50 merges a month, so it reaches 1,000 in about a year or two. After that, every run ends `Earlier releases couldn't be read: more PRs closed into main since ... than can be read` (or `Couldn't read all of ...`), which is UNREAD_RELEASES. prepare then says 're-run the job' and exits 1, and isFinal treats this as retryable, so no PR is ever held or asked to the owner. Re-running can never succeed. The only way out is undocumented: create an issue by hand, label it sdlc-auto-merge-suspended and close it. The read needs a bound that doesn't grow with the repo's history (e.g. a checkpoint the window can advance past, or stopping at the first release found unwatched), or the message and README need to name that way out.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "At 8d7eae2, line 478 sets since = max(appSince, closedAt of labelled issues the owner closed), and nothing else moves it. Line 483 throws once it reaches page 11 (more than 1,000 closed PRs updated since `since`, unmerged and Dependabot ones included, because the stop test uses updated_at). Line 488 calls pages(...,10), which throws 'Couldn't read all of' at 1,000 push runs. The template watch runs on every push to main, so that is about one run per merge. Either error turns into UNREAD_RELEASES (line 495). isFinal (line 180) treats that as retryable, and prepare (lines 595-596) logs 're-run the job' and exits 1. No hold is posted and the owner isn't asked. A re-run reads the same window and fails again, so the state is permanent. The only way out is to close an issue that carried the sdlc-auto-merge-suspended label, as the repo owner (lines 476-478). README.md:167-174 only hints at this, as a warning ('also excuses every release before the close'). It never offers it as the fix for this error, and it never says you can create such an issue yourself. Compare README.md:157-162, which does document the other permanent cap (10,000 statuses), and documents nothing for this one. The owner can still merge PRs by hand, so nothing ships unsafely: the check fails safe, but auto-merge stays dead. It is real but slow to arrive (about 1,000 closed PRs or watch runs since the last lifted suspension). It counts as blocking under the parent spec's rule that the owner must be able to leave a stuck state, because following the message ('re-run the job') never gets them out.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:493 (and README.md:171): the remedy the owner is given, 'check that release, then re-run its watch', is impossible in common cases, and nothing names the way that works. (1) GitHub refuses to re-run a run more than 30 days old. On upgrade the window reaches back to the App's first mark (TRU-70), so an old App release whose watch was cancelled stops auto-merge for good on the first run. (2) A watch that 'never ran' has no run to re-run. The by-hand watch the rollout-watch README offers (workflow_dispatch, watch-rollout) is filtered out by `event=push`, so it doesn't clear the release. (3) If the watch workflow file is renamed and the input updated, runs are listed by the new file's workflow id. Every App release before the rename then looks unwatched, and re-running the old runs (under the old workflow id) can't clear them. In all three cases the owner follows the message, nothing changes, and every PR stays held. The detail and README should say what does clear it: a workflow_dispatch run at that commit, if it is made to count, or closing a labelled suspension issue by hand, which excuses every earlier release.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "At 8d7eae2, line 488 lists runs with event=push, created >= since, under /actions/workflows/<file>, which is the current file name. Line 489 also requires r.event === 'push'. A workflow_dispatch watch, which the template and .github/workflows/rollout-watch.yaml:5 offer for 'watch a merge again', therefore never counts. Runs under a renamed file's old workflow are not listed. On upgrade, `since` starts at the App's first mark (line 365) unless the owner has closed a labelled suspension since, so releases far older than 30 days are in scope, and GitHub won't re-run a run after 30 days. Cancelled watches are common: the template's `concurrency: rollout-watch` with cancel-in-progress false still cancels a pending run when a newer one queues, which happens when merges land in quick succession. In those cases the only remedy line 493 and README.md:171 give, 're-run its watch', cannot clear the check. README.md:173-174 does say that closing a suspension issue by hand excuses every earlier release, so the lever that works is written down. But it is phrased as a warning, not a remedy, it doesn't say the owner may create a labelled issue just to close it, and the decision detail doesn't mention it at all. The failure is safe: every PR goes to the owner, who can still merge by hand. Even so, auto-merge stays stuck, and the documented way out doesn't work. That is blocking under the parent spec's rule on getting out of a stuck state. The rename case (3) is an edge case. Cases (1) and (2) are the ones likely to happen.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:488: a `rollout-workflow` naming a file that doesn't exist (a typo such as rollout-watch.yml, or the old name after a rename) gets a 404, which becomes UNREAD_RELEASES. Every run then says '...couldn't be read: GitHub GET /actions/workflows/rollout-watch.yml/runs...: 404 ...; re-run the job', fails, and never holds or asks on the PR. That differs from `workflows`, whose misnamed files are caught with `misnamed` (git cat-file on the base) and recorded as a broken input. The same check against .github/workflows/<file> on the base would make it a final, named failure instead of a retry loop.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489: in both shipping callers, the watch has `concurrency: group: rollout-watch, cancel-in-progress: false` and runs for up to 100 minutes. GitHub keeps only one pending run per group, so a third merge cancels the second merge's queued watch. When auto-merge merges three PRs within one canary, the middle release is 'cancelled' and auto-merge stops until the owner re-runs it, and that re-run watches a commit that is no longer the latest rollout. The README could warn about this, or a cancelled run superseded by a later successful watch could count.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:489: 'successful push run' also counts runs that watched nothing. The watch exits 0 with no kubeconfig secret ('the watch is run by hand') and with no .sdlc/rollout.json. If the ROLLOUT_WATCH_KUBECONFIG secret is missing or expires, every App release reads as watched in releases_watched and in the decision text ('has a successful ... push run'), even though no Rollout gate ran.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
