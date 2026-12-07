@@ -477,14 +477,13 @@ async function releasesWatched(c, sus) {
       merged.push(...got.filter((p) => p.merged_at && p.merged_at >= since && p.number !== c.pr.number));
       if (got.length < 100 || String(got.at(-1).updated_at) < since) break;
     }
-    const byApp = [];
-    for (const p of merged) { const full = (await gh(`/pulls/${p.number}`)).json; if (full?.merged_by?.login === c.app?.login) byApp.push(full); }
-    if (!byApp.length) return { name, pass: true, detail: `The merge App has made no release since ${since}` };
     const runs = await pages(`/actions/workflows/${encodeURIComponent(file)}/runs?event=push&branch=${encodeURIComponent(base)}&created=${encodeURIComponent(`>=${since}`)}`, 'workflow_runs', 10);
-    const at = (p) => runs.filter((r) => r.head_sha === p.merge_commit_sha && r.event === 'push' && r.head_branch === base);
-    const unwatched = byApp.filter((p) => !at(p).some((r) => r.status !== 'completed' || r.conclusion === 'success')).map((p) => `#${p.number}`);
+    const watched = new Set(runs.filter((r) => r.event === 'push' && r.head_branch === base && (r.status !== 'completed' || r.conclusion === 'success')).map((r) => r.head_sha));
+    // Only a release with no such run is read in full, to see who merged it.
+    const unwatched = [];
+    for (const p of merged.filter((m) => !watched.has(m.merge_commit_sha))) if ((await gh(`/pulls/${p.number}`)).json?.merged_by?.login === c.app?.login) unwatched.push(`#${p.number}`);
     if (unwatched.length) return { name, pass: false, detail: `PR ${unwatched.join(', ')} was merged by the merge App with no successful ${file} push run at its merge commit (its watch was cancelled, failed or never ran): check that release, then re-run its watch` };
-    return { name, pass: true, detail: `Each release the merge App made since ${since} has a ${file} run at its merge commit (${byApp.map((p) => `#${p.number}`).join(', ')})` };
+    return { name, pass: true, detail: `Each release the merge App made since ${since} has a successful or running ${file} push run at its merge commit` };
   } catch (e) { return { name, pass: false, detail: `${UNREAD_RELEASES}: ${e.message.slice(0, 200)}` }; }
 }
 
@@ -769,7 +768,7 @@ export async function finish(out, answerPath) {
   }
   // The assessor's answer is shown only once a record of it is posted.
   if (posted) summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
-  else summary(`PR #${c.pr.number}: the decision couldn't be posted anywhere, so it isn't shown`);
+  else { summary(`PR #${c.pr.number}: the decision couldn't be posted anywhere, so it isn't shown`); note({ result: 'error', reason: "the decision couldn't be posted anywhere" }); }
   const broken = brokenInput(c);
   if (broken) { summary(broken); process.exitCode = 1; }
   // One line per posted decision, to count them by result and failed rule.

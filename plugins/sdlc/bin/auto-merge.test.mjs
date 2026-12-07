@@ -1092,11 +1092,13 @@ test('with the GITHUB_TOKEN quota used up, the ask, the hold and the decision ar
 });
 
 test("a decision posted nowhere doesn't show the assessor's answer", async () => {
-  const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['zebra-17'] }, prCommentStatus: 500, linearDownAfter: 1 });
+  const { fin, seen, lines } = await scenario({ answer: { decision: 'owner needed', reasons: ['zebra-17'] }, prCommentStatus: 500, linearDownAfter: 1 });
   assert.deepEqual([seen.prComments.length, seen.merges.length], [0, 0]);
   assert.equal(fin.code, 1);
   assert.doesNotMatch(fin.stdout, /zebra-17|risk assessor said/);
   assert.match(fin.stdout, /the decision couldn't be posted anywhere, so it isn't shown/);
+  // Nor does the run's outcome line.
+  assert.deepEqual([...new Set(lines.map((l) => [l.result, l.reason].join(': ')))], ["error: the decision couldn't be posted anywhere"]);
 });
 
 test('a PR into any branch but the default one is left to the owner, undecided', async () => {
