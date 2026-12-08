@@ -77,7 +77,7 @@ export async function list(flags) {
 }
 
 export async function release(key, flags) {
-  // A guard, not a lock: agents' calls can run as the owner's account (TRU-68).
+  // A guard, not a lock, until agents have their own account (README "Agent identity").
   if (process.env.CLAUDECODE) throw new Error('Only the owner releases holds, by hand, outside Claude Code: agents never release them');
   if (!key) throw new Error('Name the hold to release: holds.mjs release <KEY> (holds.mjs list shows them)');
   const c = await context(flags);

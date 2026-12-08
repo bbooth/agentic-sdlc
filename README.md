@@ -140,9 +140,9 @@ fails the job without counting toward the two re-asks: fix it and re-run.
 Holds can only be released on a repo a user owns: on an organization's
 repo every hold, a spec's included, is permanent, so don't opt one in.
 Agents never release holds (the constitution says so, and `release`
-refuses inside Claude Code), but their GitHub calls may run as your
-account, so until they have their own identity (TRU-68) leave auto-merge
-off.
+refuses inside Claude Code), but their GitHub calls run as your account
+until they have one of their own: set up "Agent identity" below before
+switching auto-merge on.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor
@@ -195,8 +195,9 @@ To opt a repo in:
    those. Private repos need a paid plan for this.
 3. Close the default branch to agents: a ruleset that needs the owner's
    review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
-   agents merge. Make the merge App that ruleset's one bypass actor, or
-   GitHub refuses its merges (405). Put required checks in a second ruleset
+   agents merge. Make the merge App and the Repository admin role (you) that
+   ruleset's only bypass actors, or GitHub refuses the App's merges (405);
+   "Agent identity" below has the ruleset in full. Put required checks in a second ruleset
    the App can't bypass. Any branch can post a check or status under the
    same name, so the job counts every failed one not re-run by its own job. Whoever can
    land a workflow on the default branch can read the Environment.
@@ -250,9 +251,10 @@ account of their own:
 2. Sign the agents in as it. For cloud sessions, sign in to GitHub as
    that account and connect it at https://claude.ai/connect-github in
    place of your own; the Claude GitHub App stays installed on the repos. For sessions on your own
-   machine, give them its token only: a `gh auth login` under
-   `GH_CONFIG_DIR=~/.config/gh-agent`, with that variable set in the
-   session's environment. Keep your own sign-in for what only you do:
+   machine, run them as another OS user (or a container) whose only
+   GitHub sign-in is the agent account: `gh auth login`, then
+   `gh auth setup-git` so `git push` uses it too, with an HTTPS remote and
+   no SSH key of yours, and its own git `user.name` and `user.email`. Keep your own sign-in for what only you do:
    merging, `holds.mjs release`, closing a suspension issue.
 3. Close the default branch to it with a ruleset (Settings, Rules,
    Rulesets) targeting the default branch: **Restrict updates**,
@@ -263,9 +265,13 @@ account of their own:
    while you and the merge App can. This is the ruleset Auto-merge step 3
    asks for; add the bypass entries if it exists.
 4. Check it from an agent session: `gh api user --jq .login` names the
-   agent account, a comment it posts shows that login, and
-   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on an open PR
-   is refused (GitHub names the ruleset).
+   agent account; a PR comment and a commit status
+   (`gh api repos/<owner>/<repo>/statuses/<sha> -f state=pending -f context=identity-check`)
+   show that login as their author; and both
+   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on an open PR and
+   `git push origin HEAD:<default branch>` are refused (GitHub names the
+   ruleset). Then check the other side: you can still merge that PR, and
+   the merge App's next auto-merge goes through.
 
 Agents still post to Linear as you; only the gate bot's Verify and
 Adversarial review comments count for Auto-merge (step 2 there).
