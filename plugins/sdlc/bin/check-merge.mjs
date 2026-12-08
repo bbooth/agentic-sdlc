@@ -176,10 +176,17 @@ export function gateComments(comments) {
     const stage = m && TITLE_STAGE[m[1].toLowerCase()];
     if (!stage || stage === 'merge') continue;
     const commit = second.match(/^- Inputs: .*?\bcommit ([0-9a-f]{7,40})\b/);
-    // The record the gate posted, so the branch's copy can be held to it.
-    const block = String(body).match(/\n```json\n([\s\S]*?)\n```/);
+    // The record the gate posted, so the branch's copy can be held to it:
+    // the block comment() ends with. Check details above it echo text an
+    // agent chose (a test command), and the record's own JSON escapes its
+    // newlines, so only the last such block is the gate's.
+    const text = String(body).trimEnd();
+    const open = '\n+++ Gate record\n\n```json\n';
+    const at = text.lastIndexOf(open);
     let record = null;
-    try { record = block ? JSON.parse(block[1]) : null; } catch { record = null; }
+    if (at >= 0 && text.endsWith('\n```\n\n+++')) {
+      try { record = JSON.parse(text.slice(at + open.length, -'\n```\n\n+++'.length)); } catch { record = null; }
+    }
     out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null, author, record });
   }
   return out;

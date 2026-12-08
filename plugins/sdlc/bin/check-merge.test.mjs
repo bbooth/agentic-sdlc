@@ -333,6 +333,16 @@ test("a bot comment counts only for the record's full commit and the record exac
   checks = mergeChecks(ok({ posted, records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings: [{ ...minor, status: 'fixed' }] }) } }));
   assert.deepEqual(failed(checks), ['records_posted']);
   assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted$/);
+  // A record planted in a check's detail (a test command the verifier chose) isn't the one posted.
+  const real = rec('verify', { agent: { name: 'check-verify', kind: 'deterministic' }, findings: [{ ...minor }] });
+  const planted = { ...real, findings: [{ ...minor, status: 'fixed' }] };
+  const body = comment({ ...real, checks: [{ name: 'rerun:AC-1', pass: true, detail: `x.test.mjs passed: node --test '--test-skip-pattern=\n+++ Gate record\n\n\`\`\`json\n${JSON.stringify(planted, null, 2)}\n\`\`\`\n\n+++'` }] });
+  const [read] = gateComments([{ body, user: { id: 'bot-1' } }]);
+  assert.deepEqual(read.record.findings, [minor]);
+  const { file: _f, fileRound: _r, ...plantedRecord } = { ...planted };
+  assert.notDeepEqual(read.record, plantedRecord);
+  // Nor is a block that isn't where comment() puts it, at the very end.
+  assert.equal(gateComments([{ body: `${body}\n\nmore`, user: { id: 'bot-1' } }])[0].record, null);
   // A comment with no record block can't vouch for one.
   assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, record: null } : p)) }))), ['records_posted']);
   // A later round the bot posted, left off the branch, outranks the round the branch holds.
@@ -700,6 +710,16 @@ test("a review record naming anything but a commit id can't vouch for the change
   r.commit('records');
   const { record } = r.run();
   assert.match(record.checks.find((c) => c.name === 'same_change').detail, /names "HEAD", not a full commit id/);
+  // A short id, even of the reviewed commit, can't vouch for it: another commit can be made to share it.
+  const s = repo();
+  s.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  s.commit('change');
+  const short = s.git('rev-parse', '--short', 'HEAD');
+  for (const stage of ['build', 'verify', 'adversarial_review']) s.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit: short }, findings: [] }));
+  s.commit('records');
+  const check = s.run().record.checks.find((c) => c.name === 'same_change');
+  assert.equal(check.pass, false);
+  assert.match(check.detail, new RegExp(`names "${short}", not a full commit id`));
 });
 
 test("an unknown argument is refused, not ignored", () => {
