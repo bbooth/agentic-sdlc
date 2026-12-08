@@ -28,6 +28,10 @@ on:
         description: The caller's Rollout watch workflow file (e.g. "rollout-watch.yaml"). A repo with .sdlc/rollout.json merges nothing without it, nor while a release the merge App made has no successful push run of it
         type: string
         default: ''
+      gate-bot:
+        description: The Linear user id of the gate bot, the repo variable SDLC_GATE_BOT. Only its Verify and Adversarial review comments count; empty merges nothing
+        type: string
+        default: ''
       switch:
         description: The kill switch, the repo variable SDLC_AUTO_MERGE. Unset or "on" leaves auto-merge on; any other value turns it off
         type: string
@@ -76,6 +80,7 @@ jobs:
       SDLC_AUTO_MERGE: ${{ inputs.switch }}
       SDLC_WORKFLOWS: ${{ inputs.workflows }}
       SDLC_ROLLOUT_WORKFLOW: ${{ inputs.rollout-workflow }}
+      SDLC_GATE_BOT: ${{ inputs.gate-bot }}
     defaults:
       run:
         working-directory: project

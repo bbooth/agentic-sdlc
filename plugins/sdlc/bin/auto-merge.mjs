@@ -21,7 +21,9 @@
 // MERGE_APP_KEY (the owner's GitHub App: it records the ask, the decision
 // and the hold, which only it can make count, and merges),
 // LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
-// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
+// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch),
+// SDLC_GATE_BOT (the Linear user id whose Verify and Adversarial review
+// comments alone count).
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -116,9 +118,10 @@ async function linear(query, variables) {
   return r.json.data;
 }
 
-// The ticket, its parent's spec and every comment body, or null.
+// The ticket, its parent's spec and every comment (`comments`, with its
+// author's id, and `bodies`), or null.
 export async function ticketFromLinear(id) {
-  const bodies = [];
+  const comments = [];
   let issue = null;
   let after = null;
   for (let i = 0; i < 20; i++) {
@@ -126,17 +129,17 @@ export async function ticketFromLinear(id) {
       id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
       parent { id identifier title description }
       history(first: 100) { nodes { fromParent { id } toParent { id } } pageInfo { hasNextPage } }
-      comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
+      comments(first: 100, after: $after) { nodes { body user { id } } pageInfo { hasNextPage endCursor } } } }`, { id, after });
     if (!data.issue) return null;
     // A parent set after creation is a moved parent, so the spec can't be trusted; null: history unread.
     const h = data.issue.history;
     const moved = !h || h.pageInfo?.hasNextPage ? null : h.nodes.some((n) => n.fromParent || n.toParent);
     issue = { ...data.issue, parentMoved: moved };
-    bodies.push(...issue.comments.nodes.map((n) => n.body));
+    comments.push(...issue.comments.nodes.map((n) => ({ body: n.body, user: n.user ? { id: n.user.id } : null })));
     if (!issue.comments.pageInfo.hasNextPage) break;
     after = issue.comments.pageInfo.endCursor;
   }
-  return { ...issue, bodies };
+  return { ...issue, comments, bodies: comments.map((c) => c.body) };
 }
 
 // Earlier decisions on this PR from the merge App's comments, judged again by today's rules.
@@ -540,7 +543,8 @@ async function decide(ctxIn, answer) {
     suspensions: sus,
     repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
-    posted: ticket ? gateComments(ticket.bodies) : undefined,
+    posted: ticket ? gateComments(ticket.comments) : undefined,
+    gateBot: env.SDLC_GATE_BOT,
   });
   record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), await releasesWatched(ctxIn, sus), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk', unanswered: !recorded && asked.mine && !assessment };
