@@ -1,0 +1,101 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-73",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-08T04:01:36.111Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "173f687f2641c57c443a8186920f3433a31034c8",
+    "verify_record": ".sdlc/records/TRU-73/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/verify-3.json says pass at 00bad4021a0c8628dbba02d41a803cbaa7ad5683"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 00bad4021a0c8628dbba02d41a803cbaa7ad5683"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 173f687f2641c57c443a8186920f3433a31034c8"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 173f687f2641c57c443a8186920f3433a31034c8"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "6 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [security] plugins/sdlc/bin/check-merge.mjs:245: a genuine bot Verify pass for an older commit counts for different code, and a later bot Verify fail for the merged code is ignored when it reuses the round number. Nothing ties the Verify record to the change being merged: same_change (line 465) binds only the Adversarial review commit, and byBot accepts any bot comment that matches the branch record. The `newer` rule (line 256) catches only a strictly higher round, and the round comes from the gate runner's --round flag (check-verify.mjs:171). Sequence: the bot posts Verify round 1 pass at commit A, and the branch keeps verify-1.json. The code changes to B. The Verify gate at B runs again with --round 1 and the bot posts 'Verify (fail) round 1' at B, or Verify at B never runs. The Adversarial review gate passes at B because check-review's priorGate reads a verify file the agent supplies: an ignored or uncommitted file locally, or a commit later dropped by force-push, since recordEditsSince only walks current history. The bot posts that Adversarial review. Result: verify-1 (pass at A) plus adversarial_review-1 (pass at B) gives records_posted, verify_passed and same_change "
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:245: a genuine bot Verify pass for an older commit counts for different code, and a later bot Verify fail for the merged code is ignored when it reuses the round number. Nothing ties the Verify record to the change being merged: same_change (line 465) binds only the Adversarial review commit, and byBot accepts any bot comment that matches the branch record. The `newer` rule (line 256) catches only a strictly higher round, and the round comes from the gate runner's --round flag (check-verify.mjs:171). Sequence: the bot posts Verify round 1 pass at commit A, and the branch keeps verify-1.json. The code changes to B. The Verify gate at B runs again with --round 1 and the bot posts 'Verify (fail) round 1' at B, or Verify at B never runs. The Adversarial review gate passes at B because check-review's priorGate reads a verify file the agent supplies: an ignored or uncommitted file locally, or a commit later dropped by force-push, since recordEditsSince only walks current history. The bot posts that Adversarial review. Result: verify-1 (pass at A) plus adversarial_review-1 (pass at B) gives records_posted, verify_passed and same_change all pass. I reproduced this by calling mergeChecks() with a bot verify-fail comment at B, round 1: records_posted returned 'Each record matches its gate comment'. Fix: require exactChange(base, records.verify.inputs.commit) to equal the head change, and fail when any bot comment for a judging stage at the same or a higher round carries a record different from the branch's. The bot's Adversarial review record could also be required to cite the branch's Verify file and commit in its verify_passed check.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Real at the merge decision, but it is narrower than claimed in one place. At 173f687, mergeChecks checks Verify only through recordChecks' verify_passed (it passes on result alone), byBot (lines 245-246) and `newer` (only rounds strictly higher than the branch's). same_change is built in gather() from records.adversarial_review.inputs.commit alone. Nothing compares records.verify.inputs.commit, or the Adversarial review record's inputs.verify_record or its verify_passed detail, with the head change or with the branch's Verify file. The only place Verify is tied to code is check-review's priorGate same_code check, at review time, and that reads whatever the latest verify-N.json is in the reviewer's working tree. It never checks that this record was posted by the bot. Scratch reproduction: I called mergeChecks() at 173f687 with these inputs. Branch records: verify-1 (pass at commit A) and adversarial_review-1 (pass at commit B, naming verify-2.json). Bot comments: Verify pass r1 at A, Verify fail r1 at B, Adversarial review pass r1 at B. sameChange passed in. Result: verify_passed, adversarial_review_passed, same_change and records_posted all passed ('Each record matches its gate comment on TRU-1'). Where it is weaker than claimed: (1) check-verify --write opens the file with flag 'wx' (check-verify.mjs, writeFileSync). So a bot run that writes into a checkout already holding verify-1.json fails instead of posting a same-round fail. The same-round-fail path needs the round to be chosen by the agent (it is today: the agent passes --round per verify-ticket SKILL step 6) or a run without --write. The 'Verify at B never runs' path doesn't depend on this. (2) Dropping the fake verify-2 commit by force-push leaves same_change needing commit B to still be in the CI clone (exactChange returns null otherwise). The agent can keep B reachable on another ref. If B is reachable from HEAD instead, recordEditsSince reports verify-2 as removed. Whether the bot's future CI run (TRU-68, not built yet; README says nothing merges until it exists) reads an agent-supplied Verify file can't be shown either way from this code, so I can't refute it. Pre-existing versus introduced: the missing Verify-to-head binding and the strict-higher-round rule were already in check-merge before TRU-73. Back then any comment counted, so the gap didn't matter. T-1 makes bot comments the trust root, and this gap is what lets a Verify result the bot never produced for the merged code (an agent-written verify record that the bot's review relied on, or a stale bot pass) satisfy auto-merge. That defeats the parent's purpose, so it stands as blocking for AC-1's intent.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:256: the later-round rule only sees bot comments still on the issue. If the owner's Linear account can delete other users' comments (a workspace admin can; I have not confirmed this for the owner), an agent using the owner token can delete a later bot Verify or Adversarial review fail comment, leave that round's record off the branch, and let the older bot pass count. Linear only lets the author edit a comment, so editing it is not a route; deleting it is, and nothing here detects a deletion. Closing this probably needs the bot's own trail (for example the gate run's CI log or an append-only store), which belongs to later TRU-68 tasks.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:240: Build records still count when a comment posted with the owner token matches them. An agent can add a build-N.json with no findings and post a matching 'Gate: Build (pass)' comment as the owner, and no_open_findings (line 292) and build_passed trust it. This is in line with AC-1, which names only Verify and Adversarial review. It is noted so a later TRU-68 task covers Build, or puts in writing that Build may be agent-posted.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:252: when a gate bot comment has no record block, the detail says the branch record \"isn't the record the gate bot posted\", as if the two records differed. A Verify comment that ends with only `Record: <path>` hits this (probed with gateComments plus mergeChecks). That is how today's Verify and Adversarial review comments on TRU-73 are written: agents shorten the comment and leave out comment()'s JSON block, even though the skills say to post the output. Once the bot posts the same way, every PR goes to the owner, and the owner can't tell 'the comment carries no record' from 'the record was edited'. Fix: say when a bot comment has no record block, and state in README/verify-ticket/review-ticket that the bot's comment must be the gate's --comment output as is, with the record block.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:466: gather() now treats an Adversarial review record with a short commit as a failed same_change. The detail says it names \"<sha7>\", not a full commit id, but not what to do: re-run Adversarial review with a plugin that records full commits. This catches every ticket whose review ran under a plugin release from before this change (old records mixed with new; a session's plugin can lag main). It fails closed. Elsewhere, short ids keep working: check-pr at the booking, lab-notebook and sdlc-board pins (a2cc340, 79f54ed, 46298f1) uses the commit only through git (fingerprint, diff); priorGate's git diff takes either length; the sdlc-board server reads only the `### Gate:` heading, not commit; the comment regex accepts 7 to 40 hex. None of the three consumer repos calls auto-merge.yaml, so only the self caller is affected.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:108-112: the new paragraph says nothing merges until the bot posts, but not that this covers today's workflow. Agents post Verify and Adversarial review comments through the Linear connector as the owner (every TRU-73 comment's author is the owner's user), so after the self caller is re-pinned, no ticket PR auto-merges until TRU-68's CI posting lands. It also doesn't say that a bot comment counts only when the branch's record file is byte-for-byte the one the bot posted (a gate run again locally with a new recorded_at won't match), or that a record whose commit is short never counts. With SDLC_AUTO_MERGE off, the switched_on check makes the decision non-final, so nothing is held (auto-merge.mjs:180). Keeping it off avoids the holds; with it on, every ticket PR's ticket, change and spec keys would be held and need a manual release. Worth one sentence each in the upgrade note.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
