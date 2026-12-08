@@ -1,0 +1,109 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-73",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-08T04:16:56.032Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "9f327c17973a8fc386fdf0af8fa6356166d8809d",
+    "build_record": ".sdlc/records/TRU-73/build-4.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/build-4.json says pass at 9f9873a"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 9f9873a"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 9f327c17973a8fc386fdf0af8fa6356166d8809d"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 9f327c17973a8fc386fdf0af8fa6356166d8809d"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "5 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "4 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count passed: node --test --test-name-pattern=\"^only the gate bot user\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate passed: node --test --test-name-pattern=\"names each gate$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it passed: node --test --test-name-pattern=\"^a bot comment counts only for the record\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a review record naming anything but a commit id can't vouch for the change passed: node --test --test-name-pattern=\"^a review record naming anything but a commit id\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "2 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:266: Suppose the bot posts two round-1 Verify passes, one at A and one at B, and the branch holds the round-1 pass at B. The run fails, which is correct, but the detail reads 'The gate bot posted a result the branch doesn't hold: Verify round 1 (pass)'. The branch does hold a round-1 pass, and the message does not name the commit of the extra comment, so the owner can't tell which comment blocked the merge. No test covers this duplicate same-result case. Only the reused-round fail case is tested."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:474: The same_change detail says 'isn't in this repo's history', but exactChange only checks that the object exists (git cat-file -e). I saw a Verify commit reachable only through a tag pass. This is harmless, because the binding is the equality of the change hash, but the wording does not match what is checked."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count: ok 1, pass 1. It fails when the c.author===bot check is removed from byBot.",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate: ok 1, pass 1. Nothing merges, and the detail names Verify and Adversarial review. It fails when the author check is removed.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it: ok 1, pass 1. It fails when the 'newer' (same or later round bot result) message is removed.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:a review record naming anything but a commit id can't vouch for the change: ok 1, pass 1. With Verify at an older change and the review at a newer one, same_change fails. The test fails when the Verify binding in gather() is removed.",
+    "AC-1 e2e check-merge.mjs CLI on scratch git repos (AR2 sequence and variants), my own script under /tmp/claude-0/s/v73-4/scr: AR2: result fail (same_change plus records_posted 'Verify round 1 (fail)'). The variant where Verify never ran at B: fail on same_change. With the owner posting Verify and Adversarial review: fail, and the detail names both gates. All bot comments: pass. Rebased with Verify at the pre-rebase commit: pass, and once that commit is pruned, fail."
+  ]
+}
