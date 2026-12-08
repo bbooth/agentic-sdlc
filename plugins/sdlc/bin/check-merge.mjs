@@ -227,12 +227,13 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
     // Verify and Adversarial review judge the work, so only the gate bot,
     // which only the default branch's CI can post as, may post them.
     const unbotted = BOT_STAGES.filter((st) => records[st] && !unposted.includes(st)).filter((st) => !(posted ?? []).some((c) => matches(st, c) && bot && c.author === bot));
-    add('records_posted', Boolean(posted) && Boolean(bot) && unposted.length === 0 && unbotted.length === 0,
-      !posted ? `${ticket}'s gate comments couldn't be read`
-        : unposted.length ? `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}`
-          : !bot ? 'No gate bot user is set (repo variable SDLC_GATE_BOT), so no Verify or Adversarial review comment can count'
-            : unbotted.length ? `No comment from the gate bot user on ${ticket} for ${unbotted.map((st) => STAGE_TITLES[st]).join(', ')}`
-              : `Each record matches its gate comment on ${ticket}`);
+    const said = [
+      unposted.length && `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}`,
+      !bot ? 'No gate bot user is set (repo variable SDLC_GATE_BOT), so no Verify or Adversarial review comment can count'
+        : unbotted.length && `No comment from the gate bot user on ${ticket} for ${unbotted.map((st) => STAGE_TITLES[st]).join(', ')}`,
+    ].filter(Boolean);
+    add('records_posted', Boolean(posted) && said.length === 0,
+      !posted ? `${ticket}'s gate comments couldn't be read` : said.length ? said.join('; ') : `Each record matches its gate comment on ${ticket}`);
   }
   // A record is only ever added: an edited one can say anything.
   add('records_append_only', recordEdits.length === 0, recordEdits.length ? `Gate records changed after they were written: ${list(recordEdits)}` : 'Every gate record was added and never changed');
@@ -483,7 +484,7 @@ function main(argv) {
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
       checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required ?? [], workflowRuns: ci.workflow_runs ?? [], capped: ci.capped ?? [], pr }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
-      gateBot: flags['gate-bot'] ?? process.env.SDLC_GATE_BOT,
+      gateBot: flags['gate-bot'] || process.env.SDLC_GATE_BOT,
       suspensions: Array.isArray(held) ? held : undefined,
     }), flags);
   } catch (e) {

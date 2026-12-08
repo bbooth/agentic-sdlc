@@ -299,6 +299,10 @@ test('only the gate bot user\'s Verify and Adversarial review comments count', (
   }
   const one = mergeChecks(ok({ posted: by('owner-1', ['adversarial_review']) }));
   assert.match(one.find((c) => c.name === 'records_posted').detail, /for Adversarial review$/);
+  // A missing comment and one by another user: the decision names both.
+  const mixed = mergeChecks(ok({ posted: by('owner-1', ['adversarial_review']).filter((p) => p.stage !== 'verify') }));
+  assert.deepEqual(failed(mixed), ['records_posted']);
+  assert.match(mixed.find((c) => c.name === 'records_posted').detail, /No gate comment on TRU-6 matches verify .*; No comment from the gate bot user on TRU-6 for Adversarial review$/);
   // Build runs in the author's session, so its comment counts whoever posted it.
   assert.deepEqual(failed(mergeChecks(ok({ posted: by('owner-1', ['build']) }))), []);
   // A bot comment for another commit than the record's is no match either.
