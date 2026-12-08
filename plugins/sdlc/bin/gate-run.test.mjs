@@ -202,7 +202,7 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   assert.deepEqual([...jobs.judge.matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]), ['CLAUDE_CODE_OAUTH_TOKEN']);
   assert.match(jobs.judge, /environment: \$\{\{ inputs\.judge-environment \}\}/);
   assert.doesNotMatch(jobs.judge, /github\.token|GH_TOKEN/);
-  // The record is the gate's output, not a file in the checkout, and tests it re-runs can't set outputs.
+  // The record is the gate's output, not a file in the checkout; re-run tests aren't handed GITHUB_OUTPUT.
   assert.doesNotMatch(jobs.judge, /--write/);
   assert.match(jobs.judge, /env -u GITHUB_OUTPUT .*check-verify\.mjs.*\n.* > "\$WORK\/record\.json"/);
   for (const name of ['prepare', 'post']) assert.match(jobs[name], /runs-on: ubuntu-latest\n    environment: \$\{\{ inputs\.environment \}\}/, name);

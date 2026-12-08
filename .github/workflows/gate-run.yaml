@@ -160,7 +160,8 @@ jobs:
             exit 1
           fi
           # The record is what the gate prints, never a file the branch could plant; the
-          # tests it re-runs get no GITHUB_OUTPUT, and only its own 0 or 1 is a judgment.
+          # tests it re-runs aren't handed GITHUB_OUTPUT (they can still find its file: branch
+          # code can bend this job), and only its own 0 or 1 is a judgment.
           set +e
           SDLC_CONFIG="$WORK/config.json" env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
             --verification "$WORK/verification.json" --base "origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
