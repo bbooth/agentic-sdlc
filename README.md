@@ -236,6 +236,40 @@ comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
 
+## Agent identity
+
+Agents must not act on GitHub as the owner. Every check that means "the
+owner did this" (a hold release, a closed suspension issue, the owner's
+re-run of a workflow, a merge to the default branch) reads the GitHub
+user, so an agent signed in as the owner passes them all. Give agents an
+account of their own:
+
+1. Create a GitHub account for agents, with two-factor sign-in on. Invite
+   it to each pipeline repo as a collaborator with the **Write** role,
+   never Maintain or Admin.
+2. Sign the agents in as it. For cloud sessions, connect that account at
+   claude.ai (Settings, GitHub) in place of your own, and install the
+   Claude GitHub App for it on the repos. For sessions on your own
+   machine, give them its token only: a `gh auth login` under
+   `GH_CONFIG_DIR=~/.config/gh-agent`, with that variable set in the
+   session's environment. Keep your own sign-in for what only you do:
+   merging, `holds.mjs release`, closing a suspension issue.
+3. Close the default branch to it with a ruleset (Settings, Rules,
+   Rulesets) targeting the default branch: **Restrict updates**,
+   **Restrict deletions**, **Block force pushes** and **Require a pull
+   request before merging**. Its bypass list is the **Repository admin**
+   role (you) and the merge App, nothing else. The agent account, with
+   Write, then can't merge a PR into the default branch or push to it,
+   while you and the merge App can. This is the ruleset Auto-merge step 3
+   asks for; add the bypass entries if it exists.
+4. Check it from an agent session: `gh api user --jq .login` names the
+   agent account, a comment it posts shows that login, and
+   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on an open PR
+   fails with 405 ("Repository rule violations found").
+
+Agents still post to Linear as you; only the gate bot's Verify and
+Adversarial review comments count for Auto-merge (step 2 there).
+
 ## What a project keeps
 
 A project's own settings live under its `.sdlc/`. The plugin's

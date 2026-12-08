@@ -135,6 +135,9 @@ owner merges the result. Everything goes in one PR.
     - create the `no-ticket` label, and `breaking-ok` if CI reads it;
     - for auto-merge, README "Auto-merge" steps 1 to 3 and 5: the merge App,
       the secrets and Environment, and the two rulesets;
+    - README "Agent identity": invite the agent account with Write and
+      add the default branch's ruleset, so agents can't merge or push
+      there;
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
     Don't merge it: the owner does.
