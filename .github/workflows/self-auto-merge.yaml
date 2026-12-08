@@ -20,7 +20,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   auto-merge:
-    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@f3134072ee98e9e71a32087961c51bcec985616f
+    uses: bbooth/agentic-sdlc/.github/workflows/auto-merge.yaml@84c7fcc282d2058863b7905ffeb2fd31584517c6
     permissions:
       contents: read
       checks: read
@@ -29,9 +29,11 @@ jobs:
       pull-requests: write
       issues: write
     with:
-      sdlc-ref: f3134072ee98e9e71a32087961c51bcec985616f
+      sdlc-ref: 84c7fcc282d2058863b7905ffeb2fd31584517c6
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
       branch: ${{ inputs.branch }}
+      # CI and the PR review gate run on every PR; no .sdlc/rollout.json, so no rollout-workflow.
+      workflows: ci.yaml gate.yaml
       switch: ${{ vars.SDLC_AUTO_MERGE }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
     secrets:
