@@ -65,7 +65,8 @@ permissions:
 
 jobs:
   prepare:
-    runs-on: ${{ inputs.runner }}
+    # The keys' jobs never share a runner the judge may have left something on.
+    runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     timeout-minutes: 10
     outputs:
@@ -158,20 +159,21 @@ jobs:
             echo "The verifier gave no usable answer: nothing to judge."
             exit 1
           fi
+          # The record is what the gate prints, never a file the branch could plant; the
+          # tests it re-runs get no GITHUB_OUTPUT, and only its own 0 or 1 is a judgment.
           set +e
-          SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
-            --verification "$WORK/verification.json" --base "origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" --write > "$WORK/gate.out"
+          SDLC_CONFIG="$WORK/config.json" env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
+            --verification "$WORK/verification.json" --base "origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Verify gate exited $code."
-          file=".sdlc/records/$TICKET/verify-$ROUND.json"
-          if [ "$code" -gt 1 ] || [ ! -f "$file" ]; then exit 1; fi
-          echo "record=$(base64 -w0 "$file")" >> "$GITHUB_OUTPUT"
+          if [ "$code" -gt 1 ] || ! node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$WORK/record.json"; then exit 1; fi
+          echo "record=$(base64 -w0 "$WORK/record.json")" >> "$GITHUB_OUTPUT"
 
   post:
     needs: [prepare, judge]
     if: always() && needs.prepare.result == 'success'
-    runs-on: ${{ inputs.runner }}
+    runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     timeout-minutes: 10
     outputs:

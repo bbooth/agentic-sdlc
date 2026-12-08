@@ -152,6 +152,16 @@ test('a branch that moved before the post gets a failing record naming both comm
   }
 });
 
+test('a refused ref update on a branch that hasn\'t moved is an error, not a failing record', async () => {
+  const api = await fakeApis({ refStatus: 422 });
+  const r = await run('post', api, { RECORD: b64(verifyRecord('pass')) });
+  api.server.close();
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /refused the record commit \(422\) though the branch hasn't moved/);
+  assert.equal(posted(api.seen).length, 0);
+  assert.equal(r.outputs.result, 'error');
+});
+
 test('no record, or one for another run, posts a failing record and commits nothing', async () => {
   for (const [env, why] of [
     [{ JUDGE: 'failure', RECORD: '' }, /the judge job ended failure/],
@@ -192,6 +202,10 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   assert.deepEqual([...jobs.judge.matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]), ['CLAUDE_CODE_OAUTH_TOKEN']);
   assert.match(jobs.judge, /environment: \$\{\{ inputs\.judge-environment \}\}/);
   assert.doesNotMatch(jobs.judge, /github\.token|GH_TOKEN/);
+  // The record is the gate's output, not a file in the checkout, and tests it re-runs can't set outputs.
+  assert.doesNotMatch(jobs.judge, /--write/);
+  assert.match(jobs.judge, /env -u GITHUB_OUTPUT .*check-verify\.mjs.*\n.* > "\$WORK\/record\.json"/);
+  for (const name of ['prepare', 'post']) assert.match(jobs[name], /runs-on: ubuntu-latest\n    environment: \$\{\{ inputs\.environment \}\}/, name);
   for (const name of ['prepare', 'post', 'log']) {
     // Their only checkout is agentic-sdlc's, at the pinned ref.
     const checkouts = jobs[name].split('actions/checkout@').slice(1);

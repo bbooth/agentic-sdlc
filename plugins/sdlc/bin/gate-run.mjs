@@ -133,6 +133,7 @@ async function post() {
       if (sha) { r = got.r; move = true; console.log(`Recorded at ${sha}`); }
       else {
         const later = await headOf(run.branch);
+        if (later === run.head) throw new Error('GitHub refused the record commit (422) though the branch hasn\'t moved');
         r = failed(got.r, run, { name: 'head_unmoved', pass: false, detail: `The branch moved from ${run.head} to ${later} as the record was added` }, { moved_to: later });
       }
     }

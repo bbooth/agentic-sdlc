@@ -302,7 +302,8 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
    can read them. A run started from another branch gets neither
    Environment and fails before it judges.
 
-The judge runs on the caller's runner with what it has installed
+`prepare` and `post` always run on GitHub's runners, so they never
+share a machine the judge used. The judge runs on the caller's runner with what it has installed
 (GitHub's runners have Docker, Go, Node and Rust); what it can't run, the
 verifier marks unverified. Branch code in the judge can still bend
 anything in that job, the gate script and its record included: it can't
