@@ -332,7 +332,7 @@ test("a bot comment counts only for the record's full commit and the record exac
   const posted = postedFor({ ...ok().records, adversarial_review: rec('adversarial_review', { findings: [minor] }) });
   checks = mergeChecks(ok({ posted, records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings: [{ ...minor, status: 'fixed' }] }) } }));
   assert.deepEqual(failed(checks), ['records_posted']);
-  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted; /);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted$/);
   // A record planted in a check's detail (a test command the verifier chose) isn't the one posted.
   const real = rec('verify', { agent: { name: 'check-verify', kind: 'deterministic' }, findings: [{ ...minor }] });
   const planted = { ...real, findings: [{ ...minor, status: 'fixed' }] };
@@ -728,6 +728,10 @@ test("a review record naming anything but a commit id can't vouch for the change
   const unverified = v.run().record.checks.find((c) => c.name === 'same_change');
   assert.equal(unverified.pass, false);
   assert.equal(unverified.detail, `The change differs from the one Verify passed at ${verifiedAt}`);
+  // A Verify commit that isn't in the history says so.
+  v.write('.sdlc/records/TRU-9/verify-2.json', JSON.stringify({ stage: 'verify', ticket: 'TRU-9', round: 2, result: 'pass', inputs: { commit: 'f'.repeat(40) }, findings: [] }));
+  v.commit('made-up verify');
+  assert.equal(v.run().record.checks.find((c) => c.name === 'same_change').detail, `The commit Verify passed, ${'f'.repeat(40)}, isn't in this repo's history`);
   // A short id, even of the reviewed commit, can't vouch for it: another commit can be made to share it.
   const s = repo();
   s.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');

@@ -256,7 +256,8 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
     // A later round the bot posted outranks the branch's: dropping it can't bring back an older pass.
     // Nor can another bot result for the same round, such as a fail that reused the number.
     const newer = BOT_STAGES.filter((st) => records[st]).flatMap((st) => (posted ?? [])
-      .filter((c) => c.stage === st && bot && c.author === bot && (c.round > records[st].round || (c.round === records[st].round && !(c.record && asWritten(c.record) === asWritten(records[st])))))
+      // A same-round comment for this very result that doesn't match is already named above.
+      .filter((c) => c.stage === st && bot && c.author === bot && (c.round > records[st].round || (c.round === records[st].round && !(c.record && asWritten(c.record) === asWritten(records[st])) && (c.result !== records[st].result || !unbotted.includes(st)))))
       .map((c) => [st, c.round, c.result]));
     const said = [
       unposted.length && `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}`,
@@ -469,8 +470,9 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
     pr, base, head, ticket, changes, records, problems, inputs,
     rollout: rolloutText ? JSON.parse(rolloutText) : null,
     sameChange: !reviewed ? (named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a full commit id: run the gate again with the current plugin, which records the full one` } : undefined)
-      : !verified ? { name: 'same_change', pass: false, detail: `The Verify record names "${records.verify?.inputs?.commit}", not a full commit id: run the gate again with the current plugin, which records the full one` }
-        : exactChange(base, verified) !== change ? { name: 'same_change', pass: false, detail: `The change differs from the one Verify passed at ${verified}` }
+      : !verified ? { name: 'same_change', pass: false, detail: records.verify ? `The Verify record names "${records.verify.inputs?.commit}", not a full commit id: run the gate again with the current plugin, which records the full one` : 'No Verify record: the change was never verified' }
+        : !exactChange(base, verified) ? { name: 'same_change', pass: false, detail: `The commit Verify passed, ${verified}, isn't in this repo's history` }
+          : exactChange(base, verified) !== change ? { name: 'same_change', pass: false, detail: `The change differs from the one Verify passed at ${verified}` }
           : sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change }),
     recordEdits: recordEditsSince(mergeBase),
   };
