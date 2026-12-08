@@ -28,5 +28,8 @@ bot posted it, for the head it records.
 ## Consequences
 
 The owner sets up a Linear bot user and two Environments per repo. The
-judge job still runs branch code, which can bend what the verifier says;
-it can't post, commit or read the keys, and Adversarial review looks for it.
+judge job still runs branch code, so the branch can bend anything in that
+job: the verifier's answer, the gate script, the config it reads and the
+record it hands on. What the bot posts is only as good as that job. The
+branch can't post, commit or read the keys itself, and Adversarial review
+reads the diff for code that tampers with the judge.

@@ -304,9 +304,11 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
 
 The judge runs on the caller's runner with what it has installed
 (GitHub's runners have Docker, Go, Node and Rust); what it can't run, the
-verifier marks unverified. Branch code in the judge could still bend the
-verifier's answer or the record it hands on: it can't post or commit
-anything itself, and Adversarial review reads the diff for exactly that.
+verifier marks unverified. Branch code in the judge can still bend
+anything in that job, the gate script and its record included: it can't
+post or commit anything itself, and Adversarial review reads the diff
+for exactly that. A run refused in `prepare` posts nothing; its reason is
+in the log.
 
 ## What a project keeps
 

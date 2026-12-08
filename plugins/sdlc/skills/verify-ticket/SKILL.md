@@ -36,8 +36,10 @@ default branch:
 It picks the round, commits the record, posts the comment as the gate
 bot and moves the Stage label itself: don't post, commit or relabel
 anything for it. Read the outcome from the ticket's new comment. A run
-that fails before it judges (setup, the branch moved) posts why; fix
-that and start it again, and it takes the next round.
+the judge or the post refuses (the branch moved, no usable answer) posts
+a failing record saying why. One refused at the start (the bot's key, the
+Stage label, no **Covers:** line) posts nothing: its reason is in the
+run's log and its `sdlc-gate-run` line. Fix it and start it again.
 
 ## Steps
 
