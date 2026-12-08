@@ -247,9 +247,9 @@ account of their own:
 1. Create a GitHub account for agents, with two-factor sign-in on. Invite
    it to each pipeline repo as a collaborator with the **Write** role,
    never Maintain or Admin.
-2. Sign the agents in as it. For cloud sessions, connect that account at
-   claude.ai (Settings, GitHub) in place of your own, and install the
-   Claude GitHub App for it on the repos. For sessions on your own
+2. Sign the agents in as it. For cloud sessions, sign in to GitHub as
+   that account and connect it at https://claude.ai/connect-github in
+   place of your own; the Claude GitHub App stays installed on the repos. For sessions on your own
    machine, give them its token only: a `gh auth login` under
    `GH_CONFIG_DIR=~/.config/gh-agent`, with that variable set in the
    session's environment. Keep your own sign-in for what only you do:
@@ -265,7 +265,7 @@ account of their own:
 4. Check it from an agent session: `gh api user --jq .login` names the
    agent account, a comment it posts shows that login, and
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on an open PR
-   fails with 405 ("Repository rule violations found").
+   is refused (GitHub names the ruleset).
 
 Agents still post to Linear as you; only the gate bot's Verify and
 Adversarial review comments count for Auto-merge (step 2 there).
