@@ -101,7 +101,21 @@ be deleted and any on a hold context holds, so removing the label or
 comments doesn't lift it. Records not under the ticket's identifier go to
 the owner, and so does a ticket with no parent, or whose parent changed
 after it was created (agents can edit Linear, so the spec it names can't be
-trusted). Each decision is a `merge` gate record on the PR and the ticket;
+trusted). Verify and Adversarial review judge the work, so their gate
+comments count only when the repo's gate bot user posted them (the
+variable `SDLC_GATE_BOT`): agents post to Linear as the owner, so a comment
+of the owner's could be an agent's own. Such a comment must be the gate's
+`--comment` output as it is, name the full commit, and carry the branch's
+record byte for byte; any other result the bot posted for that stage, at
+the same or a later round, must not be missing from the branch, and the
+Verify record must be for the same change as the review. Records that name
+a short commit, as gates before this one wrote, never count: run the gate
+again with the current plugin. Build comments still count from anyone, as
+Build runs in the author's session. Comments posted by the owner's user
+today, by agents or not, mean nothing merges. With no gate bot set, or
+before the bot has posted (Verify and Adversarial review in CI, TRU-68),
+nothing merges and every ticket PR is held for the owner: keep
+`SDLC_AUTO_MERGE` off until then. Each decision is a `merge` gate record on the PR and the ticket;
 one a re-run can change (a failed check, an unreadable ticket, an App that
 couldn't merge, GitHub answering a merge with 409 or 5xx, no usable answer
 from the assessor) asks no one and holds nothing, and fails the job. After
@@ -187,7 +201,13 @@ To opt a repo in:
    installation, not only Save).
    Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
    rollout watch.
-2. Add the variable `SDLC_MERGE_APP_ID` and the secret `LINEAR_API_KEY`.
+2. Add the variables `SDLC_MERGE_APP_ID` and `SDLC_GATE_BOT` (the Linear
+   user id of the gate bot: a member of the Linear workspace that no session
+   signs in as, posting with a personal API key, since an OAuth app's
+   comments carry no user; `query { viewer { id } }` with its key gives
+   the id. Pass it to the caller's `gate-bot` input; a caller pinned before
+   that input existed must move its pin first) and the secret
+   `LINEAR_API_KEY`.
    Create the Environment `sdlc-auto-merge`, its deployment branches set to
    the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
    App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).

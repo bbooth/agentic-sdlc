@@ -5,12 +5,14 @@
 // say "owner needed". Exits 0 for "low risk", 1 for "owner needed".
 //
 //   node bin/check-merge.mjs --pr pr.json --checks checks.json --gate-comments comments.json
-//        --suspensions issues.json
+//        --suspensions issues.json [--gate-bot <Linear user id>]
 //        [--assessment answer.json] [--switch off] [--base origin/main] [--round N] [--comment]
 //
 // `pr.json` is the PR from GitHub's REST API, `checks.json` the head's
-// { check_runs, statuses }, `comments.json` the ticket's comment bodies and
-// `issues.json` the repo's suspension issues.
+// { check_runs, statuses }, `comments.json` the ticket's comments ({ body,
+// user: { id } } as Linear gives them) and `issues.json` the repo's
+// suspension issues. The gate bot, whose comments alone count for Verify
+// and Adversarial review, is --gate-bot or the env's SDLC_GATE_BOT.
 // auto-merge.mjs gathers them in CI. Run it standing on the PR's
 // head with the base fetched, and SDLC_CONFIG pointing at CI's copy of the
 // base branch's config, which it checks against the base; rollout.json is
@@ -156,13 +158,17 @@ export function checksAtHead({ checkRuns = [], statuses = [], ignore = () => fal
   return { count, pending, failing, capped, unmatched, ...(required ? { required } : {}) };
 }
 
+const BOT_STAGES = ['verify', 'adversarial_review'];
 const TITLE_STAGE = Object.fromEntries(Object.entries(STAGE_TITLES).map(([k, v]) => [v.toLowerCase(), k]));
 // The gate results posted on the ticket, from each comment's heading and
 // Inputs line as comment() writes them: a gate comment may leave out the
-// record block, never those.
-export function gateComments(bodies) {
+// record block, never those. Each is a body, or Linear's { body, user }
+// node, whose user id is the comment's author.
+export function gateComments(comments) {
   const out = [];
-  for (const body of bodies) {
+  for (const c of comments) {
+    const body = typeof c === 'string' ? c : c?.body ?? '';
+    const author = typeof c === 'string' ? null : c?.user?.id ?? null;
     // Only a comment that opens with the heading: one quoted inside another
     // comment, such as a merge record's details, is no gate's result.
     const [first, second = ''] = String(body).split('\n');
@@ -170,11 +176,25 @@ export function gateComments(bodies) {
     const stage = m && TITLE_STAGE[m[1].toLowerCase()];
     if (!stage || stage === 'merge') continue;
     const commit = second.match(/^- Inputs: .*?\bcommit ([0-9a-f]{7,40})\b/);
-    out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null });
+    // The record the gate posted, so the branch's copy can be held to it:
+    // the block comment() ends with. Check details above it echo text an
+    // agent chose (a test command), and the record's own JSON escapes its
+    // newlines, so only the last such block is the gate's.
+    const text = String(body).trimEnd();
+    const open = '\n+++ Gate record\n\n```json\n';
+    const at = text.lastIndexOf(open);
+    let record = null;
+    if (at >= 0 && text.endsWith('\n```\n\n+++')) {
+      try { record = JSON.parse(text.slice(at + open.length, -'\n```\n\n+++'.length)); } catch { record = null; }
+    }
+    out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null, author, record });
   }
   return out;
 }
 
+const FULL = /^[0-9a-f]{40}$/;
+// A record as the gate wrote it, without what reading it from the branch added.
+const asWritten = (r) => { const { file, fileRound, ...rest } = r ?? {}; return JSON.stringify(rest); };
 const sameCommit = (a, b) => /^[0-9a-f]{7,40}$/.test(String(a)) && /^[0-9a-f]{7,40}$/.test(String(b)) && (a.startsWith(b) || b.startsWith(a));
 
 // `changes` is [{ file, lines, deleted? }] against the base; `records` maps
@@ -185,9 +205,10 @@ const sameCommit = (a, b) => /^[0-9a-f]{7,40}$/.test(String(a)) && /^[0-9a-f]{7,
 // or that were on the base and changed; `problems` are failed checks the
 // script itself found (a config or base that isn't the PR's).
 // `checks` is checksAtHead() for the head, `posted` the ticket's
-// gateComments(), and `suspensions` the repo's suspension issues
+// gateComments(), `gateBot` the Linear user id whose comments alone count
+// for the judging gates, and `suspensions` the repo's suspension issues
 // ({ number, state, closedBy: { login, type } }); any left out fails.
-export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted, suspensions, repoOwner }) {
+export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labels = [], records = {}, rollout, assessment, sameChange: same, head, prHead, recordEdits = [], problems = [], ships = config.ships, checks: ci, posted, gateBot, suspensions, repoOwner }) {
   const checks = [];
   const add = (name, pass, detail) => checks.push({ name, pass, detail });
   const files = changes.map((c) => c.file);
@@ -214,9 +235,38 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
   if (ticket) {
     // A record is only as good as the gate that posted it: one added to the
     // branch by hand, as a new round, has no comment on the ticket.
-    const unposted = STAGES.filter((st) => records[st]).filter((st) => !(posted ?? []).some((c) => c.stage === st && c.round === records[st].round && c.result === records[st].result && sameCommit(c.commit, records[st].inputs?.commit)));
-    add('records_posted', Boolean(posted) && unposted.length === 0,
-      !posted ? `${ticket}'s gate comments couldn't be read` : unposted.length ? `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}` : `Each record matches its gate comment on ${ticket}`);
+    const bot = String(gateBot ?? '').trim();
+    const matches = (st, c) => c.stage === st && c.round === records[st].round && c.result === records[st].result && sameCommit(c.commit, records[st].inputs?.commit);
+    const unposted = STAGES.filter((st) => records[st]).filter((st) => !(posted ?? []).some((c) => matches(st, c)));
+    // Verify and Adversarial review judge the work, so only the gate bot,
+    // which only the default branch's CI can post as, may post them.
+    // The bot's comment must name the record's full commit (a short one can
+    // be ground out for other code) and carry that very record, findings and all.
+    const byBot = (st, c) => matches(st, c) && bot && c.author === bot && FULL.test(String(c.commit)) && c.commit === records[st].inputs?.commit && c.record && asWritten(c.record) === asWritten(records[st]);
+    // Why the closest comment for a record didn't count.
+    const whyNot = (st) => {
+      const mine = (posted ?? []).filter((c) => matches(st, c));
+      const bots = mine.filter((c) => c.author === bot);
+      if (!bots.length) return `no comment from the gate bot user (${bot}) on ${ticket} for ${records[st].file ?? st}, only from ${[...new Set(mine.map((c) => c.author ?? 'an unknown user'))].join(', ')}`;
+      if (!bots.some((c) => FULL.test(String(c.commit)) && c.commit === records[st].inputs?.commit)) return `the gate bot's comment and ${records[st].file ?? st} don't name the same full commit`;
+      if (!bots.some((c) => c.record)) return `the gate bot's comment for ${records[st].file ?? st} carries no record block (the bot posts the gate's --comment output as it is)`;
+      return `${records[st].file ?? st} isn't the record the gate bot posted`;
+    };
+    const unbotted = BOT_STAGES.filter((st) => records[st] && !unposted.includes(st)).filter((st) => !(posted ?? []).some((c) => byBot(st, c)));
+    // A later round the bot posted outranks the branch's: dropping it can't bring back an older pass.
+    // Nor can another bot result for the same round, such as a fail that reused the number.
+    const newer = BOT_STAGES.filter((st) => records[st]).flatMap((st) => (posted ?? [])
+      // A same-round comment for this very result that doesn't match is already named above.
+      .filter((c) => c.stage === st && bot && c.author === bot && (c.round > records[st].round || (c.round === records[st].round && !(c.record && asWritten(c.record) === asWritten(records[st])) && (c.result !== records[st].result || !unbotted.includes(st)))))
+      .map((c) => [st, c.round, c.result]));
+    const said = [
+      unposted.length && `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}`,
+      !bot ? `No gate bot user is set (repo variable SDLC_GATE_BOT, passed as the Auto-merge caller's gate-bot input), so no ${BOT_STAGES.map((st) => STAGE_TITLES[st]).join(' or ')} comment can count`
+        : unbotted.length && unbotted.map((st) => `${STAGE_TITLES[st]}: ${whyNot(st)}`).join('; '),
+      newer.length && `The gate bot posted a result the branch doesn't hold: ${newer.map(([st, n, res]) => `${STAGE_TITLES[st]} round ${n} (${res})`).join(', ')}`,
+    ].filter(Boolean);
+    add('records_posted', Boolean(posted) && said.length === 0,
+      !posted ? `${ticket}'s gate comments couldn't be read` : said.length ? said.join('; ') : `Each record matches its gate comment on ${ticket}`);
   }
   // A record is only ever added: an edited one can say anything.
   add('records_append_only', recordEdits.length === 0, recordEdits.length ? `Gate records changed after they were written: ${list(recordEdits)}` : 'Every gate record was added and never changed');
@@ -406,7 +456,10 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   const records = ticket ? Object.fromEntries(STAGES.map((s) => [s, latestAtHead(ticket, s)])) : {};
   // Only a commit id: a ref such as HEAD would compare the head with itself.
   const named = records.adversarial_review?.inputs?.commit;
-  const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
+  // Only a full id: a short one can be matched by a commit ground out for other code.
+  const reviewed = FULL.test(String(named ?? '')) ? named : undefined;
+  // Verify must have passed this change too, not an older one that a later review sits on.
+  const verified = FULL.test(String(records.verify?.inputs?.commit ?? '')) ? records.verify.inputs.commit : undefined;
   if (reviewed) inputs.reviewed_commit = reviewed;
   // Which change this is, whatever commit carries it: an earlier decision
   // on the same change still holds after an empty commit or a merge of base.
@@ -416,17 +469,20 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   return {
     pr, base, head, ticket, changes, records, problems, inputs,
     rollout: rolloutText ? JSON.parse(rolloutText) : null,
-    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change })
-      : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
+    sameChange: !reviewed ? (named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a full commit id: run the gate again with the current plugin, which records the full one` } : undefined)
+      : !verified ? { name: 'same_change', pass: false, detail: records.verify ? `The Verify record names "${records.verify.inputs?.commit}", not a full commit id: run the gate again with the current plugin, which records the full one` : 'No Verify record: the change was never verified' }
+        : !exactChange(base, verified) ? { name: 'same_change', pass: false, detail: `The commit Verify passed, ${verified}, isn't in this repo's history` }
+          : exactChange(base, verified) !== change ? { name: 'same_change', pass: false, detail: `The change differs from the one Verify passed at ${verified}` }
+          : sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change }),
     recordEdits: recordEditsSince(mergeBase),
   };
 }
 
 // The decision on what gather() read.
-export function judge(ctx, { assessment = null, checks, posted, suspensions, repoOwner, switchValue = '', round = 1 } = {}) {
+export function judge(ctx, { assessment = null, checks, posted, gateBot, suspensions, repoOwner, switchValue = '', round = 1 } = {}) {
   const results = mergeChecks({
     autoMerge: config.autoMerge,
-    switchValue, assessment, checks, posted, suspensions, repoOwner,
+    switchValue, assessment, checks, posted, gateBot, suspensions, repoOwner,
     ticket: ctx.ticket, changes: ctx.changes, records: ctx.records, problems: ctx.problems,
     labels: (ctx.pr.labels ?? []).map((l) => l.name),
     rollout: ctx.rollout, sameChange: ctx.sameChange, recordEdits: ctx.recordEdits,
@@ -441,7 +497,7 @@ export function unjudged(detail, { ticket = null, round = 1, inputs = { pr: 'unk
   return mergeRecord({ checks: [...problems, { name: 'judged', pass: false, detail }], ticket, round, inputs });
 }
 
-const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round', '--checks', '--gate-comments', '--suspensions'];
+const VALUED = ['--pr', '--assessment', '--switch', '--base', '--round', '--checks', '--gate-comments', '--gate-bot', '--suspensions'];
 const BOOLEAN = ['--comment'];
 
 // A JSON file, or undefined when it's missing or isn't JSON.
@@ -467,6 +523,7 @@ function main(argv) {
       switchValue: switchSetting(flags.switch, process.env.SDLC_AUTO_MERGE),
       checks: ci && typeof ci === 'object' ? checksAtHead({ checkRuns: ci.check_runs ?? [], statuses: ci.statuses ?? [], required: ci.required ?? [], workflowRuns: ci.workflow_runs ?? [], capped: ci.capped ?? [], pr }) : undefined,
       posted: Array.isArray(bodies) ? gateComments(bodies) : undefined,
+      gateBot: flags['gate-bot'] || process.env.SDLC_GATE_BOT,
       suspensions: Array.isArray(held) ? held : undefined,
     }), flags);
   } catch (e) {

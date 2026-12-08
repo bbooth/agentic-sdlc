@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-73",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-08T04:10:35.974Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "9f9873a"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-73-gate-bot"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "19 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "3 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "246 lines changed, counting 175 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 9f9873a"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "2 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "/home/user/agentic-sdlc/plugins/sdlc/bin/check-merge.mjs:258-260: the 'newer' filter counts any same-round bot comment whose record is null or differs as 'a result the branch doesn't hold'. So the cases whyNot already explains (a bot comment with no record block, or a branch record edited after posting) now also add '; The gate bot posted a result the branch doesn't hold: Verify round 1 (pass)', even though the branch does hold that round and result. The test at check-merge.test.mjs:335 was relaxed to a trailing '; ' to accept this. The decision is still a fail, so this is only the message. It brings back the misleading-message minor from round 2 in a new form: someone reading the decision is told there is a missing round when the real problem is that the record doesn't match the posted one."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "/home/user/agentic-sdlc/plugins/sdlc/bin/check-merge.mjs:473: when the Verify record names a full commit that isn't in the repo (not fetched, or made up), exactChange returns null. The detail then says 'The change differs from the one Verify passed at <sha>' instead of saying the commit isn't in the history, which sameChange does say for the reviewed commit (line 419). The decision is still a fail, so only the message is wrong. At line 472, a branch with an Adversarial review record but no Verify record gives 'The Verify record names \"undefined\"'."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

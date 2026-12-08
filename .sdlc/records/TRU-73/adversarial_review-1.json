@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-73",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-08T03:15:17.275Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "2dd30bf",
+    "verify_record": ".sdlc/records/TRU-73/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/verify-1.json says pass at e92b5be"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since e92b5be"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 2dd30bf"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 2dd30bf"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "8 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] plugins/sdlc/bin/check-merge.mjs:225: a bot comment is bound to the branch's record only by round, result and a commit that can be a 7-hex prefix (sameCommit at :184). Every record in .sdlc/records names a 7-character commit, so the bot's comment does too. That leaves 28 bits. Sequence: the bot posts 'Adversarial review (pass) · round N' with commit abc1234 for reviewed code X. The agent writes new, unreviewed code and grinds a commit Y whose id starts with abc1234 (lucky_commit-style tools do 7 hex in seconds). It force-pushes so X is reachable from no ref in the fetch-depth-0 checkout, then commits adversarial_review-N.json and verify-N.json naming abc1234. Observed: records_posted passes, because the bot authored a matching comment. same_change also passes: gather() at :425 resolves abc1234 to Y, and exactChange(Y) equals the head's change. recordEdits sees only the new history. Unreviewed code then auto-merges on a genuine bot comment. Fix: record and post the full 40-character commit and require an exact match. Do not accept a prefix.; [security] plugins/sdlc/bin/check-merge.mjs:225: only the comment's heading (round, result) and its Inputs commit are compa"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:225: a bot comment is bound to the branch's record only by round, result and a commit that can be a 7-hex prefix (sameCommit at :184). Every record in .sdlc/records names a 7-character commit, so the bot's comment does too. That leaves 28 bits. Sequence: the bot posts 'Adversarial review (pass) · round N' with commit abc1234 for reviewed code X. The agent writes new, unreviewed code and grinds a commit Y whose id starts with abc1234 (lucky_commit-style tools do 7 hex in seconds). It force-pushes so X is reachable from no ref in the fetch-depth-0 checkout, then commits adversarial_review-N.json and verify-N.json naming abc1234. Observed: records_posted passes, because the bot authored a matching comment. same_change also passes: gather() at :425 resolves abc1234 to Y, and exactChange(Y) equals the head's change. recordEdits sees only the new history. Unreviewed code then auto-merges on a genuine bot comment. Fix: record and post the full 40-character commit and require an exact match. Do not accept a prefix.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Every step holds at fd8a27b. check-verify.mjs:144, check-review.mjs:98, check-pr.mjs:136 and check-build.mjs:107 write `rev-parse --short HEAD`, which is 7 hex. TRU-73/verify-1.json names e92b5be, and lib.mjs:143 copies that value into the comment's Inputs line. sameCommit (:184) accepts either string as a prefix of the other. matches (:225) compares only stage, round, result and commit, and :229 adds only the author. gather() :425-436 passes the record's commit to exactChange (:376-381), which resolves it with `git cat-file -e <prefix>^{commit}` and diffs merge-base..commit with records excluded. HEAD is Y plus commits that only add records, so the hash equals exactChange(HEAD) and same_change passes. Two things limit the attack, and neither is in place. (1) An ambiguous prefix makes cat-file fail, which returns null and fails same_change. That needs X in the clone. auto-merge.yaml:90 checks out with fetch-depth 0, which fetches branches and tags, and auto-merge.mjs:356 fetches refs/pull/N/head only when the head is missing. After a force-push, or from a new branch or PR, X is in no fetched ref, so the prefix resolves only to Y. (2) recordEditsSince (:349-361) walks only mergeBase..HEAD, so the rewritten history shows no edit. No check requires the records to be CI-authored, or that the commit be full length or equal to the PR head. I didn't grind a real 28-bit collision. The finding rests on reading the code path. It is smaller than claimed in one way: no CI gate posts as the bot until AC-2/3 land, so today nothing can merge at all. Once the bot's comments are the trust root this task sets up, the prefix lets one bot comment vouch for different code. That defeats T-1's own 'requires the gate bot author and the reviewed head' and AC-5's 'counts no gate comment whose commit isn't the PR's reviewed head'.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:225: only the comment's heading (round, result) and its Inputs commit are compared. The full record the bot posts in the comment's '+++ Gate record' JSON block (lib.mjs:150) is never checked against the branch's record file. The agent still writes that file, so after the bot posts a real Verify or Adversarial review pass, the agent can commit verify-N.json or adversarial_review-N.json with the same round, result and commit but altered findings. For example, it can mark an open minor finding 'fixed' or 'dismissed', or drop it. The forged file passes records_posted and records_append_only, because it is first added with that content. no_open_findings (:264) reads the branch's findings, so it passes where the bot's record would send the PR to the owner. Fix: count the bot's posted record and ignore the branch's copy, or require the branch file to equal the JSON in the bot's comment.",
+      "status": "open",
+      "scope": "security",
+      "reason": "gateComments (:167-182) parses only the heading line and the Inputs line. Its comment says a gate comment 'may leave out the record block'. The record block is never parsed or compared, and matches (:225) uses only stage, round, result and commit. no_open_findings (:264) and judge()'s findings (:452) read records[st].findings. Those come from latestAtHead (:365-371), which is the branch's committed file. records_append_only (recordEditsSince :349-361) flags only a path whose blob changes across commits on the branch. A file first added with altered findings, or added after a force-push drops the CI-added copy, has one blob and passes. Nothing else in mergeChecks or auto-merge.mjs's decide() compares the branch record with the bot's posted record. The *_passed record checks read the same branch file. TRU-73's scope covers the author and the reviewed head only. TRU-68's AC-2/3 say CI 'adds the gate record to the branch' and posts the comment, but no AC says auto-merge must trust the posted record over the branch copy. So no later task clearly covers this. Under T-1 alone it can't be exploited yet, because no bot posts comments until AC-2/3 land. Still, T-1 makes the bot comment the trust root, and this lets bot-authored comments clear findings the bot recorded as open, which defeats TRU-68's purpose.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:226: the check asks whether some bot comment matches the latest record in the branch. It never asks whether the bot posted a later round. Suppose the bot posts round N+1 (fail) for the same code, and the agent never commits that record. The bot's round-N pass still matches the latest record, so records_posted and same_change pass, and the newer bot verdict is ignored. recordEditsSince only catches a record that was pushed and then removed. Fix: require the record's round to be the bot's highest posted round for that stage.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/templates/workflows/auto-merge.yaml:38: the check is only as good as vars.SDLC_GATE_BOT. The decision is read from the caller on the default branch (workflow_run), and a branch dispatch can't reach the merge App's Environment, so a PR can't change the value. But an agent using the owner's gh token can set the repo variable to the owner's Linear user id, and its own comments then count. This is the broader identity gap TRU-68 already covers. Noted only so the later task closes it, for example by holding the bot id in the base config or the Environment.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:232: with gate-bot empty, the owner sees 'No gate bot user is set (repo variable SDLC_GATE_BOT)'. In an existing caller, setting that variable as the message says changes nothing: the reusable workflow reads only the caller's `gate-bot` input (.github/workflows/auto-merge.yaml:83), so the re-run gives the same message. The message should also say to pass `gate-bot: ${{ vars.SDLC_GATE_BOT }}` in the caller. It also doesn't name the Verify/Adversarial review gates that have records, while line 233 does for the set-bot case.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:225-236 (with auto-merge.mjs isFinal:174-189 and finish:735-757): a missing or wrong gate-bot, or any PR whose gate comments the owner's account posted (all of them today), fails records_posted with a detail that isn't 'couldn't be read'. That makes a final owner-needed decision. If the switch is on, the job holds the ticket, CHANGE-<change> and SPEC-<parent> keys and posts 'Waiting on owner'. Those holds outlast the fix: after the bot is set up, sibling tasks under the same spec stay held until the owner releases each one by hand. Missing configuration (unlike a missing App, line 609) is not treated as 'nothing decided'. README:105-108 says only 'With no gate bot set, nothing merges' and doesn't warn about holds. This is safe only while SDLC_AUTO_MERGE is off. This repo's .sdlc/config.json has autoMerge.enabled true, so only the switch variable is stopping it. The README should tell callers to keep the switch off until the bot posts gate comments.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:194-197: setup says only 'the Linear user id of the gate bot, a Linear user of its own'. It doesn't say how to create that user. It must be a member user: an OAuth app acting as actor=app writes comments with no `user`, so auto-merge.mjs:138 records the author as null and nothing ever counts. It also doesn't say how to find the id (the UUID from the Linear API or 'copy ID', not a name or email). It has no upgrade note for existing callers re-pinning (add the variable and the `gate-bot:` line; until the bot posts gate comments, every PR goes to the owner). plugins/sdlc/config.md:48 still names only SDLC_AUTO_MERGE among the auto-merge variables.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:233: a mistyped SDLC_GATE_BOT (a display name, an email or a stale id) and a bot that never posted give the same detail, 'No comment from the gate bot user on <ticket> for Verify, Adversarial review'. Neither the detail nor the sdlc-auto-merge-decision line shows the configured id or the author ids of the matching comments, so the owner can't tell misconfiguration from a missing comment without querying Linear.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
