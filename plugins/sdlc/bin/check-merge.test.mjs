@@ -332,7 +332,7 @@ test("a bot comment counts only for the record's full commit and the record exac
   const posted = postedFor({ ...ok().records, adversarial_review: rec('adversarial_review', { findings: [minor] }) });
   checks = mergeChecks(ok({ posted, records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings: [{ ...minor, status: 'fixed' }] }) } }));
   assert.deepEqual(failed(checks), ['records_posted']);
-  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted$/);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted; /);
   // A record planted in a check's detail (a test command the verifier chose) isn't the one posted.
   const real = rec('verify', { agent: { name: 'check-verify', kind: 'deterministic' }, findings: [{ ...minor }] });
   const planted = { ...real, findings: [{ ...minor, status: 'fixed' }] };
@@ -343,13 +343,18 @@ test("a bot comment counts only for the record's full commit and the record exac
   assert.notDeepEqual(read.record, plantedRecord);
   // Nor is a block that isn't where comment() puts it, at the very end.
   assert.equal(gateComments([{ body: `${body}\n\nmore`, user: { id: 'bot-1' } }])[0].record, null);
+  // A bot fail for the same round as the branch's pass (the number reused) is a result the branch doesn't hold.
+  const reused = { ...ok().posted.find((p) => p.stage === 'verify'), result: 'fail', record: { ...ok().posted.find((p) => p.stage === 'verify').record, result: 'fail' } };
+  checks = mergeChecks(ok({ posted: [...ok().posted, reused] }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /The gate bot posted a result the branch doesn't hold: Verify round 1 \(fail\)$/);
   // A comment with no record block can't vouch for one.
   assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, record: null } : p)) }))), ['records_posted']);
   // A later round the bot posted, left off the branch, outranks the round the branch holds.
   const later = { ...ok().posted.find((p) => p.stage === 'verify'), round: 2, result: 'fail' };
   checks = mergeChecks(ok({ posted: [...ok().posted, later] }));
   assert.deepEqual(failed(checks), ['records_posted']);
-  assert.match(checks.find((c) => c.name === 'records_posted').detail, /The gate bot posted a later round than the branch holds: Verify round 2/);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /The gate bot posted a result the branch doesn't hold: Verify round 2 \(fail\)/);
 });
 
 test("the PR's own text in a merge record can't pass for a posted gate result", () => {
@@ -710,6 +715,19 @@ test("a review record naming anything but a commit id can't vouch for the change
   r.commit('records');
   const { record } = r.run();
   assert.match(record.checks.find((c) => c.name === 'same_change').detail, /names "HEAD", not a full commit id/);
+  // Verify passed an older change and the review sits on a newer one: the merged change was never verified.
+  const v = repo();
+  v.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  v.commit('change');
+  const verifiedAt = v.git('rev-parse', 'HEAD');
+  v.write('services/identity/a.go', 'package a\n\nfunc A() int { return 2 }\n');
+  v.commit('unverified change');
+  const reviewedAt = v.git('rev-parse', 'HEAD');
+  for (const [stage, commit] of [['build', reviewedAt], ['verify', verifiedAt], ['adversarial_review', reviewedAt]]) v.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit }, findings: [] }));
+  v.commit('records');
+  const unverified = v.run().record.checks.find((c) => c.name === 'same_change');
+  assert.equal(unverified.pass, false);
+  assert.equal(unverified.detail, `The change differs from the one Verify passed at ${verifiedAt}`);
   // A short id, even of the reviewed commit, can't vouch for it: another commit can be made to share it.
   const s = repo();
   s.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');

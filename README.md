@@ -104,9 +104,15 @@ after it was created (agents can edit Linear, so the spec it names can't be
 trusted). Verify and Adversarial review judge the work, so their gate
 comments count only when the repo's gate bot user posted them (the
 variable `SDLC_GATE_BOT`): agents post to Linear as the owner, so a comment
-of the owner's could be an agent's own. Such a comment must name the full
-commit and carry the record the branch holds, unedited, and no later round
-from the bot may be missing from the branch. With no gate bot set, or
+of the owner's could be an agent's own. Such a comment must be the gate's
+`--comment` output as it is, name the full commit, and carry the branch's
+record byte for byte; any other result the bot posted for that stage, at
+the same or a later round, must not be missing from the branch, and the
+Verify record must be for the same change as the review. Records that name
+a short commit, as gates before this one wrote, never count: run the gate
+again with the current plugin. Build comments still count from anyone, as
+Build runs in the author's session. Comments posted by the owner's user
+today, by agents or not, mean nothing merges. With no gate bot set, or
 before the bot has posted (Verify and Adversarial review in CI, TRU-68),
 nothing merges and every ticket PR is held for the owner: keep
 `SDLC_AUTO_MERGE` off until then. Each decision is a `merge` gate record on the PR and the ticket;

@@ -249,16 +249,20 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
       const bots = mine.filter((c) => c.author === bot);
       if (!bots.length) return `no comment from the gate bot user (${bot}) on ${ticket} for ${records[st].file ?? st}, only from ${[...new Set(mine.map((c) => c.author ?? 'an unknown user'))].join(', ')}`;
       if (!bots.some((c) => FULL.test(String(c.commit)) && c.commit === records[st].inputs?.commit)) return `the gate bot's comment and ${records[st].file ?? st} don't name the same full commit`;
+      if (!bots.some((c) => c.record)) return `the gate bot's comment for ${records[st].file ?? st} carries no record block (the bot posts the gate's --comment output as it is)`;
       return `${records[st].file ?? st} isn't the record the gate bot posted`;
     };
     const unbotted = BOT_STAGES.filter((st) => records[st] && !unposted.includes(st)).filter((st) => !(posted ?? []).some((c) => byBot(st, c)));
     // A later round the bot posted outranks the branch's: dropping it can't bring back an older pass.
-    const newer = BOT_STAGES.filter((st) => records[st]).map((st) => [st, Math.max(0, ...(posted ?? []).filter((c) => c.stage === st && bot && c.author === bot).map((c) => c.round))]).filter(([st, n]) => n > records[st].round);
+    // Nor can another bot result for the same round, such as a fail that reused the number.
+    const newer = BOT_STAGES.filter((st) => records[st]).flatMap((st) => (posted ?? [])
+      .filter((c) => c.stage === st && bot && c.author === bot && (c.round > records[st].round || (c.round === records[st].round && !(c.record && asWritten(c.record) === asWritten(records[st])))))
+      .map((c) => [st, c.round, c.result]));
     const said = [
       unposted.length && `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}`,
       !bot ? `No gate bot user is set (repo variable SDLC_GATE_BOT, passed as the Auto-merge caller's gate-bot input), so no ${BOT_STAGES.map((st) => STAGE_TITLES[st]).join(' or ')} comment can count`
         : unbotted.length && unbotted.map((st) => `${STAGE_TITLES[st]}: ${whyNot(st)}`).join('; '),
-      newer.length && `The gate bot posted a later round than the branch holds: ${newer.map(([st, n]) => `${STAGE_TITLES[st]} round ${n}`).join(', ')}`,
+      newer.length && `The gate bot posted a result the branch doesn't hold: ${newer.map(([st, n, res]) => `${STAGE_TITLES[st]} round ${n} (${res})`).join(', ')}`,
     ].filter(Boolean);
     add('records_posted', Boolean(posted) && said.length === 0,
       !posted ? `${ticket}'s gate comments couldn't be read` : said.length ? said.join('; ') : `Each record matches its gate comment on ${ticket}`);
@@ -453,6 +457,8 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   const named = records.adversarial_review?.inputs?.commit;
   // Only a full id: a short one can be matched by a commit ground out for other code.
   const reviewed = FULL.test(String(named ?? '')) ? named : undefined;
+  // Verify must have passed this change too, not an older one that a later review sits on.
+  const verified = FULL.test(String(records.verify?.inputs?.commit ?? '')) ? records.verify.inputs.commit : undefined;
   if (reviewed) inputs.reviewed_commit = reviewed;
   // Which change this is, whatever commit carries it: an earlier decision
   // on the same change still holds after an empty commit or a merge of base.
@@ -462,8 +468,10 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   return {
     pr, base, head, ticket, changes, records, problems, inputs,
     rollout: rolloutText ? JSON.parse(rolloutText) : null,
-    sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change })
-      : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a full commit id` } : undefined,
+    sameChange: !reviewed ? (named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a full commit id: run the gate again with the current plugin, which records the full one` } : undefined)
+      : !verified ? { name: 'same_change', pass: false, detail: `The Verify record names "${records.verify?.inputs?.commit}", not a full commit id: run the gate again with the current plugin, which records the full one` }
+        : exactChange(base, verified) !== change ? { name: 'same_change', pass: false, detail: `The change differs from the one Verify passed at ${verified}` }
+          : sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change }),
     recordEdits: recordEditsSince(mergeBase),
   };
 }
