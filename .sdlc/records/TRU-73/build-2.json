@@ -1,0 +1,77 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-73",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-08T03:30:27.897Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "4a604ee"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-73-gate-bot"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "14 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "3 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "200 lines changed, counting 133 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 4a604ee"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:380: the records_posted detail joins every gate into one sentence, and each entry already has commas in it. For two gates the owner reads 'No comment from the gate bot user (gate-bot) on TRU-9 carries .sdlc/records/TRU-9/verify-1.json as committed, at its full commit, .sdlc/records/TRU-9/adversarial_review-1.json as committed, at its full commit'. It is hard to tell where one gate's entry ends and the next begins. The text also names record paths, not gate titles (Verify, Adversarial review), and gives no reason why a comment that exists didn't count: another author, a short commit, or an edited record all print the same line. Separating the entries with ';' and naming the gate and the reason would make the decision readable."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
