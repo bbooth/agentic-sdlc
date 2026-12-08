@@ -115,6 +115,10 @@ export function priorGate(root, ticket, stage, title) {
   return { file, checks };
 }
 
+// The commit a gate judges, by its full id: Auto-merge counts nothing less,
+// since a short one can be matched by a commit ground out for other code.
+export const gatedHead = () => git('rev-parse', 'HEAD');
+
 // A detached checkout (the branch is out in another worktree) has no branch name of its own.
 export function branchName(flag) {
   const name = flag ?? git('rev-parse', '--abbrev-ref', 'HEAD');
@@ -141,7 +145,7 @@ function main(argv) {
   const root = git('rev-parse', '--show-toplevel');
   const verification = JSON.parse(readFileSync(flags.verification, 'utf8'));
   const criteria = String(flags.criteria ?? '').split(',').map((s) => s.trim()).filter(Boolean);
-  const head = git('rev-parse', '--short', 'HEAD');
+  const head = gatedHead();
   const dirty = git('status', '--porcelain') !== '';
   const files = git('diff', '--name-only', git('merge-base', flags.base ?? 'origin/main', 'HEAD'), 'HEAD').split('\n').filter(Boolean);
 

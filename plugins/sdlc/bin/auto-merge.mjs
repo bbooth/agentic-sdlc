@@ -122,6 +122,7 @@ async function linear(query, variables) {
 // author's id, and `bodies`), or null.
 export async function ticketFromLinear(id) {
   const comments = [];
+  let complete = false;
   let issue = null;
   let after = null;
   for (let i = 0; i < 20; i++) {
@@ -136,10 +137,11 @@ export async function ticketFromLinear(id) {
     const moved = !h || h.pageInfo?.hasNextPage ? null : h.nodes.some((n) => n.fromParent || n.toParent);
     issue = { ...data.issue, parentMoved: moved };
     comments.push(...issue.comments.nodes.map((n) => ({ body: n.body, user: n.user ? { id: n.user.id } : null })));
-    if (!issue.comments.pageInfo.hasNextPage) break;
+    if (!issue.comments.pageInfo.hasNextPage) { complete = true; break; }
     after = issue.comments.pageInfo.endCursor;
   }
-  return { ...issue, comments, bodies: comments.map((c) => c.body) };
+  // Comments past the last page read are unread, not absent: null reads as "couldn't be read".
+  return { ...issue, comments: complete ? comments : null, bodies: comments.map((c) => c.body) };
 }
 
 // Earlier decisions on this PR from the merge App's comments, judged again by today's rules.
@@ -543,7 +545,7 @@ async function decide(ctxIn, answer) {
     suspensions: sus,
     repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
-    posted: ticket ? gateComments(ticket.comments) : undefined,
+    posted: ticket?.comments ? gateComments(ticket.comments) : undefined,
     gateBot: env.SDLC_GATE_BOT,
   });
   record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), await releasesWatched(ctxIn, sus), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });

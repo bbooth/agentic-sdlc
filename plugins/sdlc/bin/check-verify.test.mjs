@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { argv, ranAndPassed, required, testExists, verificationChecks } from './check-verify.mjs';
+import { argv, gatedHead, ranAndPassed, required, testExists, verificationChecks } from './check-verify.mjs';
 
 const ran = (kind = 'test') => ({ kind, ref: 'services/identity/internal/service/tenants_test.go:TestUpdateIgnoresRemovedFields', observed: 'ok' });
 const met = (id, evidence = [ran()]) => ({ id, verdict: 'met', evidence });
@@ -70,4 +70,9 @@ test("the owner's own report counts as observed, when it links to where they sai
   const owner = (ref) => ({ kind: 'owner', ref, observed: 'The APK on my phone shows the board' });
   assert.deepEqual(failed({ criteria: [met('AC-1'), met('AC-2', [owner('https://linear.app/t/issue/T-1#comment-1')])] }), []);
   assert.deepEqual(failed({ criteria: [met('AC-1'), met('AC-2', [owner('the owner said so')])] }), ['evidence']);
+});
+
+test('Verify and Adversarial review record the full commit they judged', () => {
+  // Auto-merge counts a gate bot comment only at a full commit id.
+  assert.match(gatedHead(), /^[0-9a-f]{40}$/);
 });

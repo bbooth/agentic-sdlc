@@ -104,8 +104,12 @@ after it was created (agents can edit Linear, so the spec it names can't be
 trusted). Verify and Adversarial review judge the work, so their gate
 comments count only when the repo's gate bot user posted them (the
 variable `SDLC_GATE_BOT`): agents post to Linear as the owner, so a comment
-of the owner's could be an agent's own. With no gate bot set, nothing
-merges. Each decision is a `merge` gate record on the PR and the ticket;
+of the owner's could be an agent's own. Such a comment must name the full
+commit and carry the record the branch holds, unedited, and no later round
+from the bot may be missing from the branch. With no gate bot set, or
+before the bot has posted (Verify and Adversarial review in CI, TRU-68),
+nothing merges and every ticket PR is held for the owner: keep
+`SDLC_AUTO_MERGE` off until then. Each decision is a `merge` gate record on the PR and the ticket;
 one a re-run can change (a failed check, an unreadable ticket, an App that
 couldn't merge, GitHub answering a merge with 409 or 5xx, no usable answer
 from the assessor) asks no one and holds nothing, and fails the job. After
@@ -192,8 +196,11 @@ To opt a repo in:
    Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
    rollout watch.
 2. Add the variables `SDLC_MERGE_APP_ID` and `SDLC_GATE_BOT` (the Linear
-   user id of the gate bot, a Linear user of its own that no session signs
-   in as; pass it to the caller's `gate-bot` input) and the secret
+   user id of the gate bot: a member of the Linear workspace that no session
+   signs in as, posting with a personal API key, since an OAuth app's
+   comments carry no user; `query { viewer { id } }` with its key gives
+   the id. Pass it to the caller's `gate-bot` input; a caller pinned before
+   that input existed must move its pin first) and the secret
    `LINEAR_API_KEY`.
    Create the Environment `sdlc-auto-merge`, its deployment branches set to
    the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the

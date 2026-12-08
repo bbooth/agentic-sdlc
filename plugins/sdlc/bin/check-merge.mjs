@@ -176,11 +176,18 @@ export function gateComments(comments) {
     const stage = m && TITLE_STAGE[m[1].toLowerCase()];
     if (!stage || stage === 'merge') continue;
     const commit = second.match(/^- Inputs: .*?\bcommit ([0-9a-f]{7,40})\b/);
-    out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null, author });
+    // The record the gate posted, so the branch's copy can be held to it.
+    const block = String(body).match(/\n```json\n([\s\S]*?)\n```/);
+    let record = null;
+    try { record = block ? JSON.parse(block[1]) : null; } catch { record = null; }
+    out.push({ stage, result: m[2], round: Number(m[3]), commit: commit?.[1] ?? null, author, record });
   }
   return out;
 }
 
+const FULL = /^[0-9a-f]{40}$/;
+// A record as the gate wrote it, without what reading it from the branch added.
+const asWritten = (r) => { const { file, fileRound, ...rest } = r ?? {}; return JSON.stringify(rest); };
 const sameCommit = (a, b) => /^[0-9a-f]{7,40}$/.test(String(a)) && /^[0-9a-f]{7,40}$/.test(String(b)) && (a.startsWith(b) || b.startsWith(a));
 
 // `changes` is [{ file, lines, deleted? }] against the base; `records` maps
@@ -226,11 +233,17 @@ export function mergeChecks({ autoMerge, switchValue = '', ticket, changes, labe
     const unposted = STAGES.filter((st) => records[st]).filter((st) => !(posted ?? []).some((c) => matches(st, c)));
     // Verify and Adversarial review judge the work, so only the gate bot,
     // which only the default branch's CI can post as, may post them.
-    const unbotted = BOT_STAGES.filter((st) => records[st] && !unposted.includes(st)).filter((st) => !(posted ?? []).some((c) => matches(st, c) && bot && c.author === bot));
+    // The bot's comment must name the record's full commit (a short one can
+    // be ground out for other code) and carry that very record, findings and all.
+    const byBot = (st, c) => matches(st, c) && bot && c.author === bot && FULL.test(String(c.commit)) && c.commit === records[st].inputs?.commit && c.record && asWritten(c.record) === asWritten(records[st]);
+    const unbotted = BOT_STAGES.filter((st) => records[st] && !unposted.includes(st)).filter((st) => !(posted ?? []).some((c) => byBot(st, c)));
+    // A later round the bot posted outranks the branch's: dropping it can't bring back an older pass.
+    const newer = BOT_STAGES.filter((st) => records[st]).map((st) => [st, Math.max(0, ...(posted ?? []).filter((c) => c.stage === st && bot && c.author === bot).map((c) => c.round))]).filter(([st, n]) => n > records[st].round);
     const said = [
       unposted.length && `No gate comment on ${ticket} matches ${unposted.map((st) => `${records[st].file ?? st} (round ${records[st].round}, ${records[st].result}, commit ${records[st].inputs?.commit})`).join(', ')}`,
-      !bot ? 'No gate bot user is set (repo variable SDLC_GATE_BOT), so no Verify or Adversarial review comment can count'
-        : unbotted.length && `No comment from the gate bot user on ${ticket} for ${unbotted.map((st) => STAGE_TITLES[st]).join(', ')}`,
+      !bot ? `No gate bot user is set (repo variable SDLC_GATE_BOT, passed as the Auto-merge caller's gate-bot input), so no ${BOT_STAGES.map((st) => STAGE_TITLES[st]).join(' or ')} comment can count`
+        : unbotted.length && `No comment from the gate bot user (${bot}) on ${ticket} carries ${unbotted.map((st) => `${records[st].file ?? st} as committed, at its full commit`).join(', ')}`,
+      newer.length && `The gate bot posted a later round than the branch holds: ${newer.map(([st, n]) => `${STAGE_TITLES[st]} round ${n}`).join(', ')}`,
     ].filter(Boolean);
     add('records_posted', Boolean(posted) && said.length === 0,
       !posted ? `${ticket}'s gate comments couldn't be read` : said.length ? said.join('; ') : `Each record matches its gate comment on ${ticket}`);
@@ -423,7 +436,8 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
   const records = ticket ? Object.fromEntries(STAGES.map((s) => [s, latestAtHead(ticket, s)])) : {};
   // Only a commit id: a ref such as HEAD would compare the head with itself.
   const named = records.adversarial_review?.inputs?.commit;
-  const reviewed = /^[0-9a-f]{7,40}$/.test(String(named ?? '')) ? named : undefined;
+  // Only a full id: a short one can be matched by a commit ground out for other code.
+  const reviewed = FULL.test(String(named ?? '')) ? named : undefined;
   if (reviewed) inputs.reviewed_commit = reviewed;
   // Which change this is, whatever commit carries it: an earlier decision
   // on the same change still holds after an empty commit or a merge of base.
@@ -434,7 +448,7 @@ export function gather(pr, base = `origin/${pr.base?.ref ?? 'main'}`) {
     pr, base, head, ticket, changes, records, problems, inputs,
     rollout: rolloutText ? JSON.parse(rolloutText) : null,
     sameChange: reviewed ? sameChange({ commit: reviewed, reviewed: exactChange(base, reviewed), head: change })
-      : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a commit id` } : undefined,
+      : named ? { name: 'same_change', pass: false, detail: `The Adversarial review record names "${named}", not a full commit id` } : undefined,
     recordEdits: recordEditsSince(mergeBase),
   };
 }

@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { branchName, priorGate } from './check-verify.mjs';
+import { branchName, gatedHead, priorGate } from './check-verify.mjs';
 import { config, emit, matchesAny, parseArgs, patterns, record, requireConfig } from './lib.mjs';
 
 // Nobody reviews generated code, lockfiles, records or prose.
@@ -95,7 +95,7 @@ function main(argv) {
   }
   const root = git('rev-parse', '--show-toplevel');
   const review = JSON.parse(readFileSync(flags.reviews, 'utf8'));
-  const head = git('rev-parse', '--short', 'HEAD');
+  const head = gatedHead();
   const dirty = git('status', '--porcelain') !== '';
 
   const verify = priorGate(root, flags.ticket, 'verify', 'Verify');

@@ -56,11 +56,13 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
   write('services/identity/a_test.go', 'package a\n');
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'change');
-  const reviewed = git(work, 'rev-parse', '--short', 'HEAD');
+  const reviewed = git(work, 'rev-parse', 'HEAD');
   const posted = [];
   for (const stage of ['build', 'verify', 'adversarial_review']) {
-    write(`.sdlc/records/${recordsDir}/${stage}-1.json`, JSON.stringify({ stage, ticket: recordsDir, round: 1, result: 'pass', inputs: { commit: reviewed }, findings: [] }));
-    posted.push(`### Gate: ${STAGE_TITLES[stage]} (pass) · round 1\n- Inputs: branch fix/tru-9, commit ${reviewed}`);
+    const r = { stage, ticket: recordsDir, round: 1, result: 'pass', inputs: { commit: reviewed }, findings: [] };
+    write(`.sdlc/records/${recordsDir}/${stage}-1.json`, JSON.stringify(r));
+    // As the gate bot posts it: the heading, the full commit and the record itself.
+    posted.push(`### Gate: ${STAGE_TITLES[stage]} (pass) · round 1\n- Inputs: branch fix/tru-9, commit ${reviewed}\n\n+++ Gate record\n\n\`\`\`json\n${JSON.stringify(r, null, 2)}\n\`\`\`\n\n+++`);
   }
   git(work, 'add', '.sdlc');
   // A head of its own each time, even for the same change in the same second.
@@ -75,7 +77,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8', parentHistory = [], parentAfter, released = [], watchRuns = [] }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8', parentHistory = [], parentAfter, released = [], watchRuns = [], endlessComments = false }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], keyHolds: [], asks: [], answers: [], voids: [], order: [] };
   // GitHub's created_at, later for each status posted.
@@ -98,7 +100,7 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
         if (/commentCreate|issueAddLabel/.test(query)) seen.order.push(/Waiting on owner:/.test(JSON.stringify(variables)) ? 'ask' : /issueAddLabel/.test(query) ? 'label' : 'ticket record');
         if (query.includes('issue(id')) seen.issueReads = (seen.issueReads ?? 0) + 1;
         if (linearDown || seen.issueReads > linearDownAfter) return send(503, { errors: [{ message: 'down' }] });
-        if (query.includes('issue(id')) return send(200, { data: { issue: { id: ticketId, identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: parentId && { id: parentAfter && seen.issueReads > parentAfter[0] ? parentAfter[1] : parentId, identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, history: parentHistory === 'long' ? { nodes: [], pageInfo: { hasNextPage: true } } : { nodes: parentHistory, pageInfo: { hasNextPage: false } }, comments: { nodes: posted.map((b) => (typeof b === 'string' ? { body: b, user: { id: 'gate-bot' } } : b)), pageInfo: { hasNextPage: false, endCursor: null } } } } });
+        if (query.includes('issue(id')) return send(200, { data: { issue: { id: ticketId, identifier, previousIdentifiers, title: 'Fix A', description: 'Make A return 1', url: 'u', team: { id: 'team' }, labels: { nodes: ticketLabels.map((name) => ({ name })) }, parent: parentId && { id: parentAfter && seen.issueReads > parentAfter[0] ? parentAfter[1] : parentId, identifier: 'TRU-8', title: 'Spec', description: 'AC-1' }, history: parentHistory === 'long' ? { nodes: [], pageInfo: { hasNextPage: true } } : { nodes: parentHistory, pageInfo: { hasNextPage: false } }, comments: { nodes: posted.map((b) => (typeof b === 'string' ? { body: b, user: { id: 'gate-bot' } } : b)), pageInfo: { hasNextPage: endlessComments, endCursor: endlessComments ? 'next' : null } } } } });
         if (query.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: labelsMissing ? [] : [{ id: 'waiting', team: { id: 'team' } }] } } });
         if (query.includes('issueAddLabel')) { seen.labels.push(variables); return send(200, { data: { issueAddLabel: { success: true } } }); }
         if (query.includes('commentCreate')) return send(200, { data: { commentCreate: { success: true } } });
@@ -192,10 +194,10 @@ const run = (cwd, env, args) => new Promise((resolve) => {
 // One clock for every scenario, so a later scenario's statuses are newer than an earlier one's.
 const STAMP_BASE = Math.floor(Date.now() / 1000) * 1000;
 let stamps = 0;
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter, released, watchRuns, rolloutWorkflow = 'rollout-watch.yaml', jobStatus = 'success', gateBot = 'gate-bot' } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter, released, watchRuns, rolloutWorkflow = 'rollout-watch.yaml', jobStatus = 'success', gateBot = 'gate-bot', endlessComments } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter, released, watchRuns });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter, released, watchRuns, endlessComments });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
@@ -305,13 +307,21 @@ test("gate comments the gate bot user didn't post merge nothing, and the decisio
   assert.ok(seen.linear.some((l) => /comments\(first: 100, after: \$after\) \{ nodes \{ body user \{ id \} \}/.test(l.query)));
   const record = recordIn(seen.prComments[0]);
   assert.equal(record.result, 'fail');
-  assert.match(record.checks.find((c) => c.name === 'records_posted').detail, /No comment from the gate bot user on TRU-9 for Verify, Adversarial review/);
+  assert.match(record.checks.find((c) => c.name === 'records_posted').detail, /No comment from the gate bot user \(gate-bot\) on TRU-9 carries \.sdlc\/records\/TRU-9\/verify-1\.json as committed, at its full commit, \.sdlc\/records\/TRU-9\/adversarial_review-1\.json/);
   assert.deepEqual(seen.merges, []);
   assert.equal(fin.code, 0);
   // No gate bot set for the repo: nothing merges either.
   const unset = await scenario({ gateBot: '' });
   assert.match(recordIn(unset.seen.prComments[0]).checks.find((c) => c.name === 'records_posted').detail, /No gate bot user is set/);
   assert.deepEqual(unset.seen.merges, []);
+});
+
+test("a ticket with more comments than are read counts as unread, not as missing the bot's", async () => {
+  const { seen } = await scenario({ endlessComments: true });
+  assert.deepEqual(seen.merges, []);
+  // Unread is tried again: nothing holds the ticket, as it would for a missing bot comment.
+  assert.match(recordIn(seen.prComments[0]).checks.find((c) => c.name === 'records_posted').detail, /TRU-9's gate comments couldn't be read$/);
+  assert.deepEqual(seen.holds, []);
 });
 
 test('an "owner needed" answer, or one about another commit, merges nothing; only "owner needed" holds', async () => {
