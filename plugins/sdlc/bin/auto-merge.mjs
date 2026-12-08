@@ -32,10 +32,10 @@ import { STATUS_PREFIX, SUSPENDED } from './suspend-auto-merge.mjs';
 
 // The rules read the project's config when they load, and the config is
 // the PR's base branch's: they load once context() has written it out.
-let checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, comment;
+let checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, workflowFile, comment;
 async function loadRules(configPath) {
   process.env.SDLC_CONFIG = configPath;
-  ({ checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged } = await import('./check-merge.mjs'));
+  ({ checksAtHead, gateComments, gather, judge, mergeRecord, readAssessment, switchSetting, unjudged, workflowFile } = await import('./check-merge.mjs'));
   ({ comment } = await import('./lib.mjs'));
 }
 
@@ -68,8 +68,12 @@ const FINISH_GRANTS = { ...READ_GRANTS, contents: 'write', pull_requests: 'write
 let appReads = null;
 
 const log = (...a) => console.log(...a);
-const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); log(text); };
-const output = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); };
+// What the run found as it went, kept in <out>/run.json for its one sdlc-auto-merge-decision line.
+let run = {};
+let runFile = null;
+const note = (o) => { Object.assign(run, o); if (runFile) try { writeFileSync(runFile, JSON.stringify(run)); } catch { /* the line says less */ } };
+const summary = (text) => { if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`); log(text); note({ said: String(text).split('\n')[0] }); };
+const output = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); if (k === 'act') note({ act: v === 'true' }); };
 
 async function http(url, { method = 'GET', token, body, auth = 'Bearer', accept = 'application/vnd.github+json' } = {}) {
   const res = await fetch(url, {
@@ -173,7 +177,7 @@ export function isFinal(record) {
   if (bad.some((c) => c.name === 'held')) return false;
   if (bad.length === 1 && bad[0].name === 'merged' && APP_FAILED.test(String(bad[0].detail))) return false;
   // A ticket or suspension list that couldn't be read is tried again; the assessor wasn't asked then.
-  const unread = (c) => (c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail))) || (c.name === 'not_suspended' && / issues couldn't be read$/.test(String(c.detail)));
+  const unread = (c) => (c.name === 'records_posted' && / gate comments couldn't be read$/.test(String(c.detail))) || (c.name === 'not_suspended' && / issues couldn't be read$/.test(String(c.detail))) || (c.name === 'releases_watched' && String(c.detail).startsWith(UNREAD_RELEASES));
   if (bad.some(unread) && bad.every((c) => unread(c) || (c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail))))) return false;
   // A missing answer is retried after a failed check, final otherwise.
   const failed = bad.filter((c) => !unread(c) && !(c.name === 'assessed_low_risk' && !/^The risk assessor said /.test(String(c.detail)))).map((c) => c.name);
@@ -356,6 +360,10 @@ async function context(out, grants) {
   const anchor = git(['rev-list', '--first-parent', '--max-parents=0', `origin/${pr.base.ref}`]).trim().split('\n')[0];
   const marks = await pages(`/commits/${anchor}/statuses`, null, 100);
   const holds = holdsFrom(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined);
+  note({ pr: pr.number });
+  // The App's first mark: every release it made since TRU-70 asked or answered there first.
+  const appSince = app?.login ? marks.filter((s) => s.creator?.login === app.login).map((s) => String(s.created_at ?? '')).filter(Boolean).sort()[0] : undefined;
+  const ships = spawnSync('git', ['cat-file', '-e', `origin/${pr.base.ref}:.sdlc/rollout.json`]).status === 0;
   if (decided && !releasedSince(marks, pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined, decided)) return { skip: `PR #${pr.number} was already decided at ${head.slice(0, 7)}` };
 
   // GitHub lists check runs from only the newest 1,000 suites, takes no 1,001st status in a context, and
@@ -409,7 +417,7 @@ async function context(out, grants) {
   const waiting = pending.length && !capped.length ? `Waiting for ${pending.length} checks at ${head.slice(0, 7)}: ${pending.join(', ')}` : null;
   // Listed files the base has no workflow of: named wrongly, not CI that never started.
   const misnamed = ci.unmatched.filter((f) => spawnSync('git', ['cat-file', '-e', `origin/${pr.base.ref}:.github/workflows/${f}`]).status !== 0);
-  return { pr, head, prior, waiting, anchor, holds, asks, answers, voids, app, appError, suspendedBy, checks: ci, misnamed, round: prior.length + 1 };
+  return { pr, head, prior, waiting, anchor, holds, asks, answers, voids, app, appError, suspendedBy, checks: ci, misnamed, ships, appSince, round: prior.length + 1 };
 }
 
 // A broken `workflows` input, or CI that never started: finish records it, then fails the job.
@@ -440,11 +448,58 @@ async function suspensions(marked = []) {
     for (const n of new Set([...labelled, ...marked])) {
       const i = (await gh(`/issues/${n}`)).json;
       // The last close, unless a commit or PR ("Closes #N") made it: then no one's.
-      const last = i.state === 'closed' ? (await pages(`/issues/${n}/events`)).filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) : null;
-      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null });
+      const events = i.state === 'closed' ? await pages(`/issues/${n}/events`) : [];
+      const last = events.filter((e) => ['closed', 'reopened'].includes(e.event)).at(-1) ?? null;
+      // Labelled when it was closed: a label added after the close can't make it a suspension.
+      let on = false;
+      for (const e of events) { if (e === last) break; if (e.label?.name === SUSPENDED) on = e.event === 'labeled' ? true : e.event === 'unlabeled' ? false : on; }
+      out.push({ number: n, state: i.state, closedBy: last?.event === 'closed' && !last.commit_id ? last.actor : null, closedAt: last?.event === 'closed' ? last.created_at : null, labelled: on });
     }
     return out;
   } catch (e) { summary(`Couldn't read the ${SUSPENDED} issues: ${e.message}`); process.exitCode = 1; return undefined; }
+}
+
+// Each release the merge App made since the last suspension (and since its first mark) needs a
+// successful push run of the caller's Rollout watch at its merge commit: a cancelled or dropped
+// watch never suspends. One still running counts (holding merges meanwhile is a non-goal).
+export const UNREAD_RELEASES = "Earlier releases couldn't be read";
+const LIFT = `or open an issue labelled ${SUSPENDED} and close it yourself, which excuses every release before the close (README "Auto-merge")`;
+async function releasesWatched(c, sus) {
+  const name = 'releases_watched';
+  const base = c.pr.base.ref;
+  if (!c.ships) return { name, pass: true, detail: `No .sdlc/rollout.json on ${base}: no release to watch` };
+  const file = workflowFile(env.SDLC_ROLLOUT_WORKFLOW);
+  if (!file) return { name, pass: false, detail: "The Auto-merge caller's `rollout-workflow` input names no Rollout watch workflow, so earlier releases can't be shown watched" };
+  if (spawnSync('git', ['cat-file', '-e', `origin/${base}:.github/workflows/${file}`]).status !== 0) return { name, pass: false, detail: `The Auto-merge caller's \`rollout-workflow\` input names ${file}, which isn't a workflow file on ${base}` };
+  if (!c.appSince) return { name, pass: true, detail: 'The merge App has made no release here' };
+  if (!sus) return { name, pass: false, detail: UNREAD_RELEASES };
+  // Only a suspension the owner lifted by hand moves the window: a labelled issue the repo-owning
+  // user closed. A mark or label anyone's workflow can post on any issue doesn't.
+  const owner = c.pr.base?.repo?.owner?.type === 'User' ? c.pr.base.repo.owner.login : undefined;
+  const lifted = sus.filter((i) => i.labelled && i.closedAt && owner && i.closedBy?.type === 'User' && i.closedBy.login === owner);
+  const since = [c.appSince, ...lifted.map((i) => i.closedAt)].sort().at(-1);
+  try {
+    // Newest update first: a PR merged since then was updated since then.
+    const merged = [];
+    for (let page = 1; ; page++) {
+      if (page > 10) throw new Error(`more PRs closed into ${base} since ${since} than can be read`);
+      const got = (await gh(`/pulls?state=closed&base=${encodeURIComponent(base)}&sort=updated&direction=desc&per_page=100&page=${page}`)).json ?? [];
+      merged.push(...got.filter((p) => p.merged_at && p.merged_at >= since && p.number !== c.pr.number));
+      if (got.length < 100 || String(got.at(-1).updated_at) < since) break;
+    }
+    const runs = await pages(`/actions/workflows/${encodeURIComponent(file)}/runs?event=push&branch=${encodeURIComponent(base)}&created=${encodeURIComponent(`>=${since}`)}`, 'workflow_runs', 10);
+    // A re-run counts only if the owner made it: a branch workflow's token can re-run a cancelled watch.
+    const watched = new Set(runs.filter((r) => r.event === 'push' && r.head_branch === base && ((r.run_attempt ?? 1) === 1 || (owner && r.triggering_actor?.login === owner)) && (r.status !== 'completed' || r.conclusion === 'success')).map((r) => r.head_sha));
+    // Only a release with no such run is read in full, to see who merged it.
+    const unwatched = [];
+    for (const p of merged.filter((m) => !watched.has(m.merge_commit_sha))) if ((await gh(`/pulls/${p.number}`)).json?.merged_by?.login === c.app?.login) unwatched.push(`#${p.number}`);
+    if (unwatched.length) return { name, pass: false, detail: `PR ${unwatched.join(', ')} was merged by the merge App with no successful ${file} push run at its merge commit (its watch was cancelled, failed or never ran): check that release, then re-run its watch run yourself, ${LIFT}` };
+    return { name, pass: true, detail: `Each release the merge App made since ${since} has a successful or running ${file} push run at its merge commit` };
+  } catch (e) {
+    // Too many to read since the window opened is final, and named: a re-run reads no fewer.
+    if (/^more PRs closed|^Couldn't read all of /.test(e.message)) return { name, pass: false, detail: `More releases or ${file} runs since ${since} than can be read: check the releases since then, ${LIFT}` };
+    return { name, pass: false, detail: `${UNREAD_RELEASES}: ${e.message.slice(0, 200)}` };
+  }
 }
 
 // Records under an alias (the UUID, another case) go to the owner.
@@ -479,14 +534,15 @@ async function decide(ctxIn, answer) {
   const capped = counted >= MAX_VOIDS;
   const asked = askedBefore(change ? ctxIn.asks?.get(change) : [], recorded, (x) => released(x) || (!capped && lastVoid && at(x) <= lastVoid), capped ? counted : 0);
   const assessment = recorded ?? (asked.mine ? answer : null);
+  const sus = await suspensions(ctxIn.suspendedBy);
   let record = judge(ctx, {
     round, checks, assessment,
-    suspensions: await suspensions(ctxIn.suspendedBy),
+    suspensions: sus,
     repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket ? gateComments(ticket.bodies) : undefined,
   });
-  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
+  record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), await releasesWatched(ctxIn, sus), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk', unanswered: !recorded && asked.mine && !assessment };
 }
 
@@ -523,9 +579,10 @@ function postMark(c, body, i = 0) {
 
 export async function prepare(out) {
   const c = await context(out, PREPARE_GRANTS);
-  if (c.waiting) c.skip = c.waiting;
+  if (c.waiting) { c.skip = c.waiting; note({ result: 'waiting' }); }
   if (c.skip) { summary(c.skip); output('act', 'false'); output('assess', 'false'); return 0; }
   const { ctx, ticket, record, change } = await decide(c, null);
+  note({ ticket: ticket?.identifier ?? ctx?.ticket ?? null });
   // finish decides again and fails the job on a broken input once its record is posted:
   // a failed prepare would skip it. Only where finish won't run does prepare fail.
   process.exitCode = 0;
@@ -534,6 +591,7 @@ export async function prepare(out) {
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); output('act', 'false'); output('assess', 'false'); if (broken) process.exitCode = 1; return 0; }
   const off = record.checks.find((x) => !x.pass && (x.name === 'opted_in' || x.name === 'switched_on'));
   if (off) { // Off: ask once per PR and hold nothing, so a PR already open when it went off still reaches the owner.
+    note({ result: off.name === 'opted_in' ? 'not_opted_in' : 'switched_off' });
     summary(`PR #${c.pr.number}: nothing decided, ${off.detail}`); output('act', 'false'); output('assess', 'false'); if (broken) process.exitCode = 1;
     const ask = `Waiting on owner: merge PR #${c.pr.number} (${c.pr.html_url})`;
     if (ticket && !ticket.bodies.some((b) => b.startsWith(ask))) {
@@ -541,7 +599,7 @@ export async function prepare(out) {
     }
     return 0;
   }
-  const unread = record.checks.find((x) => !x.pass && x.name === 'not_suspended' && / couldn't be read$/.test(x.detail));
+  const unread = record.checks.find((x) => !x.pass && ((x.name === 'not_suspended' && / couldn't be read$/.test(x.detail)) || (x.name === 'releases_watched' && x.detail.startsWith(UNREAD_RELEASES))));
   if (unread) { summary(`PR #${c.pr.number}: nothing decided, ${unread.detail}; re-run the job`); output('act', 'false'); output('assess', 'false'); process.exitCode = 1; return 0; }
   // Only the App can record the decision and the hold: without it nothing is decided.
   if (c.appError) {
@@ -637,9 +695,10 @@ export async function finish(out, answerPath) {
   const headMoved = Boolean(prepared?.assess) && prepared.pr === c.pr.number && prepared.head !== c.head;
   if (!prepared?.assess || prepared.pr !== c.pr.number || prepared.head !== c.head) answer = null;
   // A check started meanwhile: a decision is recorded only to keep the answer, and can't merge.
-  if (c.waiting && !answer) { summary(c.waiting); return 0; }
+  if (c.waiting && !answer) { note({ result: 'waiting' }); summary(c.waiting); return 0; }
 
   let { ctx, ticket, record, change, fresh, unanswered } = await decide(c, answer);
+  note({ ticket: ticket?.identifier ?? ctx?.ticket ?? null });
   if (ctx && !ctx.ticket) { summary(`PR #${c.pr.number} carries no one ticket's gate records: it isn't the pipeline's to merge`); return 0; }
   // This run's "low risk", kept where no one can edit it, before anything else: a later run reuses it.
   if (fresh) {
@@ -695,6 +754,9 @@ export async function finish(out, answerPath) {
     }
   }
   const toOwner = record.result !== 'pass' && isFinal(record);
+  // The assessor's reasons stay out: the line may come before any record of them.
+  const failed = record.checks.filter((x) => !x.pass);
+  note({ result: record.checks.some((x) => x.name === 'merged' && x.pass) ? 'merged' : toOwner ? 'held' : 'not_final', reason: failed.map((x) => (x.name === 'assessed_low_risk' ? x.name : `${x.name}: ${x.detail}`)).join('; ') || 'every rule passed' });
   // Each place gets the record even if the other one fails.
   let posted = false;
   try {
@@ -721,7 +783,7 @@ export async function finish(out, answerPath) {
   }
   // The assessor's answer is shown only once a record of it is posted.
   if (posted) summary(comment(record).replace(/^\+\+\+.*$/gm, ''));
-  else summary(`PR #${c.pr.number}: the decision couldn't be posted anywhere, so it isn't shown`);
+  else { summary(`PR #${c.pr.number}: the decision couldn't be posted anywhere, so it isn't shown`); note({ result: 'error', reason: "the decision couldn't be posted anywhere" }); }
   const broken = brokenInput(c);
   if (broken) { summary(broken); process.exitCode = 1; }
   // One line per posted decision, to count them by result and failed rule.
@@ -729,17 +791,40 @@ export async function finish(out, answerPath) {
   return 0;
 }
 
+// One line per run, wherever it ends: prepare's when it ends the run, finish's, or the job's
+// last step's (`log`) when neither got that far (cancelled, a crash, a failed step between).
+export function decisionLine(out) {
+  if (existsSync(join(out, 'logged'))) return;
+  const started = Date.parse(run.started);
+  const result = run.result ?? (process.exitCode ? 'error' : 'skipped');
+  const reason = run.reason ?? run.said ?? 'the run ended before it decided';
+  log(`sdlc-auto-merge-decision ${JSON.stringify({ repo: env.GITHUB_REPOSITORY, pr: run.pr ?? null, ticket: run.ticket ?? null, result, reason: String(reason).slice(0, 500), duration: Number.isFinite(started) ? Math.round((Date.now() - started) / 1000) : null })}`);
+  try { writeFileSync(join(out, 'logged'), ''); } catch { /* a second line, at worst */ }
+}
+
 async function main(argv) {
   const [step, ...rest] = argv.slice(2);
   const flags = {};
   for (let i = 0; i < rest.length; i += 2) flags[rest[i].replace(/^--/, '')] = rest[i + 1];
   const out = flags.out ?? '.';
-  const files = [step];
   mkdirSync(out, { recursive: true });
-  if (files[0] === 'prepare') return prepare(out);
-  if (files[0] === 'finish') return finish(out, flags.assessment);
-  console.error('usage: auto-merge.mjs prepare|finish --out <dir> [--assessment <answer.json>]');
-  return 2;
+  runFile = join(out, 'run.json');
+  if (step === 'prepare') { rmSync(join(out, 'logged'), { force: true }); note({ started: new Date().toISOString() }); }
+  else try { run = JSON.parse(readFileSync(runFile, 'utf8')); } catch { run = {}; }
+  if (step === 'log') {
+    note({ result: flags.status === 'cancelled' ? 'cancelled' : 'error', reason: `the job ${flags.status === 'cancelled' ? 'was cancelled' : 'failed'} before the run was decided${run.said ? ` (last: ${run.said})` : ''}` });
+    decisionLine(out);
+    return 0;
+  }
+  if (step !== 'prepare' && step !== 'finish') { console.error('usage: auto-merge.mjs prepare|finish|log --out <dir> [--assessment <answer.json>] [--status <job status>]'); return 2; }
+  try {
+    return step === 'prepare' ? await prepare(out) : await finish(out, flags.assessment);
+  } catch (e) {
+    note({ result: 'error', reason: e.message });
+    throw e;
+  } finally {
+    if (step === 'finish' || !run.act) decisionLine(out);
+  }
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

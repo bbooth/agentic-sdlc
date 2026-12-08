@@ -1,0 +1,92 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-72",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-07T14:39:47.292Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "d89f0fe"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-72-unwatched"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "5 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "1 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "174 lines changed, counting 84 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at d89f0fe"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "4 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:470-483 (task review): the releases_watched window starts at the merge App's first anchor status and moves only when a suspension is closed, so it grows; past 1,000 PRs closed into the base, or 1,000 watch push runs, in the window, every run reads as unread and decides nothing. (Partly fixed: only PRs with no successful or running watch run at their merge commit are read one by one, so the per-run cost no longer grows with every release; the 1,000 ceiling stays, carried to the PR as a follow-up.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:484-486 / README.md:171 (task review): only a push run at the merge commit counts, so a release whose watch never started, or whose run is older than GitHub's 30-day re-run limit, can't be cleared by re-running it; workflow_dispatch runs are refused on purpose. (Carried to the PR as a follow-up: an owner-only release for an unwatched release.)"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:745,812 (task review): with the decision posted nowhere, the outcome line said result held, reason assessed_low_risk, showing the assessor's decision before any record of it (parent AC-4). (It now says result error, \"the decision couldn't be posted anywhere\"; the reason never carries assessed_low_risk's detail; tested.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:784-787 / .github/workflows/auto-merge.yaml:138 (task review): a job that fails before prepare starts (checkout, setup-node) logs duration null and pr null; if the agentic-sdlc checkout failed, no line at all. (Carried to the PR as a follow-up.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

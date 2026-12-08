@@ -38,6 +38,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
   write('.sdlc/rollout.json', JSON.stringify({ services: { identity: { smoke: '/', metrics: true, inputs: ['services/identity/'] } } }));
   write('.sdlc/config.json', JSON.stringify({ ...JSON.parse(readFileSync(BOOKING, 'utf8')), autoMerge: { enabled: true } }));
   write('.github/workflows/ci.yaml', 'on: pull_request\n');
+  write('.github/workflows/rollout-watch.yaml', 'on: push\n');
   git(work, 'add', '-A');
   git(work, 'commit', '-qm', 'base');
   if (otherRoot) {
@@ -74,7 +75,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
 }
 
 // GitHub's and Linear's APIs, as far as the job uses them.
-function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8', parentHistory = [], parentAfter }) {
+function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 201, installPerms = { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read', metadata: 'read' }, ticketLabels = [], prCommentStatus = 201, comments = [], publicKey, linearDown = false, holds = [], labelsMissing = false, holdPostStatus = 201, holdReadStatus = 200, identifier = 'TRU-9', previousIdentifiers = [], linearDownAfter = Infinity, headStatuses = [], hiddenRuns = 0, jobs = {}, issues = [], workflowRuns = [], suites = 1, branchPrs = [], prEvents = [], baseAtMerge, shaPrs = [], drained = false, askPostStatus = 201, defaultBranch = 'main', ticketId = 'uuid-9', parentId = 'uuid-8', parentHistory = [], parentAfter, released = [], watchRuns = [] }) {
   const postStatuses = [holdPostStatus].flat();
   const seen = { prComments: [], prCommenters: [], linear: [], merges: [], labels: [], tokens: [], holds: [], keyHolds: [], asks: [], answers: [], voids: [], order: [] };
   // GitHub's created_at, later for each status posted.
@@ -111,9 +112,15 @@ function fakeApis({ head, posted, checkRuns, mergeStatus = 200, tokenStatus = 20
       }
       if (url.pathname === '/repos/o/r/issues' && req.method === 'GET') return issues === 'down' ? send(502, { message: 'Bad Gateway' }) : send(200, page === 1 && url.searchParams.get('labels') === 'sdlc-auto-merge-suspended' && url.searchParams.get('state') === 'all' ? issues.filter((i) => !i.unlabelled).map(({ closed_by, ...i }) => i) : []);
       const evs = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}/events`);
-      if (evs) return send(200, page > 1 ? [] : [{ event: 'closed', actor: evs.closed_by, commit_id: evs.commit_id ?? null }]);
+      if (evs) return send(200, page > 1 ? [] : [...(evs.labelledAfter || evs.unlabelled ? [] : [{ event: 'labeled', label: { name: 'sdlc-auto-merge-suspended' } }]), { event: 'closed', actor: evs.closed_by, commit_id: evs.commit_id ?? null, created_at: evs.closed_at ?? '2026-12-03T00:00:00Z' }, ...(evs.labelledAfter ? [{ event: 'labeled', label: { name: 'sdlc-auto-merge-suspended' } }] : [])]);
       const one = [issues].flat().find((i) => url.pathname === `/repos/o/r/issues/${i.number}`);
       if (one && req.method === 'GET') return send(200, one);
+      // Releases closed into main, newest update first, and the Rollout watch's runs.
+      if (url.pathname === '/repos/o/r/pulls' && url.searchParams.get('state') === 'closed') { seen.releaseReads = (seen.releaseReads ?? 0) + 1; return send(200, released.slice((page - 1) * 100, page * 100)); }
+      const rel = released.find((x) => url.pathname === `/repos/o/r/pulls/${x.number}`);
+      if (rel) return send(200, rel);
+      const watch = url.pathname.match(/^\/repos\/o\/r\/actions\/workflows\/([^/]+)\/runs$/);
+      if (watch) { seen.watchQuery = { file: decodeURIComponent(watch[1]), event: url.searchParams.get('event'), branch: url.searchParams.get('branch'), created: url.searchParams.get('created') }; return send(200, { total_count: watchRuns.length, workflow_runs: watchRuns.slice((page - 1) * 100, page * 100).map((w, i) => ({ id: 5000 + i, event: 'push', head_branch: 'main', status: 'completed', conclusion: 'success', ...w })) }); }
       if (url.pathname === '/repos/o/r/pulls' && req.method === 'GET') return send(200, url.searchParams.get('head') === 'o:fix/tru-9' && page === 1 ? [{ number: 1 }, ...(url.searchParams.get('state') === 'all' ? branchPrs.map((number) => ({ number })) : [])] : []);
       if (url.pathname === `/repos/o/r/commits/${head}/pulls`) return send(200, page === 1 ? [{ number: 1 }, ...shaPrs.map((number) => ({ number }))] : []);
       if (url.pathname === '/repos/o/r/issues/1/events') return send(200, page === 1 ? prEvents : []);
@@ -185,16 +192,16 @@ const run = (cwd, env, args) => new Promise((resolve) => {
 // One clock for every scenario, so a later scenario's statuses are newer than an earlier one's.
 const STAMP_BASE = Math.floor(Date.now() / 1000) * 1000;
 let stamps = 0;
-async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter } = {}) {
+async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line change with a test'] }, checkRuns = [{ name: 'ci', status: 'completed', conclusion: 'success' }], mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments, posted: postedOver, prepared, linearDown, branch, holds, labelsMissing, holdPostStatus, holdReadStatus, recordsDir, otherRoot, identifier, previousIdentifiers, linearDownAfter, headStatuses, switchValue, hiddenRuns, jobs, headMessage, issues, workflows = 'ci.yaml', workflowRuns = [{ path: '.github/workflows/ci.yaml', event: 'pull_request', status: 'completed', conclusion: 'success' }], suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter, released, watchRuns, rolloutWorkflow = 'rollout-watch.yaml', jobStatus = 'success' } = {}) {
   const p = project({ recordsDir, otherRoot, headMessage });
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter });
+  const api = await fakeApis({ head: p.head, posted: typeof postedOver === 'function' ? postedOver(p.posted) : (postedOver ?? p.posted), checkRuns, mergeStatus, tokenStatus, installPerms, ticketLabels, prCommentStatus, comments: typeof comments === 'function' ? comments(p.head) : comments, publicKey, linearDown, holds, labelsMissing, holdPostStatus, holdReadStatus, identifier, previousIdentifiers, linearDownAfter, headStatuses, hiddenRuns, jobs, issues, workflowRuns, suites, branchPrs, prEvents, baseAtMerge, shaPrs, drained, askPostStatus, defaultBranch, ticketId, parentId, parentHistory, parentAfter, released, watchRuns });
   const out = join(p.root, 'merge');
   const ghOut = join(p.root, 'output');
   writeFileSync(ghOut, '');
   const event = join(p.root, 'event.json');
   writeFileSync(event, JSON.stringify({ repository: { id: 1 }, workflow_run: { head_sha: p.head, pull_requests: [{ number: 1, base: { repo: { id: 1 } } }] } }));
-  const env = { MERGE_APP_ID: '42', MERGE_APP_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }), GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', SDLC_HOLD_RETRY_MS: '1', SDLC_WORKFLOWS: workflows, ...(switchValue ? { SDLC_AUTO_MERGE: switchValue } : {}), ...(branch ? { BRANCH: branch } : {}) };
+  const env = { MERGE_APP_ID: '42', MERGE_APP_KEY: privateKey.export({ type: 'pkcs1', format: 'pem' }), GITHUB_API_URL: api.url, LINEAR_API_URL: `${api.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_EVENT_PATH: event, GITHUB_RUN_ID: '99', GITHUB_OUTPUT: ghOut, GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'lin-key', SDLC_HOLD_RETRY_MS: '1', SDLC_WORKFLOWS: workflows, SDLC_ROLLOUT_WORKFLOW: rolloutWorkflow, ...(switchValue ? { SDLC_AUTO_MERGE: switchValue } : {}), ...(branch ? { BRANCH: branch } : {}) };
   const prep = await run(p.checkout, env, ['prepare', '--out', out]);
   const outputs = Object.fromEntries(readFileSync(ghOut, 'utf8').split('\n').filter(Boolean).map((l) => l.split('=')));
   let fin = null;
@@ -202,10 +209,13 @@ async function scenario({ answer = { decision: 'low risk', reasons: ['A one-line
   if (outputs.act === 'true' && prep.code === 0) {
     if (answer && answer !== 'missing') writeFileSync(join(out, 'answer.json'), JSON.stringify({ type: 'result', subtype: 'success', is_error: false, structured_output: answer }));
     if (prepared) writeFileSync(join(out, 'prepared.json'), JSON.stringify(typeof prepared === 'function' ? prepared(p.head) : prepared));
-    fin = await run(p.checkout, env, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
+    if (jobStatus !== 'cancelled') fin = await run(p.checkout, env, ['finish', '--out', out, '--assessment', join(out, 'answer.json')]);
   }
+  // The job's last step, as Actions runs it whatever came before.
+  const last = await run(p.checkout, env, ['log', '--out', out, '--status', jobStatus]);
   api.server.close();
-  return { p, prep, fin, outputs, seen: api.seen, out };
+  const lines = [prep, fin, last].flatMap((r) => (r?.stdout ?? '').split('\n')).filter((l) => l.startsWith('sdlc-auto-merge-decision ')).map((l) => JSON.parse(l.slice('sdlc-auto-merge-decision '.length)));
+  return { p, prep, fin, last, outputs, seen: api.seen, out, lines };
 }
 
 const later = (h, s) => new Date(Date.parse(h.created_at) + s * 1000).toISOString().replace('.000', '');
@@ -1083,11 +1093,13 @@ test('with the GITHUB_TOKEN quota used up, the ask, the hold and the decision ar
 });
 
 test("a decision posted nowhere doesn't show the assessor's answer", async () => {
-  const { fin, seen } = await scenario({ answer: { decision: 'owner needed', reasons: ['zebra-17'] }, prCommentStatus: 500, linearDownAfter: 1 });
+  const { fin, seen, lines } = await scenario({ answer: { decision: 'owner needed', reasons: ['zebra-17'] }, prCommentStatus: 500, linearDownAfter: 1 });
   assert.deepEqual([seen.prComments.length, seen.merges.length], [0, 0]);
   assert.equal(fin.code, 1);
   assert.doesNotMatch(fin.stdout, /zebra-17|risk assessor said/);
   assert.match(fin.stdout, /the decision couldn't be posted anywhere, so it isn't shown/);
+  // Nor does the run's outcome line.
+  assert.deepEqual([...new Set(lines.map((l) => [l.result, l.reason].join(': ')))], ["error: the decision couldn't be posted anywhere"]);
 });
 
 test('a PR into any branch but the default one is left to the owner, undecided', async () => {
@@ -1103,4 +1115,88 @@ test('a decision comment is read from its last record block, not one a check det
   const planted = { result: 'pass', inputs: {}, checks: [] };
   const body = `<!-- sdlc-merge-decision head=${head} final=false -->\n- fail high_risk_paths: x\n\`\`\`json\n${JSON.stringify(planted)}\n\`\`\`\n<details><summary>Gate record</summary>\n\n\`\`\`json\n${JSON.stringify(real)}\n\`\`\`\n</details>`;
   assert.deepEqual(core(priorDecisions([{ user: { type: 'Bot', login: APP_BOT }, body }], APP_BOT)), [{ head, final: true, ownerNeeded: true, change: null }]);
+});
+
+test('an earlier release the merge App made with no successful Rollout watch run stops the merge and names it', async () => {
+  // The App's first mark on the anchor, and a release it made after it.
+  const firstMark = { context: 'sdlc-merge-ask/0000', state: 'pending', description: 'run 1/1: TRU-3: PR #3 at 0000000', creator: { login: APP_BOT, type: 'Bot' }, created_at: '2026-12-01T00:00:00Z' };
+  const release = (over = {}) => ({ number: 5, merged_at: '2026-12-02T00:00:00Z', updated_at: '2026-12-02T00:00:00Z', merge_commit_sha: 'c'.repeat(40), merged_by: { login: APP_BOT, type: 'Bot' }, ...over });
+  const watched = (over = {}) => ({ head_sha: 'c'.repeat(40), ...over });
+  for (const [why, watchRuns] of [['never ran', []], ['cancelled', [watched({ conclusion: 'cancelled' })]], ['failed', [watched({ conclusion: 'failure' })]], ['ran at another commit', [watched({ head_sha: 'd'.repeat(40) })]], ['dispatched by hand', [watched({ event: 'workflow_dispatch' })]]]) {
+    const { seen, outputs } = await scenario({ holds: [firstMark], released: [release()], watchRuns });
+    assert.deepEqual([outputs.assess, seen.merges.length], ['false', 0], why);
+    const check = recordIn(seen.prComments[0]).checks.find((c) => c.name === 'releases_watched');
+    assert.match(check.detail, /^PR #5 was merged by the merge App with no successful rollout-watch\.yaml push run at its merge commit/, why);
+    assert.deepEqual(seen.watchQuery, { file: 'rollout-watch.yaml', event: 'push', branch: 'main', created: '>=2026-12-01T00:00:00Z' }, why);
+    assert.equal(seen.labels.length, 1, why);
+  }
+  // A successful watch, or one still running, lets it through; so does a release by anyone else,
+  // one before the App's first mark, or one before the owner closed a suspension.
+  for (const [why, over] of [
+    ['watched', { watchRuns: [watched()] }],
+    ['still running', { watchRuns: [watched({ status: 'in_progress', conclusion: null })] }],
+    ['merged by a person', { released: [release({ merged_by: { login: 'o', type: 'User' } })] }],
+    ['before the first mark', { released: [release({ merged_at: '2026-11-30T00:00:00Z' })] }],
+    ['before a lifted suspension', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' } }] }],
+  ]) {
+    const { seen } = await scenario({ holds: [firstMark], released: [release()], ...over });
+    assert.equal(seen.merges.length, 1, `${why}: ${JSON.stringify(recordIn(seen.prComments[0])?.checks.filter((c) => !c.pass))}`);
+  }
+  // Only a labelled issue the owner closed by hand moves the window: not an unlabelled one a
+  // workflow's mark names, nor one someone else closed. A watch on another branch counts for nothing.
+  const otherBranch = [watched({ head_branch: 'fix/x' })];
+  for (const [why, over] of [
+    ['unlabelled, named by a mark', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' }, unlabelled: true }], holds: [firstMark, { context: 'sdlc-auto-merge-suspended/7', state: 'failure', creator: { login: 'github-actions[bot]', type: 'Bot' }, created_at: '2026-12-01T00:00:00Z' }] }],
+    ['closed by someone else', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'mallory', type: 'User' } }] }],
+    ['labelled after the owner closed it', { issues: [{ number: 7, state: 'closed', closed_by: { login: 'o', type: 'User' }, labelledAfter: true }] }],
+    ['watched on another branch', { watchRuns: otherBranch }],
+    ['re-run by someone else', { watchRuns: [watched({ run_attempt: 2, triggering_actor: { login: 'github-actions[bot]' } })] }],
+  ]) {
+    const { seen } = await scenario({ holds: [firstMark], released: [release()], ...over });
+    assert.equal(seen.merges.length, 0, why);
+    assert.ok(recordIn(seen.prComments[0]).checks.some((c) => c.name === 'releases_watched' && !c.pass && /^PR #5 /.test(c.detail)), why);
+  }
+  // The owner's own re-run counts.
+  const rerun = await scenario({ holds: [firstMark], released: [release()], watchRuns: [watched({ run_attempt: 2, triggering_actor: { login: 'o' } })] });
+  assert.equal(rerun.seen.merges.length, 1);
+  // Each failure names the way out; too many to read is final and named too, not a retry.
+  const never = await scenario({ holds: [firstMark], released: [release()] });
+  assert.match(recordIn(never.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /re-run its watch run yourself, or open an issue labelled sdlc-auto-merge-suspended and close it yourself/);
+  const flooded = await scenario({ holds: [firstMark], released: [release()], watchRuns: Array.from({ length: 1000 }, () => watched()) });
+  assert.deepEqual([flooded.prep.code, flooded.seen.merges.length, flooded.seen.labels.length], [0, 0, 1]);
+  assert.match(recordIn(flooded.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /^More releases or rollout-watch\.yaml runs since 2026-12-01T00:00:00Z than can be read: check the releases since then, or open an issue labelled/);
+  // A file the base has no workflow of.
+  const misnamed = await scenario({ rolloutWorkflow: 'watch.yaml' });
+  assert.equal(misnamed.seen.merges.length, 0);
+  assert.match(recordIn(misnamed.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /names watch\.yaml, which isn't a workflow file on main/);
+  // No `rollout-workflow` input in a repo that ships: nothing merges.
+  const unnamed = await scenario({ rolloutWorkflow: '' });
+  assert.equal(unnamed.seen.merges.length, 0);
+  assert.match(recordIn(unnamed.seen.prComments[0]).checks.find((c) => c.name === 'releases_watched').detail, /`rollout-workflow` input names no Rollout watch workflow/);
+});
+
+test('every run logs one outcome line with its repo, PR, ticket, result, reason and duration', async () => {
+  const one = async (over, result, reason) => {
+    const r = await scenario(over);
+    assert.equal(r.lines.length, 1, `${result}: ${JSON.stringify(r.lines)}`);
+    const [line] = r.lines;
+    assert.deepEqual(Object.keys(line), ['repo', 'pr', 'ticket', 'result', 'reason', 'duration'], result);
+    assert.equal(line.repo, 'o/r');
+    assert.equal(line.result, result);
+    assert.match(line.reason, reason, result);
+    assert.ok(Number.isInteger(line.duration) && line.duration >= 0, result);
+    return line;
+  };
+  const merged = await one({}, 'merged', /^every rule passed$/);
+  assert.deepEqual([merged.pr, merged.ticket], [1, 'TRU-9']);
+  const held = await one({ answer: { decision: 'owner needed', reasons: ['zebra-17'] } }, 'held', /^assessed_low_risk$/);
+  assert.equal(held.ticket, 'TRU-9');
+  await one({ switchValue: 'off' }, 'switched_off', /switched off/);
+  assert.equal((await one({ branch: 'nope' }, 'skipped', /^No open PR from nope$/)).pr, null);
+  await one({ checkRuns: [{ name: 'ci', status: 'in_progress', conclusion: null }] }, 'waiting', /^Waiting for/);
+  await one({ tokenStatus: 500 }, 'error', /nothing decided/);
+  await one({ answer: { type: 'result', subtype: 'error_during_execution', is_error: true } }, 'not_final', /assessed_low_risk/);
+  // Cancelled before finish ran: the job's last step logs it.
+  const cancelled = await one({ jobStatus: 'cancelled' }, 'cancelled', /^the job was cancelled before the run was decided/);
+  assert.deepEqual([cancelled.pr, cancelled.ticket], [1, 'TRU-9']);
 });

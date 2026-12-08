@@ -1,0 +1,113 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-72",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-07T14:47:54.893Z",
+  "inputs": {
+    "branch": "feat/tru-72-unwatched",
+    "commit": "7a2c3c0",
+    "build_record": ".sdlc/records/TRU-72/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-72/build-1.json says pass at d89f0fe"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since d89f0fe"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 7a2c3c0"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 7a2c3c0"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-9, AC-10"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-9 is not_met (Given: the merge App made a release (PR #5) on main after its first anchor mark, and that release's rollout-watch.yaml push run at its merge commit was never there, was cancelled, failed, ran at another commit, or was a workflow_dispatch run. When: Auto-merge runs on PR #1. Then: no merge, assess=false, an ask is posted, and releases_watched names \"PR #5 was merged by the merge App with no successful rollout-watch.yaml push run at its merge commit\". With a missing `rollout-workflow` input nothing merges. These cases pass, and mutations show the test can fail: making releasesWatched always pass, dropping the event==='push' filter, or dropping the merged_at>=since filter each fail it. Dropping the head_branch===base filter does not fail it (see the minor finding). The test file passes in full: 63/63. Adversarial case the author's tests don't cover: the window start `since` is the newest closedAt of any 'suspension' issue. suspensions() takes those issues from any issue labelled sdlc-auto-merge-suspended, or from any anchor status whose context starts with sdlc-auto-merge-suspended/, whoever posted it. It never checks that the issue is a real suspension. In a scratch worktree I added a status `sdlc-auto-merge-suspended/8` on the anchor, created by github-actions[bot] (the token a branch's own workflow gets). It names an unrelated, unlabelled issue #8 that the owner closed by hand after release #5. With that status, the same cancelled-watch scenario merges: 0 merges without the status, 1 with it. not_suspended says 'Not suspended' and releases_watched passes with 'since 2026-12-03'. So the unwatched release is skipped without any owner action, and AC-9 can be slipped. Inspection: watch runs are filtered by event push, branch=base (in the API query and again in code) and success-or-not-completed at the merge sha. dispatch, schedule, other-branch and fork runs don't count. The rollout-workflow input comes from the caller's workflow, and the Environment holding the App key only serves the default branch, so a branch-dispatched run can't merge.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "4 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs has no \"with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are made with the App's token instead\""
+    },
+    {
+      "name": "rerun:AC-9",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it passed: node --test --test-name-pattern=\"^an earlier release the merge App made with no successful Rollout watch run\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-10",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration passed: node --test --test-name-pattern=\"^every run logs one outcome line\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-10",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are made with the App's token instead passed: node --test --test-name-pattern=\"^with the GITHUB_TOKEN quota used up\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/auto-merge.mjs:470: the releases_watched window starts at the newest closedAt (line 452) of any 'suspension' issue. Those issues come from any issue labelled sdlc-auto-merge-suspended, or from any anchor status context sdlc-auto-merge-suspended/<N> (line 407), whoever created it. A status posted by a branch's own workflow token (github-actions[bot]) can name an unrelated issue the owner closed by hand after an unwatched App release. That moves the window past the release, and the PR merges. Reproduced in a scratch test: 0 merges become 1, and not_suspended and releases_watched both pass. Only real suspensions should bound the window, for example those whose status or issue the Rollout watch's suspend step created."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:470: the releases_watched window starts at the newest closedAt (line 452) of any 'suspension' issue. Those issues come from any issue labelled sdlc-auto-merge-suspended, or from any anchor status context sdlc-auto-merge-suspended/<N> (line 407), whoever created it. A status posted by a branch's own workflow token (github-actions[bot]) can name an unrelated issue the owner closed by hand after an unwatched App release. That moves the window past the release, and the PR merges. Reproduced in a scratch test: 0 merges become 1, and not_suspended and releases_watched both pass. Only real suspensions should bound the window, for example those whose status or issue the Rollout watch's suspend step created."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.test.mjs:1124: no case covers a watch run from another branch. Deleting `r.head_branch === base &&` at auto-merge.mjs:481 leaves the AC-9 test passing, because the fake ignores the branch= query parameter."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:481: any run that isn't completed counts as watched (queued, waiting for an environment approval, pending), and the PR merged meanwhile is never rechecked. A watch stuck in the queue (runner offline) or waiting for approval lets merges through until it ends. The code comment calls this a non-goal; README says the same."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/auto-merge.yaml:138: the Outcome line step runs the gate script from the agentic-sdlc checkout in working-directory project. A run that fails or is cancelled before both checkouts finish (for example a bad sdlc-ref) logs no sdlc-auto-merge-decision line. When run.json is missing, the line's duration is null rather than seconds (auto-merge.mjs:786)."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-9 test plugins/sdlc/bin/auto-merge.test.mjs:an earlier release the merge App made with no successful Rollout watch run stops the merge and names it: pass 1 fail 0. In a scratch worktree it fails when releasesWatched always passes, when the event==='push' filter is dropped, or when the merged_at>=since filter is dropped. It still passes with the head_branch===base filter dropped.",
+    "AC-9 inspection plugins/sdlc/bin/auto-merge.mjs:407,452,470 (scratch repro test in a removed worktree): An anchor status sdlc-auto-merge-suspended/8 from github-actions[bot], naming an unlabelled issue the owner closed by hand after the unwatched release, turns 0 merges into 1. releases_watched then passes with 'since 2026-12-03T00:00:00Z'.",
+    "AC-10 test plugins/sdlc/bin/auto-merge.test.mjs:every run logs one outcome line with its repo, PR, ticket, result, reason and duration: pass 1 fail 0. It fails under each of 4 mutations: no line from prepare, no line from the log step, assessor detail in the reason, and no logged-marker guard.",
+    "AC-10 test plugins/sdlc/bin/auto-merge.test.mjs:with the GITHUB_TOKEN quota used up, the ask, the hold and the decision are made with the App's token instead: Passes (the whole file passes 63/63). The decision line is the single \"error: the decision couldn't be posted anywhere\"."
+  ]
+}
