@@ -307,7 +307,7 @@ test("gate comments the gate bot user didn't post merge nothing, and the decisio
   assert.ok(seen.linear.some((l) => /comments\(first: 100, after: \$after\) \{ nodes \{ body user \{ id \} \}/.test(l.query)));
   const record = recordIn(seen.prComments[0]);
   assert.equal(record.result, 'fail');
-  assert.match(record.checks.find((c) => c.name === 'records_posted').detail, /No comment from the gate bot user \(gate-bot\) on TRU-9 carries \.sdlc\/records\/TRU-9\/verify-1\.json as committed, at its full commit, \.sdlc\/records\/TRU-9\/adversarial_review-1\.json/);
+  assert.match(record.checks.find((c) => c.name === 'records_posted').detail, /^Verify: no comment from the gate bot user \(gate-bot\) on TRU-9 for \.sdlc\/records\/TRU-9\/verify-1\.json, only from owner-1; Adversarial review: no comment from the gate bot user \(gate-bot\) on TRU-9 for \.sdlc\/records\/TRU-9\/adversarial_review-1\.json, only from owner-1$/);
   assert.deepEqual(seen.merges, []);
   assert.equal(fin.code, 0);
   // No gate bot set for the repo: nothing merges either.

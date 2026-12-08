@@ -299,14 +299,14 @@ test('only the gate bot user\'s Verify and Adversarial review comments count', (
   for (const author of ['owner-1', null, undefined]) {
     const checks = mergeChecks(ok({ posted: by(author, ['verify', 'adversarial_review']) }));
     assert.deepEqual(failed(checks), ['records_posted'], String(author));
-    assert.match(checks.find((c) => c.name === 'records_posted').detail, /No comment from the gate bot user \(bot-1\) on TRU-6 carries verify as committed, at its full commit, adversarial_review as committed/);
+    assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Verify: no comment from the gate bot user \(bot-1\) on TRU-6 for verify, only from .*; Adversarial review: no comment from the gate bot user/);
   }
   const one = mergeChecks(ok({ posted: by('owner-1', ['adversarial_review']) }));
-  assert.match(one.find((c) => c.name === 'records_posted').detail, /carries adversarial_review as committed, at its full commit$/);
+  assert.match(one.find((c) => c.name === 'records_posted').detail, /^Adversarial review: no comment from the gate bot user \(bot-1\) on TRU-6 for adversarial_review, only from owner-1$/);
   // A missing comment and one by another user: the decision names both.
   const mixed = mergeChecks(ok({ posted: by('owner-1', ['adversarial_review']).filter((p) => p.stage !== 'verify') }));
   assert.deepEqual(failed(mixed), ['records_posted']);
-  assert.match(mixed.find((c) => c.name === 'records_posted').detail, /No gate comment on TRU-6 matches verify .*; No comment from the gate bot user \(bot-1\) on TRU-6 carries adversarial_review/);
+  assert.match(mixed.find((c) => c.name === 'records_posted').detail, /No gate comment on TRU-6 matches verify .*; Adversarial review: no comment from the gate bot user/);
   // Build runs in the author's session, so its comment counts whoever posted it.
   assert.deepEqual(failed(mergeChecks(ok({ posted: by('owner-1', ['build']) }))), []);
   // A bot comment for another commit than the record's is no match either.
@@ -324,7 +324,7 @@ test("a bot comment counts only for the record's full commit and the record exac
   const short = { build: rec('build'), verify: rec('verify', { inputs: { commit: 'abc1234' } }), adversarial_review: rec('adversarial_review', { inputs: { commit: 'abc1234' } }) };
   let checks = mergeChecks(ok({ records: short }));
   assert.deepEqual(failed(checks), ['records_posted']);
-  assert.match(checks.find((c) => c.name === 'records_posted').detail, /carries verify as committed, at its full commit, adversarial_review/);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Verify: the gate bot's comment and verify don't name the same full commit; Adversarial review: the gate bot's comment and adversarial_review don't name the same full commit$/);
   // A full record with a short comment commit doesn't count either.
   assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, commit: 'abc1234' } : p)) }))), ['records_posted']);
   // The branch's record with its findings edited (an open minor marked fixed) isn't the one the bot posted.
@@ -332,7 +332,7 @@ test("a bot comment counts only for the record's full commit and the record exac
   const posted = postedFor({ ...ok().records, adversarial_review: rec('adversarial_review', { findings: [minor] }) });
   checks = mergeChecks(ok({ posted, records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings: [{ ...minor, status: 'fixed' }] }) } }));
   assert.deepEqual(failed(checks), ['records_posted']);
-  assert.match(checks.find((c) => c.name === 'records_posted').detail, /carries adversarial_review as committed/);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted$/);
   // A comment with no record block can't vouch for one.
   assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, record: null } : p)) }))), ['records_posted']);
   // A later round the bot posted, left off the branch, outranks the round the branch holds.
