@@ -91,7 +91,7 @@ async function http(url, { method = 'GET', token, body, auth = 'Bearer', accept 
 }
 
 const repoPath = (p) => `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}${p}`;
-async function gh(path, opts = {}) {
+export async function gh(path, opts = {}) {
   let r = await http(repoPath(path), { token: env.GH_TOKEN, ...opts });
   // Any branch's workflow can use up GITHUB_TOKEN's hourly requests: the App's own quota reads on.
   if (!opts.token && appReads && [403, 429].includes(r.status) && /rate limit/i.test(r.text)) r = await http(repoPath(path), { ...opts, token: appReads });
@@ -110,7 +110,7 @@ async function pages(path, key, max = 20) {
   throw new Error(`Couldn't read all of ${path}`);
 }
 
-async function linear(query, variables) {
+export async function linear(query, variables) {
   if (!env.LINEAR_API_KEY) throw new Error('LINEAR_API_KEY isn\'t set');
   // Linear answers 406 to GitHub's media type.
   const r = await http(LINEAR, { method: 'POST', token: env.LINEAR_API_KEY, auth: '', accept: 'application/json', body: { query, variables } });
@@ -127,7 +127,7 @@ export async function ticketFromLinear(id) {
   let after = null;
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
-      id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
+      id identifier previousIdentifiers title description url team { id } labels { nodes { id name } }
       parent { id identifier title description }
       history(first: 100) { nodes { fromParent { id } toParent { id } } pageInfo { hasNextPage } }
       comments(first: 100, after: $after) { nodes { body user { id } } pageInfo { hasNextPage endCursor } } } }`, { id, after });

@@ -1,0 +1,203 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { spawn } from 'node:child_process';
+import { generateKeyPairSync } from 'node:crypto';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { comment, record } from './lib.mjs';
+import { covers, line, nextRound } from './gate-run.mjs';
+
+const BIN = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(BIN, '../../..');
+const HEAD = 'a'.repeat(40);
+const OTHER = 'b'.repeat(40);
+const BOT = 'bot-user';
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+const KEY = privateKey.export({ type: 'pkcs1', format: 'pem' });
+
+const verifyRecord = (result = 'pass', over = {}) => record({
+  stage: 'verify', ticket: 'TRU-9', round: 2, inputs: { branch: 'feat/x', commit: HEAD }, agent: { name: 'check-verify', kind: 'deterministic' },
+  checks: [{ name: 'criteria_met', pass: result === 'pass', detail: 'd' }], pass: 'Advance to Adversarial review', fail: 'Back to Build', ...over,
+});
+const b64 = (r) => Buffer.from(JSON.stringify(r)).toString('base64');
+
+// GitHub and Linear as the steps see them; `heads` are the branch's head on each read.
+function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4' } = {}) {
+  const seen = [];
+  const server = createServer((req, res) => {
+    let body = '';
+    req.on('data', (d) => { body += d; });
+    req.on('end', () => {
+      const json = body ? JSON.parse(body) : null;
+      seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, json });
+      const send = (status, o) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+      const u = req.url;
+      if (u === '/graphql') {
+        const q = json.query;
+        if (q.includes('viewer')) return send(200, { data: { viewer: { id: viewer } } });
+        if (q.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: [{ id: `l-${json.variables.name}`, team: { id: 'team' } }] } } });
+        if (/commentCreate|issueAddLabel|issueRemoveLabel/.test(q)) return send(200, { data: { ok: { success: true } } });
+        return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', description, team: { id: 'team' }, labels: { nodes: labels }, parent: null, history: { nodes: [], pageInfo: { hasNextPage: false } }, comments: { nodes: comments, pageInfo: { hasNextPage: false } } } } });
+      }
+      if (u === '/repos/o/r') return send(200, { default_branch: 'main' });
+      if (u.startsWith('/repos/o/r/git/ref/heads/')) return send(200, { object: { sha: heads.length > 1 ? heads.shift() : heads[0] } });
+      if (u.startsWith('/repos/o/r/contents/.sdlc/records/')) return records.length ? send(200, records.map((name) => ({ name }))) : send(404, {});
+      if (u === '/repos/o/r/installation') return send(200, { id: 7, permissions: { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read' } });
+      if (u === '/app') return send(200, { slug: 'merge' });
+      if (u === '/app/installations/7/access_tokens') return send(201, { token: 'app-token' });
+      if (u.startsWith('/repos/o/r/git/commits/')) return send(200, { tree: { sha: 'tree0' } });
+      if (u === '/repos/o/r/git/trees') return send(201, { sha: 'tree1' });
+      if (u === '/repos/o/r/git/commits') return send(201, { sha: 'c'.repeat(40) });
+      if (u.startsWith('/repos/o/r/git/refs/heads/')) return send(refStatus, refStatus === 200 ? {} : { message: 'Update is not a fast forward' });
+      send(404, { message: `no route ${u}` });
+    });
+  });
+  return new Promise((resolve) => server.listen(0, '127.0.0.1', () => resolve({ server, seen, url: `http://127.0.0.1:${server.address().port}` })));
+}
+
+async function run(step, api, env = {}) {
+  const out = join(mkdtempSync(join(tmpdir(), 'gate-run-')), 'out');
+  writeFileSync(out, '');
+  const child = spawn('node', [join(BIN, 'gate-run.mjs'), step], { env: {
+    PATH: process.env.PATH, GITHUB_API_URL: api?.url, LINEAR_API_URL: `${api?.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out,
+    GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'bot-key', MERGE_APP_ID: '42', MERGE_APP_KEY: KEY, TICKET: 'TRU-9', BRANCH: 'feat/x', STAGE: 'verify',
+    GATE_BOT: BOT, HEAD, ROUND: '2', JUDGE: 'success', ...env,
+  } });
+  let stdout = '';
+  let stderr = '';
+  child.stdout.on('data', (d) => { stdout += d; });
+  child.stderr.on('data', (d) => { stderr += d; });
+  const code = await new Promise((resolve) => child.on('close', resolve));
+  const outputs = Object.fromEntries(readFileSync(out, 'utf8').split('\n').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
+  return { code, stdout, stderr, outputs };
+}
+
+const posted = (seen) => seen.filter((s) => s.url === '/graphql' && s.json.query.includes('commentCreate'));
+const refUpdates = (seen) => seen.filter((s) => s.method === 'PATCH');
+
+test('prepare names the head, the next round past the bot\'s and the branch\'s, and the criteria', async () => {
+  const botFail = { body: comment(verifyRecord('fail', { round: 3 })), user: { id: BOT } };
+  const forged = { body: comment(verifyRecord('fail', { round: 9 })), user: { id: 'owner' } };
+  const api = await fakeApis({ comments: [botFail, forged], records: ['build-1.json', 'verify-1.json'] });
+  const r = await run('prepare', api);
+  api.server.close();
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.outputs.head, HEAD);
+  assert.equal(r.outputs.round, '4');
+  assert.equal(r.outputs.criteria, 'AC-2,AC-4');
+  assert.equal(Buffer.from(r.outputs.description, 'base64').toString(), '- **Covers:** AC-2, AC-4');
+  assert.equal(nextRound({ comments: [], bot: BOT, records: ['verify-2.json'], stage: 'verify' }), 3);
+  assert.deepEqual(covers('no covers'), []);
+});
+
+test('prepare refuses a key that isn\'t the gate bot\'s, a ticket not in Verify, and a bad branch name', async () => {
+  for (const [opts, env, why] of [
+    [{ viewer: 'owner' }, {}, /belongs to owner, and the gate bot .* "bot-user"/],
+    [{}, { GATE_BOT: '' }, /must be the same user/],
+    [{ labels: [{ id: 'l', name: 'Build' }] }, {}, /Stage label is Build, not Verify/],
+    [{}, { BRANCH: 'main' }, /is the default branch/],
+    [{}, { BRANCH: '-x;rm' }, /isn't a branch name/],
+  ]) {
+    const api = await fakeApis(opts);
+    const r = await run('prepare', api, env);
+    api.server.close();
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, why);
+    assert.equal(r.outputs.result, 'error');
+    assert.equal(r.outputs.head, undefined);
+  }
+});
+
+for (const [result, label, code] of [['pass', 'Adversarial review', 0], ['fail', 'Build', 1]]) {
+  test(`a ${result} is committed on the judged head by the App, then posted with the bot key`, async () => {
+    const api = await fakeApis();
+    const rec = verifyRecord(result);
+    const r = await run('post', api, { RECORD: b64(rec) });
+    api.server.close();
+    assert.equal(r.code, code, r.stderr);
+    const tree = api.seen.find((s) => s.url === '/repos/o/r/git/trees');
+    assert.equal(tree.auth, 'Bearer app-token');
+    assert.equal(tree.json.tree[0].path, '.sdlc/records/TRU-9/verify-2.json');
+    assert.deepEqual(JSON.parse(tree.json.tree[0].content), rec);
+    assert.deepEqual(api.seen.find((s) => s.url === '/repos/o/r/git/commits').json.parents, [HEAD]);
+    assert.deepEqual(refUpdates(api.seen).map((s) => s.json), [{ sha: 'c'.repeat(40), force: false }]);
+    const [c] = posted(api.seen);
+    assert.equal(c.auth, 'bot-key');
+    assert.equal(c.json.variables.body, comment(rec));
+    assert.ok(api.seen.some((s) => s.json?.query?.includes('issueRemoveLabel') && s.json.variables.label === 'l-verify'));
+    assert.ok(api.seen.some((s) => s.json?.query?.includes('issueAddLabel') && s.json.variables.label === `l-${label}`));
+    assert.equal(r.outputs.result, result);
+  });
+}
+
+test('a branch that moved before the post gets a failing record naming both commits, and nothing committed', async () => {
+  for (const opts of [{ heads: [OTHER] }, { heads: [HEAD, OTHER], refStatus: 422 }]) {
+    const api = await fakeApis(opts);
+    const r = await run('post', api, { RECORD: b64(verifyRecord('pass')) });
+    api.server.close();
+    assert.equal(r.code, 1, r.stderr);
+    const [c] = posted(api.seen);
+    assert.equal(c.auth, 'bot-key');
+    const body = c.json.variables.body;
+    assert.match(body, /^### Gate: Verify \(fail\) · round 2/);
+    assert.match(body, new RegExp(`commit ${HEAD}, moved to ${OTHER}`));
+    assert.match(body, new RegExp(`FAIL head_unmoved: The branch moved from ${HEAD} to ${OTHER}`));
+    // Moved before: no commit tried. Moved during: the one ref update, refused.
+    assert.equal(refUpdates(api.seen).length, opts.refStatus === 422 ? 1 : 0);
+    assert.ok(!api.seen.some((s) => s.json?.query?.includes('issueAddLabel')), 'the Stage stays');
+    assert.equal(r.outputs.result, 'fail');
+  }
+});
+
+test('no record, or one for another run, posts a failing record and commits nothing', async () => {
+  for (const [env, why] of [
+    [{ JUDGE: 'failure', RECORD: '' }, /the judge job ended failure/],
+    [{ JUDGE: 'cancelled', RECORD: '' }, /the judge job ended cancelled/],
+    [{ RECORD: b64(verifyRecord('pass', { round: 1 })) }, /its record names round 1, not 2/],
+    [{ RECORD: b64(verifyRecord('pass', { inputs: { commit: OTHER } })) }, new RegExp(`commit ${OTHER}, not ${HEAD}`)],
+    [{ RECORD: 'not json' }, /isn't JSON/],
+  ]) {
+    const api = await fakeApis();
+    const r = await run('post', api, env);
+    api.server.close();
+    assert.equal(r.code, 1);
+    const [c] = posted(api.seen);
+    assert.match(c.json.variables.body, /^### Gate: Verify \(fail\) · round 2/);
+    assert.match(c.json.variables.body, why);
+    assert.equal(refUpdates(api.seen).length, 0);
+    assert.equal(r.outputs.result, env.JUDGE === 'cancelled' ? 'cancelled' : 'fail');
+  }
+});
+
+test('the log step prints one sdlc-gate-run line from whatever the jobs got to', async () => {
+  const fields = (text) => JSON.parse(text.match(/^sdlc-gate-run (.*)$/m)[1]);
+  const posted = await run('log', null, { STARTED: String(Math.floor(Date.now() / 1000) - 30), RESULT: 'pass', COMMIT: HEAD, REASON: 'posted' });
+  assert.equal(posted.stdout.split('\n').filter((l) => l.startsWith('sdlc-gate-run ')).length, 1);
+  const f = fields(posted.stdout);
+  assert.deepEqual({ ...f, duration: f.duration >= 29 }, { repo: 'o/r', ticket: 'TRU-9', stage: 'verify', round: 2, result: 'pass', commit: HEAD, duration: true, reason: 'posted' });
+  assert.equal(fields(line({ PREPARE: 'success', JUDGE: 'cancelled', POST: 'cancelled' })).result, 'cancelled');
+  const early = fields(line({ PREPARE: 'failure', POST: 'skipped', TICKET: 'TRU-9' }));
+  assert.equal(early.result, 'error');
+  assert.equal(early.duration, null);
+  assert.match(early.reason, /prepare failure, post skipped/);
+});
+
+test('only the judge job runs the branch, and it holds no secret but the Claude token', () => {
+  const text = readFileSync(join(ROOT, '.github/workflows/gate-run.yaml'), 'utf8');
+  const jobs = Object.fromEntries(text.split(/\n  (?=[a-z]+:\n)/).slice(1).map((j) => [j.match(/^([a-z]+):/)[1], j]));
+  assert.deepEqual(Object.keys(jobs), ['prepare', 'judge', 'post', 'log']);
+  assert.deepEqual([...jobs.judge.matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]), ['CLAUDE_CODE_OAUTH_TOKEN']);
+  assert.match(jobs.judge, /environment: \$\{\{ inputs\.judge-environment \}\}/);
+  assert.doesNotMatch(jobs.judge, /github\.token|GH_TOKEN/);
+  for (const name of ['prepare', 'post', 'log']) {
+    // Their only checkout is agentic-sdlc's, at the pinned ref.
+    const checkouts = jobs[name].split('actions/checkout@').slice(1);
+    assert.equal(checkouts.length, 1, name);
+    assert.match(checkouts[0], /repository: bbooth\/agentic-sdlc\n\s+ref: \$\{\{ inputs\.sdlc-ref \}\}/, name);
+    assert.doesNotMatch(jobs[name], /CLAUDE_CODE_OAUTH_TOKEN/, name);
+  }
+  assert.doesNotMatch(jobs.log, /secrets\.|environment:/);
+});

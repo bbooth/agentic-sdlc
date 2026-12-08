@@ -1,0 +1,26 @@
+# The pipeline's own gates in CI: the default branch's gate-run.yaml, at
+# the default branch's commit. A run started from any other branch gets
+# neither Environment, so it judges and posts nothing (README "Gates in CI").
+name: Gate run
+on:
+  workflow_dispatch:
+    inputs:
+      ticket: { description: "The ticket, e.g. TRU-75", required: true }
+      branch: { description: The ticket's branch, required: true }
+      stage: { description: The gate, type: choice, options: [verify], default: verify }
+concurrency:
+  group: gate-run-${{ inputs.branch }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    uses: ./.github/workflows/gate-run.yaml
+    permissions:
+      contents: read
+    with:
+      sdlc-ref: ${{ github.sha }}
+      ticket: ${{ inputs.ticket }}
+      branch: ${{ inputs.branch }}
+      stage: ${{ inputs.stage }}
+      gate-bot: ${{ vars.SDLC_GATE_BOT }}
+      merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
+      runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}

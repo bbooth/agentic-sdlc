@@ -1,0 +1,230 @@
+name: Gate run
+
+# A judging gate run in CI (README "Gates in CI"): the verifier and the
+# Verify gate on a ticket branch's pushed head, the record added to the
+# branch and posted on the ticket as the gate bot. Started by hand
+# (workflow_dispatch) through a caller on the default branch.
+#
+# The branch's code runs only in `judge`, which holds nothing but the
+# Claude token. The gate bot's Linear key and the merge App's key are in
+# `environment`, which only default-branch runs can use, and only
+# `prepare` and `post` use it: they run agentic-sdlc at `sdlc-ref`, never
+# the branch. `post` records nothing if the branch moved after `prepare`.
+on:
+  workflow_call:
+    inputs:
+      sdlc-ref:
+        description: The agentic-sdlc commit or tag whose gate and agents judge; the one this workflow is pinned to
+        type: string
+        required: true
+      ticket:
+        description: The ticket, e.g. TRU-75
+        type: string
+        required: true
+      branch:
+        description: The ticket's branch
+        type: string
+        required: true
+      stage:
+        description: The gate to run
+        type: string
+        default: verify
+      gate-bot:
+        description: The gate bot's Linear user id, the repo variable SDLC_GATE_BOT; the Environment's Linear key must be its
+        type: string
+        default: ''
+      merge-app-id:
+        description: The merge App's ID, the repo variable SDLC_MERGE_APP_ID; it adds the record so CI runs on it
+        type: string
+        default: ''
+      runner:
+        type: string
+        default: ubuntu-latest
+      claude-code-version:
+        type: string
+        default: 2.1.319
+      model:
+        description: The model the agents run on; empty for Claude Code's default
+        type: string
+        default: ''
+      environment:
+        description: The Environment holding SDLC_GATE_LINEAR_KEY and SDLC_MERGE_APP_KEY, limited to the default branch
+        type: string
+        default: sdlc-gates
+      judge-environment:
+        description: The Environment holding CLAUDE_CODE_OAUTH_TOKEN alone, limited to the default branch
+        type: string
+        default: sdlc-gate-judge
+    secrets:
+      SDLC_GATE_LINEAR_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
+      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
+      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the judge's Environment", required: false }
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 10
+    outputs:
+      started: ${{ steps.prepare.outputs.started }}
+      head: ${{ steps.prepare.outputs.head }}
+      round: ${{ steps.prepare.outputs.round }}
+      criteria: ${{ steps.prepare.outputs.criteria }}
+      default-branch: ${{ steps.prepare.outputs.default_branch }}
+      description: ${{ steps.prepare.outputs.description }}
+      result: ${{ steps.prepare.outputs.result }}
+      reason: ${{ steps.prepare.outputs.reason }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: bbooth/agentic-sdlc
+          ref: ${{ inputs.sdlc-ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Head, round and ticket
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.SDLC_GATE_LINEAR_KEY }}
+          TICKET: ${{ inputs.ticket }}
+          BRANCH: ${{ inputs.branch }}
+          STAGE: ${{ inputs.stage }}
+          GATE_BOT: ${{ inputs.gate-bot }}
+        run: node plugins/sdlc/bin/gate-run.mjs prepare
+
+  # Runs the branch's code: only the Claude token is here.
+  judge:
+    needs: prepare
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.judge-environment }}
+    timeout-minutes: 90
+    outputs:
+      record: ${{ steps.gate.outputs.record }}
+    env:
+      GATE: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc
+      WORK: ${{ github.workspace }}/work
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          ref: ${{ needs.prepare.outputs.head }}
+          fetch-depth: 0
+          path: project
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: bbooth/agentic-sdlc
+          ref: ${{ inputs.sdlc-ref }}
+          path: agentic-sdlc
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Verifier
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          VERSION: ${{ inputs.claude-code-version }}
+          MODEL: ${{ inputs.model }}
+          ENVIRONMENT: ${{ inputs.judge-environment }}
+          TICKET: ${{ inputs.ticket }}
+          BASE: origin/${{ needs.prepare.outputs.default-branch }}
+          DESCRIPTION: ${{ needs.prepare.outputs.description }}
+        run: |
+          mkdir -p "$WORK"
+          export AGENT_NAME=verifier TOOLS=Read,Grep,Glob,Bash ALLOWED=Read,Grep,Glob,Bash ADD_DIR="$GATE" TIMEOUT=4800 MAX_TURNS=300
+          SCHEMA=$(cat "$GATE/schema/verifier-answer.schema.json")
+          PROMPT="Verify ticket $TICKET. Base: $BASE. Plugin root: $GATE. Its description:
+
+          $(printf %s "$DESCRIPTION" | base64 -d)"
+          export SCHEMA PROMPT
+          bash "$GATE/bin/run-agent.sh" project "$GATE/agents/verifier.md" "$WORK/answer.json"
+      # The gate, by the default branch's config. No usable answer, no record: post says so.
+      - name: Verify gate
+        id: gate
+        working-directory: project
+        env:
+          TICKET: ${{ inputs.ticket }}
+          BRANCH: ${{ inputs.branch }}
+          ROUND: ${{ needs.prepare.outputs.round }}
+          CRITERIA: ${{ needs.prepare.outputs.criteria }}
+          DEFAULT: ${{ needs.prepare.outputs.default-branch }}
+        run: |
+          git show "origin/$DEFAULT:.sdlc/config.json" > "$WORK/config.json"
+          if ! node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!a.structured_output) process.exit(1); require("fs").writeFileSync(process.argv[2], JSON.stringify(a.structured_output))' "$WORK/answer.json" "$WORK/verification.json"; then
+            echo "The verifier gave no usable answer: nothing to judge."
+            exit 1
+          fi
+          set +e
+          SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
+            --verification "$WORK/verification.json" --base "origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" --write > "$WORK/gate.out"
+          code=$?
+          set -e
+          echo "The Verify gate exited $code."
+          file=".sdlc/records/$TICKET/verify-$ROUND.json"
+          if [ "$code" -gt 1 ] || [ ! -f "$file" ]; then exit 1; fi
+          echo "record=$(base64 -w0 "$file")" >> "$GITHUB_OUTPUT"
+
+  post:
+    needs: [prepare, judge]
+    if: always() && needs.prepare.result == 'success'
+    runs-on: ${{ inputs.runner }}
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 10
+    outputs:
+      result: ${{ steps.post.outputs.result }}
+      reason: ${{ steps.post.outputs.reason }}
+      commit: ${{ steps.post.outputs.commit }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: bbooth/agentic-sdlc
+          ref: ${{ inputs.sdlc-ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - name: Record and post
+        id: post
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LINEAR_API_KEY: ${{ secrets.SDLC_GATE_LINEAR_KEY }}
+          MERGE_APP_ID: ${{ inputs.merge-app-id }}
+          MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
+          TICKET: ${{ inputs.ticket }}
+          BRANCH: ${{ inputs.branch }}
+          STAGE: ${{ inputs.stage }}
+          HEAD: ${{ needs.prepare.outputs.head }}
+          ROUND: ${{ needs.prepare.outputs.round }}
+          RECORD: ${{ needs.judge.outputs.record }}
+          JUDGE: ${{ needs.judge.result }}
+        run: node plugins/sdlc/bin/gate-run.mjs post
+
+  # One sdlc-gate-run line per run, however it ended.
+  log:
+    needs: [prepare, judge, post]
+    if: always()
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: bbooth/agentic-sdlc
+          ref: ${{ inputs.sdlc-ref }}
+          persist-credentials: false
+      - name: Outcome line
+        env:
+          TICKET: ${{ inputs.ticket }}
+          STAGE: ${{ inputs.stage }}
+          STARTED: ${{ needs.prepare.outputs.started }}
+          ROUND: ${{ needs.prepare.outputs.round }}
+          RESULT: ${{ needs.post.outputs.result || needs.prepare.outputs.result }}
+          REASON: ${{ needs.post.outputs.reason || needs.prepare.outputs.reason }}
+          COMMIT: ${{ needs.post.outputs.commit || needs.prepare.outputs.head }}
+          PREPARE: ${{ needs.prepare.result }}
+          JUDGE: ${{ needs.judge.result }}
+          POST: ${{ needs.post.result }}
+        run: node plugins/sdlc/bin/gate-run.mjs log

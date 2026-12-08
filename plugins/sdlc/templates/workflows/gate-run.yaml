@@ -1,0 +1,29 @@
+# Copy to .github/workflows/gate-run.yaml. Replace SDLC_SHA (both places)
+# with an agentic-sdlc commit. Start it from the default branch (Actions,
+# "Gate run", or POST .../actions/workflows/gate-run.yaml/dispatches with
+# ref set to the default branch): the Environments it needs serve no other
+# branch. Settings: README "Gates in CI".
+name: Gate run
+on:
+  workflow_dispatch:
+    inputs:
+      ticket: { description: "The ticket, e.g. TRU-75", required: true }
+      branch: { description: The ticket's branch, required: true }
+      stage: { description: The gate, type: choice, options: [verify], default: verify }
+# One gate run at a time per branch.
+concurrency:
+  group: gate-run-${{ inputs.branch }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    uses: bbooth/agentic-sdlc/.github/workflows/gate-run.yaml@SDLC_SHA
+    permissions:
+      contents: read
+    with:
+      sdlc-ref: SDLC_SHA
+      ticket: ${{ inputs.ticket }}
+      branch: ${{ inputs.branch }}
+      stage: ${{ inputs.stage }}
+      gate-bot: ${{ vars.SDLC_GATE_BOT }}
+      merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
+      runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}

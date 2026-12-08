@@ -43,6 +43,9 @@ own settings.
   workflows for the PR review gate and the rollout watch, which projects
   call from their own CI.
 - `.github/workflows/auto-merge.yaml`: the reusable merge decision.
+- `.github/workflows/gate-run.yaml`: the Verify gate run in CI, posting
+  as the gate bot (`bin/gate-run.mjs`, the agents through
+  `bin/run-agent.sh`).
 
 ## Using it in a project
 
@@ -255,6 +258,55 @@ PRs get decided and asked about again, and a change held only by such a
 comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
+
+## Gates in CI
+
+Verify runs in CI so that its record on the ticket is the gate bot's, which
+no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
+Start the caller (`templates/workflows/gate-run.yaml`; agentic-sdlc's own
+is `self-gate-run.yaml`) from the default branch with the ticket and its
+branch, in the Actions tab or with
+`gh api repos/OWNER/REPO/actions/workflows/gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
+The run has four jobs:
+
+1. `prepare` reads the branch's head, checks the ticket's Stage is
+   Verify, and takes the next round past every record on the branch and
+   every result the bot posted.
+2. `judge` checks out that head and runs the verifier
+   (`claude -p` with Read, Grep, Glob and Bash) and then `check-verify.mjs`
+   with the default branch's config. It is the only job that runs the
+   branch's code, and it holds only the Claude token.
+3. `post` runs no branch code. If the branch moved since `prepare`, or
+   moves as the record is added (the ref update isn't forced), it posts a
+   failing record naming both commits and leaves the Stage. Otherwise the
+   merge App adds the record to the branch in one commit on the judged
+   head (so CI runs on it), the bot posts the gate's comment, and the
+   Stage moves to Adversarial review or back to Build. A judge that
+   failed or was cancelled gets a failing record too: a round is never
+   used twice.
+4. `log` prints one `sdlc-gate-run {json}` line (repo, ticket, stage,
+   round, result, commit, duration) however the run ended.
+
+Setup, once per repo (the variables `SDLC_GATE_BOT` and
+`SDLC_MERGE_APP_ID` as in "Auto-merge"):
+
+1. Create the Environment `sdlc-gates`, deployment branches the default
+   branch alone, with the secrets `SDLC_GATE_LINEAR_KEY` (the gate bot's
+   Linear personal API key; `prepare` refuses a key whose user isn't
+   `SDLC_GATE_BOT`) and `SDLC_MERGE_APP_KEY`.
+2. Create the Environment `sdlc-gate-judge`, the same branches, with
+   `CLAUDE_CODE_OAUTH_TOKEN` alone. The judge runs the branch's code, so
+   it must not share an Environment with the two keys: a job's code can
+   read every secret its job was given.
+3. Keep both keys out of repository secrets, where any branch's workflow
+   can read them. A run started from another branch gets neither
+   Environment and fails before it judges.
+
+The judge runs on the caller's runner with what it has installed
+(GitHub's runners have Docker, Go, Node and Rust); what it can't run, the
+verifier marks unverified. Branch code in the judge could still bend the
+verifier's answer or the record it hands on: it can't post or commit
+anything itself, and Adversarial review reads the diff for exactly that.
 
 ## What a project keeps
 

@@ -26,6 +26,19 @@ context.
   tests and the local stack), and a browser when the diff touches a UI.
   Without them, stop and say what's missing. Don't run a partial Verify.
 
+## In CI, where the repo has it
+
+If the default branch has a `Gate run` workflow (`.github/workflows/gate-run.yaml`
+calling agentic-sdlc's), use it instead of the steps below: only its
+record counts for auto-merge. Push the branch, then start it from the
+default branch:
+`gh api repos/<owner>/<repo>/actions/workflows/gate-run.yaml/dispatches -f ref=<default> -f 'inputs[ticket]=<ID>' -f 'inputs[branch]=<branch>'`.
+It picks the round, commits the record, posts the comment as the gate
+bot and moves the Stage label itself: don't post, commit or relabel
+anything for it. Read the outcome from the ticket's new comment. A run
+that fails before it judges (setup, the branch moved) posts why; fix
+that and start it again, and it takes the next round.
+
 ## Steps
 
 1. Check out the ticket's branch at its pushed head. Read the ticket: the
