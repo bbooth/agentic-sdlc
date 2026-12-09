@@ -1,0 +1,131 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-86",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-09T05:06:18.709Z",
+  "inputs": {
+    "branch": "feat/tru-86-verify-pytest-gradle",
+    "commit": "4f7b1de367501b34ba267f47dc41fef6fedfbceb",
+    "build_record": ".sdlc/records/TRU-86/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-86/build-1.json says pass at a35837d"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since a35837d"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 4f7b1de367501b34ba267f47dc41fef6fedfbceb"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 4f7b1de367501b34ba267f47dc41fef6fedfbceb"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-3, AC-4"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "12 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "6 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:a pytest re-run must pass one test, with none skipped or deselected passed: node --test --test-name-pattern='^a pytest re-run must pass one test, with none skipped or deselected$' plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:a named pytest test is accepted, run without its cache or the project addopts passed: node --test --test-name-pattern='^a named pytest test is accepted, run without its cache or the project addopts$' plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:a named Gradle test is accepted, and always runs again passed: node --test --test-name-pattern='^a named Gradle test is accepted, and always runs again$' plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:Gradle results are read from the task module and counted passed: node --test --test-name-pattern='^Gradle results are read from the task module and counted$' plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:only reports written during the run count passed: node --test --test-name-pattern='^only reports written during the run count$' plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:anything else is refused with the list of accepted commands passed: node --test --test-name-pattern='^anything else is refused with the list of accepted commands$' plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/fixtures/: no Gradle fixture project was committed, though the ticket's Tests ask for one when Gradle is installed, and it is installed here (8.14.3). JUnit 4 and hamcrest ship in Gradle's own lib dir (/opt/gradle-8.14.3/lib), so a run needed no Maven Central download. A committed fixture would still need a portable way to get JUnit and a wrapper."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-verify.test.mjs: with `flag !== '--tests' ||` removed from accepted(), all 16 tests still pass. './gradlew :app:testDebugUnitTest' is refused only because its filter is missing, so './gradlew :app:testDebugUnitTest --info foo' would then be accepted with no test catching it. Add a case with a different flag where --tests should be. In the same way, the SHELLISH check on pytest arguments can be removed with no test failing, because PYTEST_NODE and the -q/-v rule already refuse those characters."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:33: PYTEST_NODE allows '../', and the command isn't tied to the evidence ref. A ref of tests/test_x.py:test_ok with the command 'python3 -m pytest ../vd/sim/tests/test_eye.py::test_psf_sums_to_one' passed the re-run. `go test -run` already has the same gap, so it is not new with this ticket."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-verify.test.mjs:a pytest re-run must pass one test, with none skipped or deselected: 1 pass. It fails when the deselected/no-tests-ran check is removed, and when the skipped/xfailed check is removed.",
+    "AC-1 test plugins/sdlc/bin/check-verify.test.mjs:a named pytest test is accepted, run without its cache or the project addopts: 1 pass. It fails when '-p no:cacheprovider' is dropped from the extra args.",
+    "AC-1 e2e check-verify.mjs (no --write, no --comment) in a /tmp worktree of bbooth/vision-display feat/tru-78-eye-model (a21643d), cwd sim, python3 from a scratch venv: 'python3 -m pytest tests/test_eye.py::test_psf_sums_to_one' gives rerun:AC-1 pass. It also passes with -q, and test_render.py::test_render_page_is_black_text_on_white passes with -v. A node id that doesn't exist fails ('no tests ran', exit 4). The origin/main gate refuses the same command.",
+    "AC-1 e2e check-verify.mjs against a scratch pytest repo under /tmp whose pytest.ini has addopts '-k nothing_matches': test_ok passes. Plain pytest in that repo reports '1 deselected', so the gate's -o addopts= takes effect. A @skip test, an @xfail test, an xpass run with -q, and a class node with one skipped method each fail with 'a test was skipped or expected to fail'. The parametrized node test_p[1] passes.",
+    "AC-2 test plugins/sdlc/bin/check-verify.test.mjs:a named Gradle test is accepted, and always runs again: 1 pass. It fails when '--rerun' or '--no-build-cache' is dropped.",
+    "AC-2 test plugins/sdlc/bin/check-verify.test.mjs:Gradle results are read from the task module and counted: 1 pass. It fails when any one of these checks is removed: skipped, zero tests, 'No tests found', or the errors count.",
+    "AC-2 test plugins/sdlc/bin/check-verify.test.mjs:only reports written during the run count: 1 pass. It fails when the mtime filter is removed.",
+    "AC-2 e2e check-verify.mjs (no --write) in scratch Gradle project /tmp/gproj, task :app:testDebugUnitTest: '--tests com.example.SettingsTest' passes, and passes again on an immediate re-run, where plain gradle reports UP-TO-DATE. With org.gradle.caching=true, plain gradle reports FROM-CACHE after clean, while the gate's flags run the task. The '.roundTrips' method filter passes. ':app:test --tests *SettingsTest' passes. NoSuchTest gives 'matched no tests'. A class with an @Ignore gives 'a test was skipped'. A failing test gives 'failed: ... BUILD FAILED'. A bare 'test' task at the root of a multi-module build gives 'no test reported a pass' (fails closed). With '--rerun' removed from the gate, the same evidence fails 'no test reported a pass'. The origin/main gate refuses ./gradlew.",
+    "AC-3 test plugins/sdlc/bin/check-verify.test.mjs:anything else is refused with the list of accepted commands: 1 pass. It fails when any one of these is loosened: the one-node rule, the -q/-v flag rule, the Gradle extra-argument rule or the Gradle filter pattern.",
+    "AC-3 e2e check-verify.mjs in the vision-display /tmp worktree and /tmp/gproj: Each of these fails the re-run with 'needs a command the gate can re-run (go test, npm test, npx vitest run, node --test, cargo test, python3 -m pytest <file>::<test>, ./gradlew <test task> --tests <filter>), without -short or shell syntax': \"python3 -c 'import sys; sys.exit(0)'\", \"python3 -m pytest -k '' tests/test_eye.py::test_psf_sums_to_one\", 'python3 -m pytest ... && touch /tmp/pwned' (the file was not created), 'python3 -m pytest ... -x' and './gradlew :app:testDebugUnitTest'.",
+    "AC-4 inspection plugins/sdlc/agents/verifier.md:54-61: Lists python3 -m pytest: one node, at most -q or -v, example tests/test_eye.py::test_psf_sums_to_one. Lists ./gradlew: one test task with --tests, example :app:testDebugUnitTest --tests com.example.SettingsTest, with the module path in multi-module builds. Both sit next to go test, npm test, npx vitest run, node --test and cargo test.",
+    "AC-4 e2e the two examples in verifier.md run through check-verify.mjs: The pytest example, used exactly as written, was accepted and passed against vision-display sim/. The Gradle example form ':app:testDebugUnitTest --tests com.example.SettingsTest' was accepted and passed in /tmp/gproj."
+  ]
+}
