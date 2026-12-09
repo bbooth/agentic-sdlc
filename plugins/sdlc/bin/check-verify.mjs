@@ -155,7 +155,9 @@ export function ranAndPassed(command, status, output) {
   if (command.startsWith('go test') && /^\s*--- SKIP/m.test(output)) return 'a test was skipped';
   if (command.startsWith('go test') && !/^\s*--- PASS/m.test(output)) return 'no test reported a pass';
   if (command.startsWith('python3 -m pytest')) {
-    const summary = output.trim().split('\n').reverse().find((l) => /^=+ .* =+$/.test(l.trim())) ?? '';
+    // The last line that reports counts: "=== 1 passed in 0.1s ===", or with -q
+    // the same without the banner. -rA's "short test summary info" banner isn't one.
+    const summary = output.trim().split('\n').reverse().find((l) => /(\b\d+ (passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b|no tests ran).* in [\d.]+s/.test(l)) ?? '';
     if (/no tests ran/.test(summary) || /\bdeselected\b/.test(summary)) return 'matched no tests';
     if (/\b(skipped|xfailed|xpassed)\b/.test(summary)) return 'a test was skipped or expected to fail';
     if (!/\b[1-9]\d* passed\b/.test(summary)) return 'no test reported a pass';

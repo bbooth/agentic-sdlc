@@ -56,7 +56,8 @@ Rules:
   <file> <name> -- --exact`), `python3 -m pytest` with one test node and
   at most `-q` or `-v` (`python3 -m pytest tests/test_eye.py::test_psf_sums_to_one`),
   and `./gradlew` with one test task and `--tests` (`./gradlew
-  :app:testDebugUnitTest --tests com.example.SettingsTest`). The gate
+  :app:testDebugUnitTest --tests com.example.SettingsTest`; in a build
+  with subprojects, give the task its module path). The gate
   adds what forces a fresh run, so leave caching flags out.
 - A criterion that isn't met, a test that can't fail, and a broken rule
   from the constitution or a `CLAUDE.md` are **blocking** findings.

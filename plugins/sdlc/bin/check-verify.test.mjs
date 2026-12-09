@@ -125,6 +125,10 @@ test('a pytest re-run must pass one test, with none skipped or deselected', () =
   assert.match(ranAndPassed(py, 0, '============================ no tests ran in 0.01s ============================'), /matched no tests/);
   assert.match(ranAndPassed(py, 0, '====================== 1 passed, 5 deselected in 0.1s ======================='), /matched no tests/);
   assert.match(ranAndPassed(py, 0, 'nothing useful'), /no test reported a pass/);
+  // -q drops the banner from the counts, and -rA adds a banner of its own below them.
+  const quiet = '.                                                                        [100%]\n==================================== PASSES ====================================\n=========================== short test summary info ============================\nPASSED tests/a.py::test_a\n1 passed in 0.05s';
+  assert.equal(ranAndPassed('python3 -m pytest -q tests/a.py::test_a', 0, quiet), null);
+  assert.match(ranAndPassed('python3 -m pytest -q tests/a.py::test_a', 0, quiet.replace('1 passed', '1 passed, 1 skipped')), /skipped/);
   assert.match(ranAndPassed(py, 1, '========================= 1 failed in 0.1s ========================='), /failed/);
 });
 
