@@ -11,7 +11,7 @@
 // --write also saves the record under .sdlc/records/<ticket>/.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { findingsCheck } from './check-build.mjs';
@@ -25,6 +25,75 @@ const KINDS = [...OBSERVED, 'inspection'];
 // The only commands the gate will run from a verification file. They run
 // without a shell, so quoting is all the syntax a command can use.
 const RUNNABLE = ['go test', 'npm test', 'npx vitest run', 'node --test', 'cargo test'];
+const FORMS = [...RUNNABLE, 'python3 -m pytest <file>::<test>', './gradlew <test task> --tests <filter>'];
+const REFUSED = `needs a command the gate can re-run (${FORMS.join(', ')}), without -short or shell syntax`;
+// Characters a pytest node id or Gradle filter never needs, refused so an
+// argument can't pass for shell syntax even though no shell runs it.
+const SHELLISH = /[;|&$`<>(){}\\\s'"]/;
+const PYTEST_NODE = /^[\w./-]+\.py::[\w.:\[\]-]+$/;
+const GRADLE_TASK = /^(?::?[\w-]+:)*:?test\w*$/;
+const GRADLE_FILTER = /^[\w.*-]+$/;
+
+// What the gate runs for a command from a verification file: the arguments
+// it adds, or why it refuses. pytest runs without its cache or the
+// project's addopts; Gradle's test task always runs again, never from cache.
+export function accepted(args) {
+  const [cmd, ...rest] = args;
+  if (cmd === 'python3' && rest[0] === '-m' && rest[1] === 'pytest') {
+    const opts = rest.slice(2);
+    const nodes = opts.filter((a) => !a.startsWith('-'));
+    const flags = opts.filter((a) => a.startsWith('-'));
+    if (nodes.length !== 1 || !PYTEST_NODE.test(nodes[0]) || flags.some((f) => !['-q', '-v'].includes(f)) || opts.some((a) => SHELLISH.test(a))) return { refused: REFUSED };
+    return { runner: 'pytest', extra: ['-p', 'no:cacheprovider', '-o', 'addopts=', '-rA'] };
+  }
+  if (cmd === './gradlew') {
+    const [task, flag, filter, ...more] = rest;
+    if (more.length || flag !== '--tests' || !GRADLE_TASK.test(task ?? '') || !GRADLE_FILTER.test(filter ?? '')) return { refused: REFUSED };
+    return { runner: 'gradle', task, extra: ['--rerun', '--no-build-cache', '--console=plain'] };
+  }
+  const command = args.join(' ');
+  if (!RUNNABLE.some((p) => command.startsWith(p + ' ')) || /-short\b/.test(command)) return { refused: REFUSED };
+  return { runner: cmd, extra: cmd === 'go' ? ['-v', '-count=1'] : [] };
+}
+
+// Where a Gradle test task writes its JUnit XML: build/test-results/<task>
+// under the module its path names (":app:testDebugUnitTest" is app's).
+export function gradleResultsDir(task) {
+  const parts = task.split(':').filter(Boolean);
+  return join(...parts.slice(0, -1), 'build', 'test-results', parts.at(-1));
+}
+
+// Tests, skips and failures summed over JUnit XML reports.
+export function junitCounts(reports) {
+  const sum = { tests: 0, skipped: 0, failed: 0 };
+  for (const xml of reports) {
+    for (const m of xml.matchAll(/<testsuite\b([^>]*)>/g)) {
+      const n = (k) => Number(m[1].match(new RegExp(`\\b${k}="(\\d+)"`))?.[1] ?? 0);
+      sum.tests += n('tests');
+      sum.skipped += n('skipped');
+      sum.failed += n('failures') + n('errors');
+    }
+  }
+  return sum;
+}
+
+// The reports a Gradle run wrote: XML files in its results directory changed
+// at or after the run started.
+export function freshReports(dir, since) {
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter((f) => f.endsWith('.xml')).map((f) => join(dir, f))
+    .filter((f) => statSync(f).mtimeMs >= since).map((f) => readFileSync(f, 'utf8'));
+}
+
+export function gradlePassed(status, output, counts) {
+  if (/Unknown command-line option '--rerun'/.test(output)) return 'needs Gradle 7.6 or later, which can force a test task to run again (--rerun)';
+  if (/No tests found for given includes/.test(output)) return 'matched no tests';
+  if (status !== 0) return `failed: ${output.trim().split('\n').slice(-6).join(' | ').slice(0, 600)}`;
+  if (counts.failed > 0) return `${counts.failed} tests failed`;
+  if (counts.skipped > 0) return 'a test was skipped';
+  if (counts.tests === 0) return 'no test reported a pass';
+  return null;
+}
 export const argv = (command) => (command.match(/'[^']*'|"[^"]*"|\S+/g) ?? []).map((a) => a.replace(/^(['"])(.*)\1$/, '$2'));
 
 // What CLAUDE.md's Verification section asks for beyond tests, by what the
@@ -85,6 +154,14 @@ export function ranAndPassed(command, status, output) {
   if (/no tests to run/.test(output)) return 'matched no tests';
   if (command.startsWith('go test') && /^\s*--- SKIP/m.test(output)) return 'a test was skipped';
   if (command.startsWith('go test') && !/^\s*--- PASS/m.test(output)) return 'no test reported a pass';
+  if (command.startsWith('python3 -m pytest')) {
+    // The last line that reports counts: "=== 1 passed in 0.1s ===", or with -q
+    // the same without the banner. -rA's "short test summary info" banner isn't one.
+    const summary = output.trim().split('\n').reverse().find((l) => /(\b\d+ (passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b|no tests ran).* in [\d.]+s/.test(l)) ?? '';
+    if (/no tests ran/.test(summary) || /\bdeselected\b/.test(summary)) return 'matched no tests';
+    if (/\b(skipped|xfailed|xpassed)\b/.test(summary)) return 'a test was skipped or expected to fail';
+    if (!/\b[1-9]\d* passed\b/.test(summary)) return 'no test reported a pass';
+  }
   if (command.startsWith('cargo test')) {
     // One "test result:" line per test binary; a name filter leaves the others at 0 passed.
     const results = [...output.matchAll(/^test result: \w+\. (\d+) passed; \d+ failed; (\d+) ignored/gm)];
@@ -127,12 +204,16 @@ export function branchName(flag) {
 
 function rerun(e, root) {
   const command = String(e.command ?? '');
-  if (!RUNNABLE.some((p) => command.startsWith(p + ' ')) || /-short\b/.test(command)) return `needs a command the gate can re-run (${RUNNABLE.join(', ')}), without -short`;
-  const [cmd, ...args] = argv(command);
-  if (cmd === 'go') args.push('-v', '-count=1');
-  const r = spawnSync(cmd, args, { cwd: join(root, e.cwd ?? '.'), encoding: 'utf8', timeout: 15 * 60_000, maxBuffer: 64 << 20 });
+  const form = accepted(argv(command));
+  if (form.refused) return form.refused;
+  const [cmd, ...args] = [...argv(command), ...form.extra];
+  const cwd = join(root, e.cwd ?? '.');
+  const started = Date.now() - 2000; // file times can lag the clock a little
+  const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', timeout: 15 * 60_000, maxBuffer: 64 << 20 });
   if (r.error) return `could not run: ${r.error.message}`;
-  return ranAndPassed(command, r.status, `${r.stdout}${r.stderr}`);
+  const output = `${r.stdout}${r.stderr}`;
+  if (form.runner === 'gradle') return gradlePassed(r.status, output, junitCounts(freshReports(join(cwd, gradleResultsDir(form.task)), started)));
+  return ranAndPassed(command, r.status, output);
 }
 
 function main(argv) {
