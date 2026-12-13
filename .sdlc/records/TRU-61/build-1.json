@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-61",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-04T04:15:08.009Z",
+  "inputs": {
+    "branch": "docs/tru-61-readme-install",
+    "commit": "e188629"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "docs/tru-61-readme-install"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "1 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "No code changed"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "7 lines changed, counting 0 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at e188629"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:64-65: an inline code span broke across a source line, so the raw README showed the command split. (Each command now sits on one line.)"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
