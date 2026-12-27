@@ -293,14 +293,10 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
    read every secret its job has. Never make any of these repository
    secrets, which any branch's workflow can read.
 
-`prepare` and `post` always run on GitHub's runners, so they never
-share a machine the judge used. The judge runs on the caller's runner with what it has installed
-(GitHub's runners have Docker, Go, Node and Rust); what it can't run, the
-verifier marks unverified. Branch code in the judge can still bend
-anything in that job, the gate script and its record included: it can't
-post or commit anything itself, and Adversarial review reads the diff
-for exactly that. A run refused in `prepare` posts nothing; its reason is
-in the log.
+`prepare` and `post` run on GitHub's runners, never one the judge used;
+the judge runs on the caller's runner with what it has installed, and what
+it can't run the verifier marks unverified. Branch code can bend the judge
+job (ADR 0001). A run refused in `prepare` posts nothing; see its log.
 
 ## What a project keeps
 
