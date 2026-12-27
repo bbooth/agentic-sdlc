@@ -289,12 +289,9 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
    (the app's) and `SDLC_MERGE_APP_KEY`. Start a run: `prepare` names the
    app's user id and refuses until `SDLC_GATE_BOT` is set to it.
 2. Create the Environment `sdlc-gate-judge`, the same branches, with
-   `CLAUDE_CODE_OAUTH_TOKEN` alone. The judge runs the branch's code, so
-   it must not share an Environment with the two keys: a job's code can
-   read every secret its job was given.
-3. Keep both keys out of repository secrets, where any branch's workflow
-   can read them. A run started from another branch gets neither
-   Environment and fails before it judges.
+   `CLAUDE_CODE_OAUTH_TOKEN` alone: the judge runs branch code, which can
+   read every secret its job has. Never make any of these repository
+   secrets, which any branch's workflow can read.
 
 `prepare` and `post` always run on GitHub's runners, so they never
 share a machine the judge used. The judge runs on the caller's runner with what it has installed
