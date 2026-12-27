@@ -12,8 +12,9 @@ a passing record for its own work, and Auto-merge would count it.
 ## Decision
 
 The judging gates run in a CI workflow started from the default branch.
-Only that workflow can use the Environments holding the gate bot's Linear
-key and the merge App's key, and the jobs that use them run agentic-sdlc's
+Only that workflow can use the Environments holding the gate bot's
+credentials (a Linear OAuth app, posting as its own app user: no seat, and
+no one signs in as it) and the merge App's key, and the jobs that use them run agentic-sdlc's
 code, never the branch's. Auto-merge counts a judging gate only when the
 bot posted it, for the head it records.
 
@@ -27,7 +28,7 @@ bot posted it, for the head it records.
 
 ## Consequences
 
-The owner sets up a Linear bot user and two Environments per repo. The
+The owner sets up a Linear OAuth app and two Environments per repo. The
 judge job still runs branch code, so the branch can bend anything in that
 job: the verifier's answer, the gate script, the config it reads and the
 record it hands on. What the bot posts is only as good as that job. The

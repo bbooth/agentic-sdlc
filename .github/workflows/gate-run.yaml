@@ -48,7 +48,7 @@ on:
         type: string
         default: ''
       environment:
-        description: The Environment holding SDLC_GATE_LINEAR_KEY and SDLC_MERGE_APP_KEY, limited to the default branch
+        description: The Environment holding SDLC_GATE_LINEAR_CLIENT_ID, SDLC_GATE_LINEAR_CLIENT_SECRET and SDLC_MERGE_APP_KEY, limited to the default branch
         type: string
         default: sdlc-gates
       judge-environment:
@@ -56,7 +56,8 @@ on:
         type: string
         default: sdlc-gate-judge
     secrets:
-      SDLC_GATE_LINEAR_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
+      SDLC_GATE_LINEAR_CLIENT_ID: { description: "Don't pass it; it comes from the Environment", required: false }
+      SDLC_GATE_LINEAR_CLIENT_SECRET: { description: "Don't pass it; it comes from the Environment", required: false }
       SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
       CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the judge's Environment", required: false }
 
@@ -91,7 +92,8 @@ jobs:
         id: prepare
         env:
           GH_TOKEN: ${{ github.token }}
-          LINEAR_API_KEY: ${{ secrets.SDLC_GATE_LINEAR_KEY }}
+          LINEAR_CLIENT_ID: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_ID }}
+          LINEAR_CLIENT_SECRET: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_SECRET }}
           TICKET: ${{ inputs.ticket }}
           BRANCH: ${{ inputs.branch }}
           STAGE: ${{ inputs.stage }}
@@ -194,7 +196,8 @@ jobs:
         id: post
         env:
           GH_TOKEN: ${{ github.token }}
-          LINEAR_API_KEY: ${{ secrets.SDLC_GATE_LINEAR_KEY }}
+          LINEAR_CLIENT_ID: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_ID }}
+          LINEAR_CLIENT_SECRET: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_SECRET }}
           MERGE_APP_ID: ${{ inputs.merge-app-id }}
           MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
           TICKET: ${{ inputs.ticket }}

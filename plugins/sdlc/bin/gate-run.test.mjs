@@ -31,10 +31,15 @@ function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ i
     let body = '';
     req.on('data', (d) => { body += d; });
     req.on('end', () => {
-      const json = body ? JSON.parse(body) : null;
+      const json = body && req.url !== '/oauth/token' ? JSON.parse(body) : null;
       seen.push({ method: req.method, url: req.url, auth: req.headers.authorization, json });
       const send = (status, o) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
       const u = req.url;
+      if (u === '/oauth/token') {
+        const f = new URLSearchParams(body);
+        const ok = f.get('grant_type') === 'client_credentials' && f.get('client_id') === 'app-id' && f.get('client_secret') === 'app-secret' && f.get('scope') === 'read,write';
+        return ok ? send(200, { access_token: 'bot-token', expires_in: 2591999 }) : send(401, { error: 'invalid_client' });
+      }
       if (u === '/graphql') {
         const q = json.query;
         if (q.includes('viewer')) return send(200, { data: { viewer: { id: viewer } } });
@@ -63,7 +68,7 @@ async function run(step, api, env = {}) {
   writeFileSync(out, '');
   const child = spawn('node', [join(BIN, 'gate-run.mjs'), step], { env: {
     PATH: process.env.PATH, GITHUB_API_URL: api?.url, LINEAR_API_URL: `${api?.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out,
-    GH_TOKEN: 'gh-token', LINEAR_API_KEY: 'bot-key', MERGE_APP_ID: '42', MERGE_APP_KEY: KEY, TICKET: 'TRU-9', BRANCH: 'feat/x', STAGE: 'verify',
+    GH_TOKEN: 'gh-token', LINEAR_TOKEN_URL: `${api?.url}/oauth/token`, LINEAR_CLIENT_ID: 'app-id', LINEAR_CLIENT_SECRET: 'app-secret', LINEAR_API_KEY: 'owner-key', MERGE_APP_ID: '42', MERGE_APP_KEY: KEY, TICKET: 'TRU-9', BRANCH: 'feat/x', STAGE: 'verify',
     GATE_BOT: BOT, HEAD, ROUND: '2', JUDGE: 'success', ...env,
   } });
   let stdout = '';
@@ -95,7 +100,9 @@ test('prepare names the head, the next round past the bot\'s and the branch\'s, 
 
 test('prepare refuses a key that isn\'t the gate bot\'s, a ticket not in Verify, and a bad branch name', async () => {
   for (const [opts, env, why] of [
-    [{ viewer: 'owner' }, {}, /belongs to owner, and the gate bot .* "bot-user"/],
+    [{ viewer: 'owner' }, {}, /app's Linear user is owner, and the gate bot .* "bot-user"/],
+    [{}, { LINEAR_CLIENT_SECRET: 'wrong' }, /Linear refused the gate app's token \(401\): invalid_client/],
+    [{}, { LINEAR_CLIENT_ID: '' }, /No SDLC_GATE_LINEAR_CLIENT_ID/],
     [{}, { GATE_BOT: '' }, /must be the same user/],
     [{ labels: [{ id: 'l', name: 'Build' }] }, {}, /Stage label is Build, not Verify/],
     [{}, { BRANCH: 'main' }, /is the default branch/],
@@ -125,7 +132,7 @@ for (const [result, label, code] of [['pass', 'Adversarial review', 0], ['fail',
     assert.deepEqual(api.seen.find((s) => s.url === '/repos/o/r/git/commits').json.parents, [HEAD]);
     assert.deepEqual(refUpdates(api.seen).map((s) => s.json), [{ sha: 'c'.repeat(40), force: false }]);
     const [c] = posted(api.seen);
-    assert.equal(c.auth, 'bot-key');
+    assert.equal(c.auth, 'Bearer bot-token');
     assert.equal(c.json.variables.body, comment(rec));
     assert.ok(api.seen.some((s) => s.json?.query?.includes('issueRemoveLabel') && s.json.variables.label === 'l-verify'));
     assert.ok(api.seen.some((s) => s.json?.query?.includes('issueAddLabel') && s.json.variables.label === `l-${label}`));
@@ -140,7 +147,7 @@ test('a branch that moved before the post gets a failing record naming both comm
     api.server.close();
     assert.equal(r.code, 1, r.stderr);
     const [c] = posted(api.seen);
-    assert.equal(c.auth, 'bot-key');
+    assert.equal(c.auth, 'Bearer bot-token');
     const body = c.json.variables.body;
     assert.match(body, /^### Gate: Verify \(fail\) · round 2/);
     assert.match(body, new RegExp(`commit ${HEAD}, moved to ${OTHER}`));

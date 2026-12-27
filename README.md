@@ -205,12 +205,10 @@ To opt a repo in:
    Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
    rollout watch.
 2. Add the variables `SDLC_MERGE_APP_ID` and `SDLC_GATE_BOT` (the Linear
-   user id of the gate bot: a member of the Linear workspace that no session
-   signs in as, posting with a personal API key, since an OAuth app's
-   comments carry no user; `query { viewer { id } }` with its key gives
-   the id. Pass it to the caller's `gate-bot` input; a caller pinned before
-   that input existed must move its pin first) and the secret
-   `LINEAR_API_KEY`.
+   user id of the gate bot, the app user of the Linear OAuth app set up in
+   "Gates in CI"; a failed Gate run names it. Pass it to the caller's
+   `gate-bot` input; a caller pinned before that input existed must move
+   its pin first) and the secret `LINEAR_API_KEY`.
    Create the Environment `sdlc-auto-merge`, its deployment branches set to
    the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
    App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
@@ -290,10 +288,13 @@ The run has four jobs:
 Setup, once per repo (the variables `SDLC_GATE_BOT` and
 `SDLC_MERGE_APP_ID` as in "Auto-merge"):
 
-1. Create the Environment `sdlc-gates`, deployment branches the default
-   branch alone, with the secrets `SDLC_GATE_LINEAR_KEY` (the gate bot's
-   Linear personal API key; `prepare` refuses a key whose user isn't
-   `SDLC_GATE_BOT`) and `SDLC_MERGE_APP_KEY`.
+1. Create the gate bot: in Linear's settings, API, a new OAuth application
+   with client credentials turned on. It posts as its own app user, which
+   takes no seat, and nobody can sign in as it. Create the Environment
+   `sdlc-gates`, deployment branches the default branch alone, with the
+   secrets `SDLC_GATE_LINEAR_CLIENT_ID` and `SDLC_GATE_LINEAR_CLIENT_SECRET`
+   (the app's) and `SDLC_MERGE_APP_KEY`. Start a run: `prepare` names the
+   app's user id and refuses until `SDLC_GATE_BOT` is set to it.
 2. Create the Environment `sdlc-gate-judge`, the same branches, with
    `CLAUDE_CODE_OAUTH_TOKEN` alone. The judge runs the branch's code, so
    it must not share an Environment with the two keys: a job's code can

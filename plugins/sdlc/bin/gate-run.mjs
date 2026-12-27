@@ -8,7 +8,8 @@
 //   node bin/gate-run.mjs log       the run's one sdlc-gate-run line, from the jobs' outputs
 //
 // Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_OUTPUT, GH_TOKEN (reads),
-// LINEAR_API_KEY (the gate bot's), LINEAR_API_URL (tests), TICKET, BRANCH,
+// LINEAR_CLIENT_ID and LINEAR_CLIENT_SECRET (the gate bot, a Linear OAuth
+// app), LINEAR_API_URL and LINEAR_TOKEN_URL (tests), TICKET, BRANCH,
 // STAGE, GATE_BOT (the repo variable SDLC_GATE_BOT); post also HEAD and
 // ROUND (prepare's), RECORD (the judge's record, base64), JUDGE (the judge
 // job's result), MERGE_APP_ID and MERGE_APP_KEY; log also STARTED, RESULT,
@@ -26,6 +27,20 @@ const NEXT = { verify: { from: 'Verify', pass: 'Adversarial review', fail: 'Buil
 const output = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); };
 const b64 = (s) => Buffer.from(s).toString('base64');
 const segs = (b) => b.split('/').map(encodeURIComponent).join('/');
+
+// The gate bot is a Linear OAuth app with client credentials: it posts as its own app user,
+// which takes no seat. Always the same scopes: other scopes would replace its install.
+async function botToken() {
+  const { LINEAR_CLIENT_ID: id, LINEAR_CLIENT_SECRET: secret } = env;
+  if (!id || !secret) throw new Error('No SDLC_GATE_LINEAR_CLIENT_ID and SDLC_GATE_LINEAR_CLIENT_SECRET in the sdlc-gates Environment');
+  const r = await fetch(env.LINEAR_TOKEN_URL || 'https://api.linear.app/oauth/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: AbortSignal.timeout(30_000),
+    body: new URLSearchParams({ grant_type: 'client_credentials', scope: 'read,write', client_id: id, client_secret: secret }),
+  });
+  const j = await r.json().catch(() => null);
+  if (!r.ok || !j?.access_token) throw new Error(`Linear refused the gate app's token (${r.status}): ${j?.error_description ?? j?.error ?? ''} (turn on client credentials in the app's settings)`);
+  env.LINEAR_API_KEY = `Bearer ${j.access_token}`;
+}
 
 function inputs() {
   const { TICKET: ticket = '', BRANCH: branch = '', STAGE: stage = '' } = env;
@@ -52,8 +67,9 @@ async function prepare() {
   const repo = (await gh('')).json;
   if (branch === repo.default_branch) throw new Error(`${branch} is the default branch: gates judge ticket branches`);
   const head = await headOf(branch);
+  await botToken();
   const { viewer } = await linear('query { viewer { id } }');
-  if (!env.GATE_BOT || viewer.id !== env.GATE_BOT) throw new Error(`The Linear key in the Environment belongs to ${viewer.id}, and the gate bot (repo variable SDLC_GATE_BOT) is "${env.GATE_BOT ?? ''}": they must be the same user`);
+  if (!env.GATE_BOT || viewer.id !== env.GATE_BOT) throw new Error(`The gate app's Linear user is ${viewer.id}, and the gate bot (repo variable SDLC_GATE_BOT) is "${env.GATE_BOT ?? ''}": they must be the same user`);
   const issue = await ticketFromLinear(ticket);
   if (!issue) throw new Error(`No ticket ${ticket} in Linear`);
   if (!issue.comments) throw new Error(`Couldn't read all of ${ticket}'s comments`);
@@ -116,6 +132,7 @@ async function post() {
   const run = { ...inputs(), round: Number(env.ROUND), head: env.HEAD };
   output('round', run.round);
   output('commit', run.head);
+  await botToken();
   const said = (result, reason) => { output('result', result); output('reason', JSON.stringify(reason).slice(1, -1)); console.log(reason); };
   const issue = await ticketFromLinear(run.ticket);
   if (!issue) throw new Error(`No ticket ${run.ticket} in Linear`);
