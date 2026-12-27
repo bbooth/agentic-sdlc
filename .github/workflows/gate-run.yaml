@@ -1,15 +1,9 @@
 name: Gate run
 
-# A judging gate run in CI (README "Gates in CI"): the verifier and the
-# Verify gate on a ticket branch's pushed head, the record added to the
-# branch and posted on the ticket as the gate bot. Started by hand
-# (workflow_dispatch) through a caller on the default branch.
-#
-# The branch's code runs only in `judge`, which holds nothing but the
-# Claude token. The gate bot's Linear key and the merge App's key are in
-# `environment`, which only default-branch runs can use, and only
-# `prepare` and `post` use it: they run agentic-sdlc at `sdlc-ref`, never
-# the branch. `post` records nothing if the branch moved after `prepare`.
+# The Verify gate in CI, posted as the gate bot (README "Gates in CI").
+# Branch code runs only in `judge`, which holds only the Claude token; the
+# bot's and the merge App's keys are in `environment` (default branch only),
+# used by `prepare` and `post`, which run agentic-sdlc at `sdlc-ref` alone.
 on:
   workflow_call:
     inputs:
@@ -30,7 +24,7 @@ on:
         type: string
         default: verify
       gate-bot:
-        description: The gate bot's Linear user id, the repo variable SDLC_GATE_BOT; the Environment's Linear key must be its
+        description: The gate bot's Linear user id, the repo variable SDLC_GATE_BOT: the gate app's Linear user
         type: string
         default: ''
       merge-app-id:

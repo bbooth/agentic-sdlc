@@ -265,25 +265,18 @@ Start the caller (`templates/workflows/gate-run.yaml`; agentic-sdlc's own
 is `self-gate-run.yaml`) from the default branch with the ticket and its
 branch, in the Actions tab or with
 `gh api repos/OWNER/REPO/actions/workflows/gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
-The run has four jobs:
-
-1. `prepare` reads the branch's head, checks the ticket's Stage is
-   Verify, and takes the next round past every record on the branch and
-   every result the bot posted.
-2. `judge` checks out that head and runs the verifier
-   (`claude -p` with Read, Grep, Glob and Bash) and then `check-verify.mjs`
-   with the default branch's config. It is the only job that runs the
-   branch's code, and it holds only the Claude token.
-3. `post` runs no branch code. If the branch moved since `prepare`, or
-   moves as the record is added (the ref update isn't forced), it posts a
-   failing record naming both commits and leaves the Stage. Otherwise the
-   merge App adds the record to the branch in one commit on the judged
-   head (so CI runs on it), the bot posts the gate's comment, and the
-   Stage moves to Adversarial review or back to Build. A judge that
-   failed or was cancelled gets a failing record too: a round is never
-   used twice.
-4. `log` prints one `sdlc-gate-run {json}` line (repo, ticket, stage,
-   round, result, commit, duration) however the run ended.
+Its jobs: `prepare` reads the branch's head, checks the Stage is Verify
+and takes the next round past every record on the branch and every result
+the bot posted. `judge`, the only job that runs branch code and holding only
+the Claude token, runs the verifier (`claude -p` with Read, Grep, Glob and
+Bash) and `check-verify.mjs` with the default branch's config. `post` runs
+no branch code: if the branch moved since `prepare`, or moves as the record
+is added, it posts a failing record naming both commits; otherwise the
+merge App commits the record on the judged head (so CI runs on it), the bot
+posts the gate's comment and the Stage moves on or back to Build. A judge
+that failed gets a failing record too: a round is never used twice. `log`
+prints one `sdlc-gate-run {json}` line (repo, ticket, stage, round, result,
+commit, duration) however the run ended.
 
 Setup, once per repo (the variables `SDLC_GATE_BOT` and
 `SDLC_MERGE_APP_ID` as in "Auto-merge"):
