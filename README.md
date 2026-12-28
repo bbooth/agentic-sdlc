@@ -298,14 +298,12 @@ The branch must name the ticket (`feat/tru-75-...`). A run can take 80
 minutes and 300 turns of the Claude subscription.
 
 **Who can adopt it.** The judge runs branch code in a run on the default
-branch, so it can reach that branch's Actions cache: only a repo whose
-default-branch workflows restore no Actions cache may add the caller:
-agentic-sdlc alone today, until TRU-128 moves the judge. A ticket whose diff needs
-browser evidence can't pass in CI (no browser): it's verified locally,
-counts for nothing, and the owner merges it. To switch the CI gate off,
-delete the caller from the default branch: agents verify locally again,
-and Auto-merge merges nothing until it's back. Tickets already in Verify
-carry on at the next round.
+branch, in its Actions cache scope: only a repo whose default-branch
+workflows restore no Actions cache may add the caller (agentic-sdlc alone
+until TRU-128). A ticket needing browser evidence can't pass in CI: it's
+verified locally and the owner merges it. To switch the gate off, delete
+the caller: agents verify locally, Auto-merge merges nothing, and tickets
+in Verify carry on at the next round.
 
 ## What a project keeps
 
