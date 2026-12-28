@@ -265,18 +265,15 @@ Start the caller (agentic-sdlc's is `self-gate-run.yaml`; other repos get
 a template with TRU-128) from the default branch with the ticket and its
 branch, in the Actions tab or with
 `gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
-Its jobs: `prepare` reads the branch's head, checks the Stage is Verify
-and takes the next round past every record on the branch and every result
-the bot posted. `judge`, the only job that runs branch code and holding only
-the Claude token, runs the verifier (`claude -p` with Read, Grep, Glob and
-Bash) and `check-verify.mjs` with the default branch's config. `post` runs
-no branch code: if the branch moved since `prepare`, or moves as the record
-is added, it posts a failing record naming both commits; otherwise the
-merge App commits the record on the judged head (so CI runs on it), the bot
-posts the gate's comment and the Stage moves on or back to Build. A judge
-that failed gets a failing record too: a round is never used twice. `log`
-prints one `sdlc-gate-run {json}` line (repo, ticket, stage, round, result,
-commit, duration) however the run ended.
+`prepare` reads the branch's head, checks the Stage is Verify and takes
+the next round past the branch's records and the bot's results. `judge`,
+the only job that runs branch code, holding only the Claude token, runs
+the verifier and `check-verify.mjs` with the default branch's config.
+`post` runs no branch code: if the branch moved, it posts a failing record
+naming both commits; else the merge App commits the record on the judged
+head, the bot posts the comment and the Stage moves on or back to Build.
+A failed judge gets a failing record too: a round is never used twice.
+`log` prints one `sdlc-gate-run {json}` line however the run ended.
 
 Setup, once per repo (the variables `SDLC_GATE_BOT` and
 `SDLC_MERGE_APP_ID` as in "Auto-merge"):
@@ -302,10 +299,8 @@ minutes and 300 turns of the Claude subscription.
 
 **Who can adopt it.** The judge runs branch code in a run on the default
 branch, so it can reach that branch's Actions cache: only a repo whose
-default-branch workflows restore no Actions cache (no `cache:` in
-setup-node/go, no `type=gha`) may add the caller. Today that is
-agentic-sdlc alone; booking, lab-notebook and sdlc-board wait for the
-judge to move to a branch-scoped run (TRU-128). A ticket whose diff needs
+default-branch workflows restore no Actions cache may add the caller:
+agentic-sdlc alone today, until TRU-128 moves the judge. A ticket whose diff needs
 browser evidence can't pass in CI (no browser): it's verified locally,
 counts for nothing, and the owner merges it. To switch the CI gate off,
 delete the caller from the default branch: agents verify locally again,
