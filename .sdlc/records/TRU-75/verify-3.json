@@ -1,0 +1,175 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-75",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-28T23:13:49.776Z",
+  "inputs": {
+    "branch": "feat/tru-75-ci-verify",
+    "commit": "35ceb0e5cad4ae8ab7d5a30dd4fc4b12e122b594",
+    "build_record": ".sdlc/records/TRU-75/build-9.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-75/build-9.json says pass at d45206c"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since d45206c"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 35ceb0e5cad4ae8ab7d5a30dd4fc4b12e122b594"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 35ceb0e5cad4ae8ab7d5a30dd4fc4b12e122b594"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-2, AC-4, AC-5, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "11 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "10 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:prepare names the head, the next round past the bot\\'s and the branch\\'s, and the criteria passed: node --test --test-name-pattern=prepare.names.the.head plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:prepare refuses a key that isn\\'t the gate bot\\'s, a ticket not in Verify, and a bad branch name passed: node --test --test-name-pattern=prepare.refuses.a.key plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:no record, or one for another run, posts a failing record and commits nothing passed: node --test --test-name-pattern=no.record..or.one.for.another.run plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a comment Linear doesn\\'t show as the gate bot\\'s is an error, naming the committed record passed: node --test --test-name-pattern=a.comment.Linear.doesn.t.show plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/run-assessor.test.mjs:run-agent.sh runs the verifier with Bash allowed, the plugin readable and its schema passed: node --test --test-name-pattern=run-agent.sh.runs.the.verifier plugins/sdlc/bin/run-assessor.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a branch that moved before the post gets a failing record naming both commits, and nothing committed passed: node --test --test-name-pattern=a.branch.that.moved.before.the.post plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it passed: node --test --test-name-pattern=a.bot.comment.counts.only.for.the.record.s.full.commit plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern=a.decision.about.any.commit.but.the.PR.s.head plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:the log step prints one sdlc-gate-run line from whatever the jobs got to passed: node --test --test-name-pattern=the.log.step.prints.one.sdlc-gate-run.line plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "8 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:214: no test pins the log job's 'if: always()'. Changing it to success() still passes the workflow test (checked by mutation), yet AC-8's line for failed or cancelled runs depends on it."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:175: no test pins post's 'if: always() && needs.prepare.result == 'success''. Dropping always() still passes every test (checked by mutation), yet without it a failed or cancelled judge would post no failing record (AC-2's 'pass or fail')."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:160: when Linear shows the comment's user as someone other than SDLC_GATE_BOT, the record is already committed (move holds its sha), but the error doesn't name that sha. Only the commentCreate failure path does (line 156). The test 'a comment Linear doesn't show as the gate bot's is an error, naming the committed record' asserts no sha despite its name."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:52: nextRound counts posted results only where Comment.user.id === bot. If the OAuth app's comments carry user null, an uncommitted failing round (moved head, failed judge) isn't counted and a later run can reuse its round number. Auto-merge fails closed on this."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:76: the criteria the bot certifies come from the ticket's live Linear description (**Covers:**), which agents can edit after spec approval. The description is also passed into the verifier's prompt. Nothing compares the record's criteria with the approved spec (Adversarial review round 1 minor, still open)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:105: the judge's 90-minute limit covers up to 5 minutes of npm install plus TIMEOUT=4800 (line 138), leaving about 5 minutes for check-verify's re-run tests, which have no timeout of their own. A long run ends in a job timeout and a failing 'judge job ended' round. Concurrency is per branch only (Adversarial review round 1 minor, partly addressed by the README's cost note)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:175: a cancelled run or a missing CLAUDE_CODE_OAUTH_TOKEN in sdlc-gate-judge posts a failing round whose record says only 'the judge job ended cancelled/failure'. The cause shows only in the judge log (Adversarial review round 1 minor; the Blocked-after-3 cost no longer applies because the skill scopes that rule to local runs)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "docs/adr/0001-gates-post-from-ci.md:20: accepted residual. The judge job runs branch code that can bend the verifier, check-verify and the record it hands to post, and post validates only stage, ticket, round, commit and shape. It also runs in the default branch's Actions cache scope with ACTIONS_RUNTIME_TOKEN reachable, contained by limiting adoption to repos with no default-branch cache restores (agentic-sdlc qualifies; fix in TRU-128). Neither the bot key nor the record token is reachable from it."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:prepare names the head, the next round past the bot\\'s and the branch\\'s, and the criteria: # tests 1, pass 1",
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:prepare refuses a key that isn\\'t the gate bot\\'s, a ticket not in Verify, and a bad branch name: # tests 1, pass 1. Fails if prepare's recordToken() call is removed or the branch-names-ticket regex is skipped",
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:no record, or one for another run, posts a failing record and commits nothing: # tests 1, pass 1. A failed or cancelled judge, or a mismatched record, posts a failing round as the bot",
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:a comment Linear doesn\\'t show as the gate bot\\'s is an error, naming the committed record: # tests 1, pass 1. Fails once the by !== GATE_BOT check is removed",
+    "AC-2 test plugins/sdlc/bin/run-assessor.test.mjs:run-agent.sh runs the verifier with Bash allowed, the plugin readable and its schema: # tests 1, pass 1. LINEAR_API_KEY is not passed to claude",
+    "AC-4 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: # tests 1, pass 1. Fails when a merge App key secret is added to judge",
+    "AC-4 inspection .github/workflows/gate-run.yaml, .github/workflows/self-gate-run.yaml, README.md 'Gates in CI': Environments split as described. Secrets are declared optional and come from the Environment. No secrets: inherit.",
+    "AC-5 test plugins/sdlc/bin/gate-run.test.mjs:a branch that moved before the post gets a failing record naming both commits, and nothing committed: # tests 1, pass 1. Fails with the now !== run.head check disabled",
+    "AC-5 test plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it: # tests 1, pass 1. Fails with the commit equality removed from byBot",
+    "AC-5 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: # tests 1, pass 1",
+    "AC-8 test plugins/sdlc/bin/gate-run.test.mjs:the log step prints one sdlc-gate-run line from whatever the jobs got to: # tests 1, pass 1. Exactly one line, all fields present, cancelled/error fallbacks. Fails when the result field is mutated"
+  ]
+}
