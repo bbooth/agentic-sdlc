@@ -19,4 +19,7 @@ too, where the bot's comment already proves the same with less code.
 **Consequences.** The owner sets up the app and two Environments per repo.
 The judge job runs branch code, which can bend anything in that job (the
 verifier, the gate script, its record); it can't post, commit or read the
-keys, and Adversarial review reads the diff for such tampering.
+keys, and Adversarial review reads the diff for such tampering. It runs
+in the default branch's Actions cache scope, so only repos whose
+default-branch builds restore no Actions cache may use it until the
+judge moves to a branch-scoped run.

@@ -39,14 +39,21 @@ async function botToken() {
   });
   const j = await r.json().catch(() => null);
   if (!r.ok || !j?.access_token) throw new Error(`Linear refused the gate app's token (${r.status}): ${j?.error_description ?? j?.error ?? ''} (turn on client credentials in the app's settings)`);
+  if (env.GITHUB_ACTIONS) console.log(`::add-mask::${j.access_token}`);
   env.LINEAR_API_KEY = `Bearer ${j.access_token}`;
 }
+
+// The merge App's token for adding the record, its errors naming this run's Environment.
+const recordToken = () => appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY, grants: { contents: 'write' } })
+  .catch((e) => { throw new Error(`${e.message.replace(/the sdlc-auto-merge Environment/g, `the ${env.ENVIRONMENT || 'sdlc-gates'} Environment`)}`); });
 
 function inputs() {
   const { TICKET: ticket = '', BRANCH: branch = '', STAGE: stage = '' } = env;
   if (!/^[A-Z][A-Z0-9]*-\d+$/.test(ticket)) throw new Error(`"${ticket}" isn't a ticket id (TRU-12)`);
   if (!NEXT[stage]) throw new Error(`"${stage}" isn't a stage this workflow runs (${Object.keys(NEXT).join(', ')})`);
   if (!/^[\w.][\w./-]*$/.test(branch) || branch.includes('..')) throw new Error(`"${branch}" isn't a branch name`);
+  // A ticket's branch names it (feat/tru-75-...): no other branch gets its record.
+  if (!new RegExp(`(^|[/_-])${ticket}([/_-]|$)`, 'i').test(branch)) throw new Error(`${branch} doesn't name ${ticket}: gates judge a ticket on its own branch`);
   return { ticket, branch, stage };
 }
 
@@ -67,6 +74,8 @@ async function prepare() {
   const repo = (await gh('')).json;
   if (branch === repo.default_branch) throw new Error(`${branch} is the default branch: gates judge ticket branches`);
   const head = await headOf(branch);
+  // Before the judge spends anything: both keys must work.
+  await recordToken();
   await botToken();
   const { viewer } = await linear('query { viewer { id } }');
   if (!env.GATE_BOT || viewer.id !== env.GATE_BOT) throw new Error(`The gate app's Linear user is ${viewer.id}, and the gate bot (repo variable SDLC_GATE_BOT) is "${env.GATE_BOT ?? ''}": they must be the same user`);
@@ -145,9 +154,9 @@ async function post() {
     const now = await headOf(run.branch);
     if (now !== run.head) r = failed(got.r, run, { name: 'head_unmoved', pass: false, detail: `The branch moved from ${run.head} to ${now} before the record was posted` }, { moved_to: now });
     else {
-      const app = await appToken({ appId: env.MERGE_APP_ID, key: env.MERGE_APP_KEY, grants: { contents: 'write' } });
+      const app = await recordToken();
       const sha = await commitRecord(got.r, run, app.token);
-      if (sha) { r = got.r; move = true; console.log(`Recorded at ${sha}`); }
+      if (sha) { r = got.r; move = sha; console.log(`Recorded at ${sha}`); }
       else {
         const later = await headOf(run.branch);
         if (later === run.head) throw new Error('GitHub refused the record commit (422) though the branch hasn\'t moved');
@@ -155,7 +164,11 @@ async function post() {
       }
     }
   }
-  await linear('mutation($id: String!, $body: String!) { commentCreate(input: { issueId: $id, body: $body }) { success } }', { id: issue.id, body: comment(r) });
+  const made = await linear('mutation($id: String!, $body: String!) { commentCreate(input: { issueId: $id, body: $body }) { comment { id user { id } } } }', { id: issue.id, body: comment(r) })
+    .catch((e) => { throw new Error(`${move ? `The record is committed at ${move}, but ` : ''}the comment wasn't posted: ${e.message}`); });
+  // Auto-merge counts it only if Linear shows it as the gate bot's.
+  const by = made?.commentCreate?.comment?.user?.id ?? null;
+  if (by !== env.GATE_BOT) throw new Error(`Linear shows the gate comment as ${by ?? 'no user'}, not the gate bot ${env.GATE_BOT}: Auto-merge won't count it`);
   // Only a judgment that stands moves the ticket on; a re-run is all the others need.
   if (move) await setStage(issue, NEXT[run.stage].from, NEXT[run.stage][r.result]);
   const why = r.checks.filter((c) => !c.pass).map((c) => c.name).join(', ');

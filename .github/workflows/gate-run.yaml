@@ -92,6 +92,9 @@ jobs:
           BRANCH: ${{ inputs.branch }}
           STAGE: ${{ inputs.stage }}
           GATE_BOT: ${{ inputs.gate-bot }}
+          MERGE_APP_ID: ${{ inputs.merge-app-id }}
+          MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: node plugins/sdlc/bin/gate-run.mjs prepare
 
   # Runs the branch's code: only the Claude token is here.
@@ -201,6 +204,8 @@ jobs:
           ROUND: ${{ needs.prepare.outputs.round }}
           RECORD: ${{ needs.judge.outputs.record }}
           JUDGE: ${{ needs.judge.result }}
+          GATE_BOT: ${{ inputs.gate-bot }}
+          ENVIRONMENT: ${{ inputs.environment }}
         run: node plugins/sdlc/bin/gate-run.mjs post
 
   # One sdlc-gate-run line per run, however it ended.

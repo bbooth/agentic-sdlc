@@ -286,7 +286,7 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
    takes no seat, and nobody can sign in as it. Create the Environment
    `sdlc-gates`, deployment branches the default branch alone, with the
    secrets `SDLC_GATE_LINEAR_CLIENT_ID` and `SDLC_GATE_LINEAR_CLIENT_SECRET`
-   (the app's) and `SDLC_MERGE_APP_KEY`. Start a run: `prepare` names the
+   (the app's; the gate asks for scope `read,write`) and `SDLC_MERGE_APP_KEY`. Start a run: `prepare` names the
    app's user id and refuses until `SDLC_GATE_BOT` is set to it.
 2. Create the Environment `sdlc-gate-judge`, the same branches, with
    `CLAUDE_CODE_OAUTH_TOKEN` alone: the judge runs branch code, which can
@@ -297,6 +297,20 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
 the judge runs on the caller's runner with what it has installed, and what
 it can't run the verifier marks unverified. Branch code can bend the judge
 job (ADR 0001). A run refused in `prepare` posts nothing; see its log.
+The branch must name the ticket (`feat/tru-75-...`). A run can take 80
+minutes and 300 turns of the Claude subscription.
+
+**Who can adopt it.** The judge runs branch code in a run on the default
+branch, so it can reach that branch's Actions cache: only a repo whose
+default-branch workflows restore no Actions cache (no `cache:` in
+setup-node/go, no `type=gha`) may add the caller. Today that is
+agentic-sdlc alone; booking, lab-notebook and sdlc-board wait for the
+judge to move to a branch-scoped run (TRU-128). A ticket whose diff needs
+browser evidence can't pass in CI (no browser): it's verified locally,
+counts for nothing, and the owner merges it. To switch the CI gate off,
+delete the caller from the default branch: agents verify locally again,
+and Auto-merge merges nothing until it's back. Tickets already in Verify
+carry on at the next round.
 
 ## What a project keeps
 

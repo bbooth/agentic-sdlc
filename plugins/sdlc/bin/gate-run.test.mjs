@@ -25,7 +25,7 @@ const verifyRecord = (result = 'pass', over = {}) => record({
 const b64 = (r) => Buffer.from(JSON.stringify(r)).toString('base64');
 
 // GitHub and Linear as the steps see them; `heads` are the branch's head on each read.
-function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4' } = {}) {
+function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4', commentUser } = {}) {
   const seen = [];
   const server = createServer((req, res) => {
     let body = '';
@@ -44,7 +44,8 @@ function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ i
         const q = json.query;
         if (q.includes('viewer')) return send(200, { data: { viewer: { id: viewer } } });
         if (q.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: [{ id: `l-${json.variables.name}`, team: { id: 'team' } }] } } });
-        if (/commentCreate|issueAddLabel|issueRemoveLabel/.test(q)) return send(200, { data: { ok: { success: true } } });
+        if (q.includes('commentCreate')) return send(200, { data: { commentCreate: { comment: { id: 'c1', user: commentUser === undefined ? { id: viewer } : commentUser } } } });
+        if (/issueAddLabel|issueRemoveLabel/.test(q)) return send(200, { data: { ok: { success: true } } });
         return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', description, team: { id: 'team' }, labels: { nodes: labels }, parent: null, history: { nodes: [], pageInfo: { hasNextPage: false } }, comments: { nodes: comments, pageInfo: { hasNextPage: false } } } } });
       }
       if (u === '/repos/o/r') return send(200, { default_branch: 'main' });
@@ -68,7 +69,7 @@ async function run(step, api, env = {}) {
   writeFileSync(out, '');
   const child = spawn('node', [join(BIN, 'gate-run.mjs'), step], { env: {
     PATH: process.env.PATH, GITHUB_API_URL: api?.url, LINEAR_API_URL: `${api?.url}/graphql`, GITHUB_REPOSITORY: 'o/r', GITHUB_OUTPUT: out,
-    GH_TOKEN: 'gh-token', LINEAR_TOKEN_URL: `${api?.url}/oauth/token`, LINEAR_CLIENT_ID: 'app-id', LINEAR_CLIENT_SECRET: 'app-secret', LINEAR_API_KEY: 'owner-key', MERGE_APP_ID: '42', MERGE_APP_KEY: KEY, TICKET: 'TRU-9', BRANCH: 'feat/x', STAGE: 'verify',
+    GH_TOKEN: 'gh-token', LINEAR_TOKEN_URL: `${api?.url}/oauth/token`, LINEAR_CLIENT_ID: 'app-id', LINEAR_CLIENT_SECRET: 'app-secret', LINEAR_API_KEY: 'owner-key', MERGE_APP_ID: '42', MERGE_APP_KEY: KEY, TICKET: 'TRU-9', BRANCH: 'feat/tru-9-x', STAGE: 'verify',
     GATE_BOT: BOT, HEAD, ROUND: '2', JUDGE: 'success', ...env,
   } });
   let stdout = '';
@@ -105,8 +106,11 @@ test('prepare refuses a key that isn\'t the gate bot\'s, a ticket not in Verify,
     [{}, { LINEAR_CLIENT_ID: '' }, /No SDLC_GATE_LINEAR_CLIENT_ID/],
     [{}, { GATE_BOT: '' }, /must be the same user/],
     [{ labels: [{ id: 'l', name: 'Build' }] }, {}, /Stage label is Build, not Verify/],
-    [{}, { BRANCH: 'main' }, /is the default branch/],
+    [{}, { BRANCH: 'main' }, /main doesn't name TRU-9/],
     [{}, { BRANCH: '-x;rm' }, /isn't a branch name/],
+    [{}, { BRANCH: 'ux' }, /ux doesn't name TRU-9/],
+    [{}, { BRANCH: 'feat/tru-90-x' }, /doesn't name TRU-9/],
+    [{}, { MERGE_APP_KEY: '' }, /the sdlc-gates Environment/],
   ]) {
     const api = await fakeApis(opts);
     const r = await run('prepare', api, env);
@@ -166,6 +170,15 @@ test('a refused ref update on a branch that hasn\'t moved is an error, not a fai
   assert.equal(r.code, 2);
   assert.match(r.stderr, /refused the record commit \(422\) though the branch hasn't moved/);
   assert.equal(posted(api.seen).length, 0);
+  assert.equal(r.outputs.result, 'error');
+});
+
+test('a comment Linear doesn\'t show as the gate bot\'s is an error, naming the committed record', async () => {
+  const api = await fakeApis({ commentUser: null });
+  const r = await run('post', api, { RECORD: b64(verifyRecord('pass')) });
+  api.server.close();
+  assert.equal(r.code, 2);
+  assert.match(r.stderr, /shows the gate comment as no user, not the gate bot bot-user/);
   assert.equal(r.outputs.result, 'error');
 });
 
