@@ -24,7 +24,7 @@ on:
         type: string
         default: verify
       gate-bot:
-        description: The gate bot's Linear user id, the repo variable SDLC_GATE_BOT: the gate app's Linear user
+        description: "The gate bot's Linear user id (the gate app's user), the repo variable SDLC_GATE_BOT"
         type: string
         default: ''
       merge-app-id:
