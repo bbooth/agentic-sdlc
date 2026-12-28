@@ -261,10 +261,10 @@ and `statuses: write` in the PR that moves the pin, or every watch fails at star
 
 Verify runs in CI so that its record on the ticket is the gate bot's, which
 no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
-Start the caller (`templates/workflows/gate-run.yaml`; agentic-sdlc's own
-is `self-gate-run.yaml`) from the default branch with the ticket and its
+Start the caller (agentic-sdlc's is `self-gate-run.yaml`; other repos get
+a template with TRU-128) from the default branch with the ticket and its
 branch, in the Actions tab or with
-`gh api repos/OWNER/REPO/actions/workflows/gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
+`gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
 Its jobs: `prepare` reads the branch's head, checks the Stage is Verify
 and takes the next round past every record on the branch and every result
 the bot posted. `judge`, the only job that runs branch code and holding only

@@ -19,15 +19,15 @@ context.
 
 ## In CI, where the repo has it
 
-If the default branch has a `Gate run` workflow (`.github/workflows/gate-run.yaml`
-calling agentic-sdlc's), use it instead of everything below (it needs no
+If the default branch has a `Gate run` workflow dispatched by hand (in
+agentic-sdlc, `self-gate-run.yaml`; call its file `<file>`), use it instead of everything below (it needs no
 Docker or browser in your session): only its record counts for
 auto-merge. A ticket whose diff needs browser evidence can't pass there
 (no browser); verify it locally and the owner merges it. Check that the
 Stage label is **Verify** and the branch, which must name the ticket
 (`feat/tru-75-...`), is pushed. Then start it from the default branch:
-`gh api repos/<owner>/<repo>/actions/workflows/gate-run.yaml/dispatches -f ref=<default> -f 'inputs[ticket]=<ID>' -f 'inputs[branch]=<branch>'`.
-Find the run (`gh api 'repos/<owner>/<repo>/actions/workflows/gate-run.yaml/runs?event=workflow_dispatch&per_page=5'`)
+`gh api repos/<owner>/<repo>/actions/workflows/<file>/dispatches -f ref=<default> -f 'inputs[ticket]=<ID>' -f 'inputs[branch]=<branch>'`.
+Find the run (`gh api 'repos/<owner>/<repo>/actions/workflows/<file>/runs?event=workflow_dispatch&per_page=5'`)
 and wait for it to finish. It picks the round, commits the record, posts
 the comment as the gate bot and moves the Stage label: post, commit and
 relabel nothing yourself. A run refused at the start posts nothing: read

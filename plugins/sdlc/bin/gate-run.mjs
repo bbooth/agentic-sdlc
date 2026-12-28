@@ -1,19 +1,8 @@
 #!/usr/bin/env node
-// The CI gate run's steps that hold the gate bot's Linear key and the
-// merge App's key (README "Gates in CI"). They run agentic-sdlc's code
-// only, never the branch's: the judge job between them runs the branch.
-//
-//   node bin/gate-run.mjs prepare   the branch head, the round and the ticket for the judge
-//   node bin/gate-run.mjs post      the judge's record onto the branch, then on the ticket as the bot
-//   node bin/gate-run.mjs log       the run's one sdlc-gate-run line, from the jobs' outputs
-//
-// Env: GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_OUTPUT, GH_TOKEN (reads),
-// LINEAR_CLIENT_ID and LINEAR_CLIENT_SECRET (the gate bot, a Linear OAuth
-// app), LINEAR_API_URL and LINEAR_TOKEN_URL (tests), TICKET, BRANCH,
-// STAGE, GATE_BOT (the repo variable SDLC_GATE_BOT); post also HEAD and
-// ROUND (prepare's), RECORD (the judge's record, base64), JUDGE (the judge
-// job's result), MERGE_APP_ID and MERGE_APP_KEY; log also STARTED, RESULT,
-// COMMIT, REASON and the jobs' results PREPARE, POST.
+// gate-run.mjs prepare|post|log: the CI gate run's steps that hold the gate
+// bot's and the merge App's keys (README "Gates in CI"). They run
+// agentic-sdlc's code only; the judge job between them runs the branch.
+// Env: as gate-run.yaml's prepare, post and log steps set it.
 
 import { appendFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
