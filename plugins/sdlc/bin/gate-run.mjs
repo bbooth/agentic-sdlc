@@ -2,9 +2,11 @@
 // gate-run.mjs prepare|post|log: the CI gate run's steps that hold the gate
 // bot's and the merge App's keys (README "Gates in CI"). They run
 // agentic-sdlc's code only; the judge job between them runs the branch.
+// blocking and reviews collect the review agents' answers in the judge job.
 // Env: as gate-run.yaml's prepare, post and log steps set it.
 
-import { appendFileSync } from 'node:fs';
+import { appendFileSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { appToken, gh, linear, ticketFromLinear } from './auto-merge.mjs';
 import { gateComments } from './check-merge.mjs';
@@ -12,7 +14,10 @@ import { STAGE_TITLES, comment, record } from './lib.mjs';
 
 const env = process.env;
 // What each stage's record moves the ticket to, as the skills do.
-const NEXT = { verify: { from: 'Verify', pass: 'Adversarial review', fail: 'Build' } };
+const NEXT = {
+  verify: { from: 'Verify', pass: 'Adversarial review', fail: 'Build' },
+  adversarial_review: { from: 'Adversarial review', pass: 'PR review', fail: 'Build' },
+};
 const output = (k, v) => { if (env.GITHUB_OUTPUT) appendFileSync(env.GITHUB_OUTPUT, `${k}=${v}\n`); };
 const b64 = (s) => Buffer.from(s).toString('base64');
 const segs = (b) => b.split('/').map(encodeURIComponent).join('/');
@@ -55,6 +60,13 @@ export function nextRound({ comments, bot, records, stage }) {
   return Math.max(0, ...posted, ...kept) + 1;
 }
 
+// Review needs the gate bot's latest Verify result on the ticket to be a pass; else why not.
+export function unverified(comments, bot) {
+  const mine = gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round);
+  if (!mine.length) return 'the gate bot has posted no Verify result: run Verify in CI first';
+  return mine[0].result === 'pass' ? null : `the gate bot's latest Verify (round ${mine[0].round}) failed`;
+}
+
 export const covers = (description) => [...new Set((String(description).match(/\*\*Covers:\*\*([^\n]*)/)?.[1] ?? '').match(/AC-\d+/g) ?? [])];
 
 async function prepare() {
@@ -71,15 +83,23 @@ async function prepare() {
   const issue = await ticketFromLinear(ticket);
   if (!issue) throw new Error(`No ticket ${ticket} in Linear`);
   if (!issue.comments) throw new Error(`Couldn't read all of ${ticket}'s comments`);
+  // Only this repo's tickets: another project's ticket could be judged on a branch of this one.
+  const cfg = await gh(`/contents/.sdlc/config.json?ref=${encodeURIComponent(repo.default_branch)}`, { allowFail: true });
+  let project = null;
+  try { project = JSON.parse(Buffer.from(cfg.json.content, 'base64').toString('utf8')).tracker?.project ?? null; } catch { project = null; }
+  if (!cfg.ok || !project) throw new Error(`Couldn't read tracker.project from ${repo.default_branch}'s .sdlc/config.json (${cfg.status})`);
+  if (issue.project?.name !== project) throw new Error(`${ticket} is in Linear project "${issue.project?.name ?? 'none'}", not this repo's "${project}"`);
   const labels = issue.labels.nodes.map((l) => l.name);
   if (!labels.includes(NEXT[stage].from)) throw new Error(`${ticket}'s Stage label is ${labels.join(', ') || 'none'}, not ${NEXT[stage].from}`);
   const criteria = covers(issue.description);
-  if (!criteria.length) throw new Error(`${ticket}'s description has no **Covers:** line naming its criteria`);
+  if (stage === 'verify' && !criteria.length) throw new Error(`${ticket}'s description has no **Covers:** line naming its criteria`);
+  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id);
+  if (why) throw new Error(`${ticket}: ${why}`);
   const listed = await gh(`/contents/.sdlc/records/${encodeURIComponent(ticket)}?ref=${head}`, { allowFail: true });
   if (!listed.ok && listed.status !== 404) throw new Error(`Couldn't list ${ticket}'s records (${listed.status})`);
   const round = nextRound({ comments: issue.comments, bot: viewer.id, records: listed.ok ? listed.json.map((f) => f.name) : [], stage });
   for (const [k, v] of Object.entries({ head, round, criteria: criteria.join(','), default_branch: repo.default_branch, description: b64(issue.description ?? '') })) output(k, v);
-  console.log(`${STAGE_TITLES[stage]} round ${round} of ${ticket} at ${head} (${criteria.join(', ')})`);
+  console.log(`${STAGE_TITLES[stage]} round ${round} of ${ticket} at ${head}${criteria.length ? ` (${criteria.join(', ')})` : ''}`);
   return 0;
 }
 
@@ -165,6 +185,27 @@ async function post() {
   return r.result === 'pass' ? 0 : 1;
 }
 
+// The judge job's review answers, read from <work>. A scope with no usable answer gets no
+// findings, and a finding the judge didn't return unchanged stays unjudged: the gate fails both.
+const answer = (file) => { try { return JSON.parse(readFileSync(file, 'utf8')).structured_output?.findings ?? null; } catch { return null; } };
+const scopesIn = (work) => JSON.parse(readFileSync(join(work, 'scopes.json'), 'utf8'));
+export function blocking(work) {
+  return scopesIn(work).flatMap(({ scope }) => (answer(join(work, `review-${scope}.json`)) ?? []).filter((f) => f?.severity === 'blocking').map((f) => ({ scope, severity: f.severity, summary: f.summary })));
+}
+export function reviews(work, commit) {
+  const judged = answer(join(work, 'judge.json')) ?? [];
+  let i = 0;
+  return { commit, reviews: scopesIn(work).map(({ scope }) => {
+    const found = answer(join(work, `review-${scope}.json`));
+    if (!Array.isArray(found)) return { scope };
+    return { scope, findings: found.map(({ severity, summary }) => {
+      if (severity !== 'blocking') return { severity, summary };
+      const j = judged[i++];
+      return j?.summary === summary && ['confirmed', 'refuted'].includes(j.judged) ? { severity, summary, judged: j.judged, ...(j.reason ? { reason: j.reason } : {}) } : { severity, summary };
+    }) };
+  }) };
+}
+
 // One line per run, from whatever the jobs got to.
 export function line(e = env, now = Date.now()) {
   const started = Number(e.STARTED);
@@ -177,7 +218,9 @@ async function main(step) {
   if (step === 'log') { console.log(line()); return 0; }
   if (step === 'prepare') return prepare();
   if (step === 'post') return post();
-  console.error('usage: gate-run.mjs prepare|post|log');
+  if (step === 'blocking') { console.log(JSON.stringify(blocking(process.argv[3]))); return 0; }
+  if (step === 'reviews') { console.log(JSON.stringify(reviews(process.argv[3], process.argv[4]))); return 0; }
+  console.error('usage: gate-run.mjs prepare|post|log|blocking <work>|reviews <work> <commit>');
   return 2;
 }
 

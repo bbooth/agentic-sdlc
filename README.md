@@ -259,16 +259,22 @@ and `statuses: write` in the PR that moves the pin, or every watch fails at star
 
 ## Gates in CI
 
-Verify runs in CI so that its record on the ticket is the gate bot's, which
-no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
+Verify and Adversarial review run in CI so that their records on the
+ticket are the gate bot's, which no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
 Start the caller (agentic-sdlc's is `self-gate-run.yaml`; other repos get
 a template with TRU-128) from the default branch with the ticket and its
 branch, in the Actions tab or with
-`gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
+`gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`
+(add `-f inputs[stage]=adversarial_review` for the review). It judges only
+tickets in the default branch config's `tracker.project`.
 `prepare` reads the branch's head, checks the Stage is Verify and takes
-the next round past the branch's records and the bot's results. `judge`,
+the next round past the branch's records and the bot's results; review
+also needs the bot's latest Verify to be a pass. `judge`,
 the only job that runs branch code, holding only the Claude token, runs
-the verifier and `check-verify.mjs` with the default branch's config.
+the verifier and `check-verify.mjs` with the default branch's config. For
+review it runs each scope's reviewer and the finding judge with Read, Grep
+and Glob alone, on the diff and the default branch's `.sdlc` rules, then
+`check-review.mjs`: no branch code runs.
 `post` runs no branch code: if the branch moved, it posts a failing record
 naming both commits; else the merge App commits the record on the judged
 head, the bot posts the comment and the Stage moves on or back to Build.

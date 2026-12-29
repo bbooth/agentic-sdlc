@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { spawn } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { comment, record } from './lib.mjs';
-import { covers, line, nextRound } from './gate-run.mjs';
+import { blocking, covers, line, nextRound, reviews } from './gate-run.mjs';
+import { reviewChecks, SCOPES } from './check-review.mjs';
 
 const BIN = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(BIN, '../../..');
@@ -25,7 +26,7 @@ const verifyRecord = (result = 'pass', over = {}) => record({
 const b64 = (r) => Buffer.from(JSON.stringify(r)).toString('base64');
 
 // GitHub and Linear as the steps see them; `heads` are the branch's head on each read.
-function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4', commentUser } = {}) {
+function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4', commentUser, project = 'SDLC board' } = {}) {
   const seen = [];
   const server = createServer((req, res) => {
     let body = '';
@@ -46,9 +47,10 @@ function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ i
         if (q.includes('issueLabels')) return send(200, { data: { issueLabels: { nodes: [{ id: `l-${json.variables.name}`, team: { id: 'team' } }] } } });
         if (q.includes('commentCreate')) return send(200, { data: { commentCreate: { comment: { id: 'c1', user: commentUser === undefined ? { id: viewer } : commentUser } } } });
         if (/issueAddLabel|issueRemoveLabel/.test(q)) return send(200, { data: { ok: { success: true } } });
-        return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', description, team: { id: 'team' }, labels: { nodes: labels }, parent: null, history: { nodes: [], pageInfo: { hasNextPage: false } }, comments: { nodes: comments, pageInfo: { hasNextPage: false } } } } });
+        return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', description, team: { id: 'team' }, project: project && { name: project }, labels: { nodes: labels }, parent: null, history: { nodes: [], pageInfo: { hasNextPage: false } }, comments: { nodes: comments, pageInfo: { hasNextPage: false } } } } });
       }
       if (u === '/repos/o/r') return send(200, { default_branch: 'main' });
+      if (u === '/repos/o/r/contents/.sdlc/config.json?ref=main') return send(200, { content: Buffer.from(JSON.stringify({ tracker: { project: 'SDLC board' } })).toString('base64') });
       if (u.startsWith('/repos/o/r/git/ref/heads/')) return send(200, { object: { sha: heads.length > 1 ? heads.shift() : heads[0] } });
       if (u.startsWith('/repos/o/r/contents/.sdlc/records/')) return records.length ? send(200, records.map((name) => ({ name }))) : send(404, {});
       if (u === '/repos/o/r/installation') return send(200, { id: 7, permissions: { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read' } });
@@ -111,6 +113,8 @@ test('prepare refuses a key that isn\'t the gate bot\'s, a ticket not in Verify,
     [{}, { BRANCH: 'ux' }, /ux doesn't name TRU-9/],
     [{}, { BRANCH: 'feat/tru-90-x' }, /doesn't name TRU-9/],
     [{}, { MERGE_APP_KEY: '' }, /the sdlc-gates Environment/],
+    [{ project: 'Booking' }, {}, /TRU-9 is in Linear project "Booking", not this repo's "SDLC board"/],
+    [{ project: null }, {}, /project "none"/],
   ]) {
     const api = await fakeApis(opts);
     const r = await run('prepare', api, env);
@@ -202,6 +206,68 @@ test('no record, or one for another run, posts a failing record and commits noth
   }
 });
 
+test('review needs the gate bot\'s latest Verify to be a pass, and no Covers line', async () => {
+  const review = [{ id: 'l-ar', name: 'Adversarial review' }];
+  const by = (result, round, id = BOT) => ({ body: comment(verifyRecord(result, { round })), user: { id } });
+  for (const [comments, why] of [
+    [[], /TRU-9: the gate bot has posted no Verify result: run Verify in CI first/],
+    [[by('pass', 2, 'owner')], /no Verify result/],
+    [[by('pass', 1), by('fail', 2), by('pass', 3, 'owner')], /the gate bot's latest Verify \(round 2\) failed/],
+  ]) {
+    const api = await fakeApis({ labels: review, comments });
+    const r = await run('prepare', api, { STAGE: 'adversarial_review' });
+    api.server.close();
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, why);
+  }
+  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2)], description: 'no covers' });
+  const r = await run('prepare', api, { STAGE: 'adversarial_review' });
+  api.server.close();
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.outputs.round, '1');
+  assert.equal(r.outputs.criteria, '');
+});
+
+test('every scope\'s reviews reach the checker, with the judge\'s word on each blocking finding', () => {
+  const work = mkdtempSync(join(tmpdir(), 'gate-run-'));
+  const put = (name, o) => writeFileSync(join(work, name), JSON.stringify(o));
+  const said = (findings) => ({ structured_output: { findings } });
+  const [a, b, c] = ['x.mjs:1: a', 'x.mjs:2: b', 'y.mjs:3: c'].map((summary) => ({ severity: 'blocking', summary }));
+  put('scopes.json', [{ scope: 'security', agent: 'review-security' }, { scope: 'api', agent: 'review-api' }, { scope: 'data', agent: 'review-data' }]);
+  put('review-security.json', said([a, { severity: 'minor', summary: 'x.mjs:9: m' }, b]));
+  put('review-api.json', said([c]));
+  writeFileSync(join(work, 'review-data.json'), 'not json');
+  assert.deepEqual(blocking(work), [{ scope: 'security', ...a }, { scope: 'security', ...b }, { scope: 'api', ...c }]);
+  // b's summary came back changed, so its verdict doesn't count.
+  put('judge.json', said([{ ...a, judged: 'refuted', reason: 'x.mjs:0 checks it' }, { ...b, summary: 'other', judged: 'refuted', reason: 'r' }, { ...c, judged: 'confirmed', reason: 'yes' }]));
+  const got = reviews(work, HEAD);
+  assert.deepEqual(got, { commit: HEAD, reviews: [
+    { scope: 'security', findings: [{ ...a, judged: 'refuted', reason: 'x.mjs:0 checks it' }, { severity: 'minor', summary: 'x.mjs:9: m' }, b] },
+    { scope: 'api', findings: [{ ...c, judged: 'confirmed', reason: 'yes' }] },
+    { scope: 'data' },
+  ] });
+  const checks = Object.fromEntries(reviewChecks({ required: SCOPES.filter((s) => ['security', 'api', 'data'].includes(s.name)), review: got, head: HEAD }).map((k) => [k.name, k]));
+  assert.match(checks.scopes_covered.detail, /No review for: data/);
+  assert.equal(checks.blocking_judged.pass, false);
+  assert.match(checks.no_blocking_findings.detail, /^2 stand/);
+});
+
+for (const [result, label, code] of [['pass', 'PR review', 0], ['fail', 'Build', 1]]) {
+  test(`a review ${result} is committed and posted as the bot, and moves the Stage to ${label}`, async () => {
+    const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }] });
+    const rec = verifyRecord(result, { stage: 'adversarial_review', pass: 'Open the PR', fail: 'Back to Build' });
+    const r = await run('post', api, { STAGE: 'adversarial_review', RECORD: b64(rec) });
+    api.server.close();
+    assert.equal(r.code, code, r.stderr);
+    assert.equal(api.seen.find((s) => s.url === '/repos/o/r/git/trees').json.tree[0].path, '.sdlc/records/TRU-9/adversarial_review-2.json');
+    const [c] = posted(api.seen);
+    assert.equal(c.auth, 'Bearer bot-token');
+    assert.match(c.json.variables.body, new RegExp(`^### Gate: Adversarial review \\(${result}\\) · round 2`));
+    assert.ok(api.seen.some((s) => s.json?.query?.includes('issueRemoveLabel') && s.json.variables.label === 'l-ar'));
+    assert.ok(api.seen.some((s) => s.json?.query?.includes('issueAddLabel') && s.json.variables.label === `l-${label}`));
+  });
+}
+
 test('the log step prints one sdlc-gate-run line from whatever the jobs got to', async () => {
   const fields = (text) => JSON.parse(text.match(/^sdlc-gate-run (.*)$/m)[1]);
   const posted = await run('log', null, { STARTED: String(Math.floor(Date.now() / 1000) - 30), RESULT: 'pass', COMMIT: HEAD, REASON: 'posted' });
@@ -219,7 +285,7 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   const text = readFileSync(join(ROOT, '.github/workflows/gate-run.yaml'), 'utf8');
   const jobs = Object.fromEntries(text.split(/\n  (?=[a-z]+:\n)/).slice(1).map((j) => [j.match(/^([a-z]+):/)[1], j]));
   assert.deepEqual(Object.keys(jobs), ['prepare', 'judge', 'post', 'log']);
-  assert.deepEqual([...jobs.judge.matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]), ['CLAUDE_CODE_OAUTH_TOKEN']);
+  assert.deepEqual([...new Set([...jobs.judge.matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]))], ['CLAUDE_CODE_OAUTH_TOKEN']);
   assert.match(jobs.judge, /environment: \$\{\{ inputs\.judge-environment \}\}/);
   assert.doesNotMatch(jobs.judge, /github\.token|GH_TOKEN/);
   // The record is the gate's output, not a file in the checkout; re-run tests aren't handed GITHUB_OUTPUT.
@@ -234,4 +300,8 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
     assert.doesNotMatch(jobs[name], /CLAUDE_CODE_OAUTH_TOKEN/, name);
   }
   assert.doesNotMatch(jobs.log, /secrets\.|environment:/);
+  // Review's agents only read: no Bash, and nothing else in its step runs the branch.
+  const review = jobs.judge.slice(jobs.judge.indexOf('- name: Reviewers'));
+  assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR/);
+  assert.doesNotMatch(review, /TOOLS=\S*Bash|ALLOWED|npm |make |cargo |go (test|run)/);
 });

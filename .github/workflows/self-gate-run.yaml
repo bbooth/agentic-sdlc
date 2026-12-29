@@ -7,7 +7,7 @@ on:
     inputs:
       ticket: { description: "The ticket, e.g. TRU-75", required: true }
       branch: { description: The ticket's branch, required: true }
-      stage: { description: The gate, type: choice, options: [verify], default: verify }
+      stage: { description: The gate, type: choice, options: [verify, adversarial_review], default: verify }
 concurrency:
   group: gate-run-${{ inputs.branch }}
   cancel-in-progress: false
