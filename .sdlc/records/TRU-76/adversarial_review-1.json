@@ -1,0 +1,123 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-76",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-29T03:12:56.403Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "847aa797b376bafb71bc71fc7252d835a9b2d411",
+    "verify_record": ".sdlc/records/TRU-76/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/verify-1.json says pass at 961a948fa39c1b7ac1ba29aa1b1994e3c612de9e"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 961a948fa39c1b7ac1ba29aa1b1994e3c612de9e"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 847aa797b376bafb71bc71fc7252d835a9b2d411"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 847aa797b376bafb71bc71fc7252d835a9b2d411"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "9 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "3 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 stand: [security] .github/workflows/gate-run.yaml:189: BASE is the bare name \"origin/$DEFAULT\", and the judge checkout uses fetch-depth: 0 (:113). With depth 0, actions/checkout also fetches every tag (+refs/tags/*:refs/tags/*), and git resolves refs/tags/origin/main ahead of refs/remotes/origin/main. An agent that can push tags runs `git tag origin/main <branch head> && git push origin refs/tags/origin/main`. After that, `git show $BASE:.sdlc/config.json` (:191) and the `git archive $BASE` of .sdlc and CLAUDE.md (:193) read the branch's own config and rules. `git diff $BASE...HEAD` (:192) is empty, and `check-review --scopes --base $BASE` (:194) gets no files, so no scopes are required. check-review then passes 'Nothing here needs a scoped review' with zero reviewers, and post commits the record, posts it as the gate bot and moves the Stage to PR review. I reproduced this locally: git warned 'refname origin/main is ambiguous', returned the tag's config and an empty diff. The Verify step (:133, :155) and auto-merge (auto-merge.mjs:359-365, which reads origin/<base> in a depth-0 checkout) resolve the base the same way, so one tag blinds all three. Fix: have prepare output the defa"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": ".github/workflows/gate-run.yaml:189: BASE is the bare name \"origin/$DEFAULT\", and the judge checkout uses fetch-depth: 0 (:113). With depth 0, actions/checkout also fetches every tag (+refs/tags/*:refs/tags/*), and git resolves refs/tags/origin/main ahead of refs/remotes/origin/main. An agent that can push tags runs `git tag origin/main <branch head> && git push origin refs/tags/origin/main`. After that, `git show $BASE:.sdlc/config.json` (:191) and the `git archive $BASE` of .sdlc and CLAUDE.md (:193) read the branch's own config and rules. `git diff $BASE...HEAD` (:192) is empty, and `check-review --scopes --base $BASE` (:194) gets no files, so no scopes are required. check-review then passes 'Nothing here needs a scoped review' with zero reviewers, and post commits the record, posts it as the gate bot and moves the Stage to PR review. I reproduced this locally: git warned 'refname origin/main is ambiguous', returned the tag's config and an empty diff. The Verify step (:133, :155) and auto-merge (auto-merge.mjs:359-365, which reads origin/<base> in a depth-0 checkout) resolve the base the same way, so one tag blinds all three. Fix: have prepare output the default branch's commit sha from the API, and use that sha (or refs/remotes/origin/$DEFAULT, fully qualified) for every base read, or don't fetch tags.",
+      "status": "open",
+      "scope": "security",
+      "reason": "actions/checkout v4.4.0 with fetch-depth 0 fetches tags (ref-helper.ts:69-70); nothing in gate-run.yaml qualifies origin/$DEFAULT. Reproduced: a tag origin/main on the branch head makes git show/diff read the tag (config from the branch, empty diff); check-review.mjs:87 then needs no scopes. Auto-merge and the Verify step share the bare ref (pre-existing). Can't check whether agent credentials can push such a tag (rulesets unreadable).",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": ".github/workflows/gate-run.yaml:192: `git diff \"$BASE...HEAD\" > diff.patch` runs in the branch checkout, so it obeys the branch's .gitattributes. With a `* -diff` line on the branch, every changed file, .gitattributes included, shows in diff.patch only as 'Binary files a/x and b/x differ' (reproduced locally). The reviewers and the finding judge are told to review this diff, so they get no changed lines, and a reviewer that returns [] passes the gate. This removes the 'Adversarial review reads the diff for such tampering' backstop that ADR 0001 relies on. Auto-merge's high_risk_paths does catch .gitattributes, but the bot still posts an Adversarial review pass and moves the Stage to PR review for code nobody saw, and GitHub's PR view also hides -diff files from the owner. Fix: `git -c core.attributesFile=/dev/null diff --text --no-ext-diff --no-textconv \"$BASE...HEAD\"`, or check that diff.patch has no 'Binary files' line for a path that isn't actually binary.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Reproduced: with `* -diff` on the branch, `git diff B...HEAD` in the branch worktree prints only 'Binary files ... differ' for every file; gate-run.yaml:192 runs exactly that without --text. Reviewers can Read branch files but not base versions, so they see no changed lines. Fix note: core.attributesFile=/dev/null alone doesn't help; --text --no-textconv --no-ext-diff does.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:94: the project check compares names only, and agentic-sdlc and sdlc-board both set tracker.project to \"SDLC board\" today. A sdlc-board ticket in Adversarial review therefore passes prepare on an agentic-sdlc branch. The agent needs only a branch-side verify-N.json whose N matches the bot's round, which is the known unverified() gap. The bot then posts a pass carrying an agentic-sdlc commit on the sdlc-board ticket and moves that ticket to PR review without its own code being reviewed. Auto-merge in sdlc-board still refuses it (the commit isn't in that repo's history), and its 'newer bot round' check now blocks that ticket's legitimate merge, so the impact is Stage laundering plus a denial of service. Compare the project id, or require the ticket's attachments or branch to name this repo.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:197: the ticket description, which an agent can edit in Linear at any time after the owner approves the spec, goes verbatim into every reviewer's and the finding judge's prompt (:197-209). Nobody reviews that text, unlike the diff. Nothing deterministic limits it or the diff's own content as prompt injection: any scope can return findings: [] and pass, and the judge refutes a blocking finding with any non-empty reason. Only model robustness bounds this, and the README and ADR 0001 don't state that residual. At minimum, mark the description and diff as untrusted data in the prompt, and consider passing the description as it was when the spec was approved.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:194: an infrastructure failure gets the same result as a real rejection, and the ticket goes back to Build. If a reviewer hits its 1800s TIMEOUT (gate-run.yaml:195), fails the npm install, gets rate-limited, or returns invalid JSON, answer() returns null and reviews() writes `{ scope }` (:204). check-review then exits 1 with a valid failing record (scopes_covered 'No review for: <scope>'). The same happens to every blocking finding when the finding-judge fails (blocking_judged). post() commits that record and setStage moves the ticket from Adversarial review to Build (:186). Those failures are likely in practice: up to 5 reviewers run in parallel on one OAuth token in booking and lab-notebook. Each costs a counted round toward the three-round Blocked limit plus a full Build → Verify-in-CI → review cycle, for a failure in the job itself rather than in the code. The record doesn't say the agent timed out or errored. That reason appears only in the job log ('The review-x exited 124'). Verify handles the same case the other way: with no usable answer it exits 1 (gate-run.yaml:156-159), so post records 'judged' without moving the Stage, and a re-run is all that's needed. Review should do the same: when a scope or the judge gives no usable answer, fail the judge step and don't commit a record.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "run-agent.sh always exits 0, answer() (gate-run.mjs:191) returns null on a missing/invalid answer, reviews() emits {scope} (:203-204), check-review fails scopes_covered/blocking_judged with a valid record, and post commits it and moves the Stage to Build (NEXT.fail). Verify instead exits 1 on no usable answer (gate-run.yaml:156-159). The record names no timeout or error.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:21: tickets already in Adversarial review whose Verify was posted locally get no instructions. Their CI run is refused with 'the gate bot has posted no Verify result: run Verify in CI first' (gate-run.mjs:67). Verify-in-CI won't run either, because prepare requires the Stage to be Verify, and neither the skill nor README 'Gates in CI' says what to do. The two options are: move the Stage back to Verify and run Verify in CI, or review locally and the owner merges, since check-merge counts only the bot's comments. An agent that follows verify-ticket's advice to 'fix the cause and start it again' has to guess which. Add one line for the upgrade path.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:23: the CI path says to skip step 9 entirely. That also drops step 9's non-labelling duties on a fail: hand the confirmed blocking findings to build-ticket as the work list, and after three failed review rounds set the Stage to Blocked and tell the owner. An agent following the CI path is never told to block after round 3, and is never told where to read the findings (the bot's comment). Say 'on a fail, do step 9 except the label swap'.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:203: a scope whose agent has no file under $GATE/agents/ isn't caught. Its reviewer path is built from the config's agent name, and run-agent.sh's awk on the missing file only prints an error, under set -u alone. Claude then runs with an empty system prompt and its schema-valid answer counts as that scope's review, so scopes_covered passes on a review with no instructions. No current config names such an agent (all five scopes map to plugin agents). But reviewScopes is per-project, and the local skill launches `sdlc:<name>` or the project's own agents. run-agent.sh should refuse a missing agent file, or the step should check before dispatch, so the gap shows as a failed run rather than a silent review.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:268: the run's cost isn't documented anywhere: one Claude Code npm install plus one agent per required scope, run in parallel, each up to 100 turns and 30 min, then a judge of up to 100 turns and 30 min. That comes to roughly 70 min worst case inside the judge job's 90-minute timeout (gate-run.yaml:103), versus one verifier at 300 turns and 80 min. An owner choosing between local and CI review, or picking a model, has no figure to go on. Separately, README :270 still says prepare 'checks the Stage is Verify'. For review it checks Adversarial review.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
