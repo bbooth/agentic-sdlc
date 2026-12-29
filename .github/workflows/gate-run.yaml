@@ -50,11 +50,8 @@ on:
         description: The Environment holding CLAUDE_CODE_OAUTH_TOKEN alone, limited to the default branch
         type: string
         default: sdlc-gate-judge
-    secrets:
-      SDLC_GATE_LINEAR_CLIENT_ID: { description: "Don't pass it; it comes from the Environment", required: false }
-      SDLC_GATE_LINEAR_CLIENT_SECRET: { description: "Don't pass it; it comes from the Environment", required: false }
-      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
-      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the judge's Environment", required: false }
+    # No secrets here: the jobs' Environments hold them. A secret declared here and not
+    # passed reads as empty even where the job's Environment has it.
 
 permissions:
   contents: read
