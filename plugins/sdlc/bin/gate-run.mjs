@@ -67,6 +67,9 @@ export function unverified(comments, bot, records = [], read = () => null) {
   if (!mine.length) return 'the gate bot has posted no Verify result: run Verify in CI first';
   const [v] = mine;
   if (v.result !== 'pass') return `the gate bot's latest Verify (round ${v.round}) failed`;
+  // check-review reads whichever verify-N.json sorts first: only canonical names, one per round.
+  const odd = records.filter((f) => /^verify-/.test(f) && !/^verify-[1-9]\d*\.json$/.test(f));
+  if (odd.length) return `the branch has Verify records with names the gate doesn't write: ${odd.join(', ')}`;
   const kept = Math.max(0, ...records.map((f) => Number(f.match(/^verify-(\d+)\.json$/)?.[1] ?? 0)));
   if (kept !== v.round) return `the branch's latest Verify record is round ${kept}, not the gate bot's round ${v.round}`;
   const file = read(`verify-${v.round}.json`);

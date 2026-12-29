@@ -220,6 +220,8 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
     // A Verify record the bot never posted, committed after its pass.
     [[by('pass', 2)], /the branch's latest Verify record is round 3, not the gate bot's round 2/, ['verify-2.json', 'verify-3.json']],
     [[by('pass', 2)], /latest Verify record is round 0/, []],
+    // A forged zero-padded copy that check-review would read first.
+    [[by('pass', 2, BOT, passed)], /names the gate doesn't write: verify-02\.json/, ['verify-02.json', 'verify-2.json'], { 'verify-2.json': passed }],
     // The branch's copy edited after the bot posted it (e.g. its commit moved to new code), or at a short commit.
     [[by('pass', 2, BOT, passed)], /verify-2\.json isn't the record the gate bot posted/, undefined, { 'verify-2.json': { ...passed, inputs: { ...passed.inputs, commit: OTHER } } }],
     [[by('pass', 2, BOT, short)], /isn't the record the gate bot posted/, undefined, { 'verify-2.json': short }],

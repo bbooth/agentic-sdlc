@@ -196,7 +196,7 @@ jobs:
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --scopes --base "$BASE" > "$WORK/scopes.json"
           export TOOLS=Read,Grep,Glob ADD_DIR="$GATE $PWD" TIMEOUT=1800 MAX_TURNS=100
           SCHEMA=$(cat "$GATE/schema/review-answer.schema.json")
-          ABOUT="Base: $BASE. Plugin root: $GATE. You have no Bash. You start in $CTX: the diff ($BASE...HEAD) is diff.patch, and the project's CLAUDE.md files and .sdlc rules and agent additions there are $DEFAULT's (read those, not the checkout's, which the branch can change). The branch's code is checked out at $PWD. Reply with your array as findings. Ticket $TICKET:
+          ABOUT="Base: $BASE. Plugin root: $GATE. You have no Bash. You start in $CTX: the diff ($BASE...HEAD) is diff.patch, and the project's CLAUDE.md files and .sdlc rules and agent additions there are $DEFAULT's (read those, not the checkout's, which the branch can change). The branch's code is checked out at $PWD: give Grep and Glob that path to search it, and read the diff for the branch's own changes to those rules. Reply with your array as findings. Ticket $TICKET:
 
           $(printf %s "$DESCRIPTION" | base64 -d)"
           export SCHEMA

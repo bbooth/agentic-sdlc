@@ -23,7 +23,9 @@ it as verify-ticket's "In CI" says, adding `-f 'inputs[stage]=adversarial_review
 instead of steps 1 to 7 and 9: it needs the gate bot's passing Verify,
 runs the reviewers and the judge read-only, commits the record, posts the
 comment as the bot and moves the Stage label. On a pass, pull the branch
-and do step 8.
+and do step 8. If it refuses the ticket because the gate bot has no
+passing Verify (the ticket was verified locally), run the local steps
+below instead; only the owner merges such a ticket.
 
 ## Before you start (local)
 
