@@ -1,0 +1,149 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-75",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-28T19:09:47.935Z",
+  "inputs": {
+    "branch": "feat/tru-75-ci-verify",
+    "commit": "326d71099d37d6a6b998389108e60106d58a70d8",
+    "verify_record": ".sdlc/records/TRU-75/verify-2.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-75/verify-2.json says pass at 4cc1d246e659f73906edad094110e78db1813104"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 4cc1d246e659f73906edad094110e78db1813104"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 326d71099d37d6a6b998389108e60106d58a70d8"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 326d71099d37d6a6b998389108e60106d58a70d8"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "13 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "4 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "4 stand: [security] .github/workflows/gate-run.yaml:98: the `judge` job runs branch code (the verifier's Bash, the tests check-verify re-runs) inside a workflow_dispatch run on the default branch, so it runs in the default branch's Actions cache scope. Until now branch code only ran in pull_request runs, whose cache scope is the PR ref. On ubuntu-latest, the default when CI_RUNNER is unset, run steps have passwordless sudo, so branch code can read ACTIONS_RUNTIME_TOKEN out of Runner.Worker's memory (the published cacheract technique). With it, it can write or evict-and-replace cache entries that main's push workflows restore. Consumer repos restore exactly these: booking/.github/workflows/ci.yaml:389 builds and pushes images with `cache-from: type=gha,scope=<service>`, lab-notebook/.github/workflows/ci.yaml:637 does the same, and both use setup-node/setup-go caches on push to main. Sequence: an agent sets its ticket to Verify, dispatches Gate run from main for its branch, and a test on the branch poisons main's buildx layer cache or npm/go cache. The next push to main then builds and pushes a prod image with the agent's code, and no gate, review or merge happens. ADR 0001 accepts t"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": ".github/workflows/gate-run.yaml:98: the `judge` job runs branch code (the verifier's Bash, the tests check-verify re-runs) inside a workflow_dispatch run on the default branch, so it runs in the default branch's Actions cache scope. Until now branch code only ran in pull_request runs, whose cache scope is the PR ref. On ubuntu-latest, the default when CI_RUNNER is unset, run steps have passwordless sudo, so branch code can read ACTIONS_RUNTIME_TOKEN out of Runner.Worker's memory (the published cacheract technique). With it, it can write or evict-and-replace cache entries that main's push workflows restore. Consumer repos restore exactly these: booking/.github/workflows/ci.yaml:389 builds and pushes images with `cache-from: type=gha,scope=<service>`, lab-notebook/.github/workflows/ci.yaml:637 does the same, and both use setup-node/setup-go caches on push to main. Sequence: an agent sets its ticket to Verify, dispatches Gate run from main for its branch, and a test on the branch poisons main's buildx layer cache or npm/go cache. The next push to main then builds and pushes a prod image with the agent's code, and no gate, review or merge happens. ADR 0001 accepts that branch code bends the judge's own output; it doesn't cover this. Fix options: keep the judge off GitHub-hosted runners where it has sudo; or don't run branch code in a default-branch-ref run (judge in a pull_request-scoped run and have the keyed jobs fetch its result); or at least say in the README/ADR that every main-ref cache consumer is exposed.",
+      "status": "open",
+      "scope": "security",
+      "reason": "The template caller and self-gate-run.yaml are workflow_dispatch from the default branch, so the judge job (gate-run.yaml:98-168) runs the head's tests and the verifier's Bash in the default branch's context on ubuntu-latest by default. Nothing limits cache access; the runtime token is issued to every job. ADR 0001 covers only the judge's own outputs. Consumer CI restores main-scope caches (booking ci.yaml npm cache and gha cache-from; lab-notebook ci.yaml:438-471, 637). Token extraction itself not run; relies on the published cacheract technique and GitHub's documented ref-scoped caching.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:45: `ticket` and `branch` are separate dispatch inputs and nothing ties them together, while `concurrency` (self-gate-run.yaml:12, template:15) is keyed on the branch only. Anyone who can dispatch can judge ticket TRU-X against any branch Y. The bot then posts a pass on TRU-X and moves its Stage to Adversarial review for code that isn't TRU-X's change. It also commits `.sdlc/records/TRU-X/verify-N.json` onto Y, which can be another ticket's branch, polluting that PR with a second ticket's record so its `ticket_pr` check fails (a DoS on that PR). check-merge's same_change stops this from reaching a merge by itself. Two runs for one ticket on two branches can also take the same round concurrently.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:68: the only branch refused is `repo.default_branch`. The merge App's contents:write token (line 148) will fast-forward any other branch the App can push to. That includes long-lived deploy branches such as lab-notebook's `ux`, which deploys to notebook-preview on push and is possibly bypassable by the App. A dispatch with branch=ux and any ticket labelled Verify makes the App commit a gate record there and kick off ux's deploy CI. Only a JSON record is written, but it lands on a branch no ticket owns. Consider refusing protected branches or requiring the branch to be the head of an open PR into the default branch.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:78: the criteria the bot certifies come from the ticket's current Linear description (`**Covers:**`), which agents edit as the owner. After spec approval an agent can cut the Covers line down to an easy AC, or inject instructions into the description that goes into the verifier's prompt (gate-run.yaml:137). The bot's Verify pass then says 'all criteria met' for a set the agent chose, and check-merge doesn't compare the record's criteria with the approved spec. Adversarial review is the remaining backstop; consider pinning the criteria to the approved spec (e.g. the Spec gate record on the default branch) instead of the live description.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:148: the merge App's config is first checked in `post`, after the judge has spent up to 80 minutes of Claude usage. `prepare` (64-86) never looks at MERGE_APP_ID or MERGE_APP_KEY. An owner who follows 'Gates in CI' step 1 but leaves out the second copy of SDLC_MERGE_APP_KEY in `sdlc-gates`, or who has no SDLC_MERGE_APP_ID variable (sdlc-board has no Auto-merge setup), gets a full verifier run and then a throw from appToken (auto-merge.mjs:650). That error tells them the key is missing from 'the sdlc-auto-merge Environment', which is the wrong Environment and is where the key already is. Nothing is committed or posted, so the money spent is wasted and the fix points the wrong way. Fix: have prepare check (or mint) the App token, and have the error name `inputs.environment`.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "prepare() (gate-run.mjs:64-86) never reads MERGE_APP_ID/KEY and the prepare job's env (gate-run.yaml:87-94) doesn't pass them; appToken is first called at post line 148 after the judge job, and its error names the sdlc-auto-merge Environment. Needs an owner setup mistake, but real.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/skills/verify-ticket/SKILL.md:24: the new 'In CI' section (29-42) comes after 'Before you start'. That section tells the agent to stop and not run a partial Verify when it has no Docker or browser, which is the usual cloud session, so the agent stops before it ever reaches the dispatch step. The Rules that stay in force contradict the bot's never-reuse-a-round rule. Line 77-79 says to delete the record and run the same round again after an environment failure. Line 66-70 says to bump --round and go to Blocked after three failed rounds, but in CI a missing Claude token, a moved branch, a cancel or a judge timeout each post a failing round. So three infrastructure failures push the ticket to Blocked. Both rules need to apply only to the local flow, and the CI section needs to come before the prerequisite check.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "SKILL.md:24-27 (stop without Docker/browser) precedes the CI section at 29-42, which only exempts 'the steps below'; Rules 77-79 (rerun the same round) aren't scoped to the local flow and conflict with nextRound. Weaker than claimed on the Blocked half: post moves the Stage only for a judgment that stands (gate-run.mjs:160). The ordering problem alone makes it real.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:296: upgrading booking, lab-notebook or sdlc-board with the template gives a Verify that cannot pass for UI tickets, and nothing documents a way out. Their .sdlc/config.json `evidence.browser` covers web/src (sdlc-board covers crates/app). The CI verifier only has Read, Grep, Glob and Bash (gate-run.yaml:135), with no browser and no local stack. So check-verify's `end_to_end` check fails every such ticket: post moves it back to Build, and after three rounds it is Blocked. Meanwhile SKILL.md:31-33 tells agents to use CI 'instead of the steps below' whenever the caller exists. The README has no per-repo upgrade notes (which repos can adopt this yet, what Environments and variables to add, what happens to in-flight tickets), and no rollback: how to switch the CI gate off, for example by removing the caller from the default branch, and what agents then do about auto-merge counting only the bot's comments.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "booking and lab-notebook have evidence.browser ['^web/src/(?!api/)'], sdlc-board ['^crates/app/src/','^crates/app/web/']; check-verify.mjs:65-68 fails end_to_end without that kind; the judge job's verifier has only Read,Grep,Glob,Bash (gate-run.yaml:135) and no owner-report route. README 'Gates in CI' has no adoption, in-flight or rollback notes.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/verify-ticket/SKILL.md:38: the skill says to 'read the outcome from the ticket's new comment', but it never says how to find or wait on the run. A dispatch returns 204 and no run id, and there is no `gh run list --workflow gate-run.yaml` or `gh run watch` step. A run that `prepare` refuses (wrong Stage label, no Covers line, bot mismatch) posts nothing, so an agent watching the ticket waits forever. Tell it to find the run, watch it until it exits, and read the `sdlc-gate-run` line.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:158: commentCreate asks only for `success`, and line 162 prints 'posted as the gate bot' unconditionally. The first live run therefore gives the owner no way to see the posted comment's `user.id`, which is the Outcome check, and auto-merge counts nothing unless that id equals SDLC_GATE_BOT. Ask for `comment { id user { id } }`, log it in the run line, and fail if it isn't GATE_BOT. The README also gives the owner no step to confirm it.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:149: post commits the record to the branch before it posts the comment (158) and moves the Stage (160). If the Linear call fails at that point (5xx, a 30 s timeout, or the bot token rejected mid-run), the branch keeps a verify-N.json, the ticket has no comment and stays in Verify, and the error in the log line doesn't say a record was already committed. Separately, if Linear revokes earlier client_credentials tokens when a new one is minted, concurrent runs widen this window: concurrency is per branch only, and every run mints twice. Name the committed sha in the error.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:172: post runs `always()`, so when the owner cancels a run, or the judge fails for lack of CLAUDE_CODE_OAUTH_TOKEN in `sdlc-gate-judge` (also the result when that Environment doesn't exist, because GitHub creates it empty), a failing record is posted on the ticket as the bot. The record says only 'the judge job ended cancelled/failure'. The actionable cause, the missing token, appears only in the judge's log, yet the misconfiguration costs a round toward the three-round Blocked limit.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:102: the judge job's 90 minutes cover up to 5 minutes of npm install plus the verifier's TIMEOUT=4800 (80 minutes, line 135). That leaves about 5 minutes for check-verify (162), which re-runs every test the verifier named with no timeout of its own, and booking's Docker-backed Go tests can take longer. A long verifier run then ends in a job timeout: the work is lost and a failing 'judge job ended …' round is posted. The README says nothing about cost either: up to 300 turns or 80 minutes per run on the owner's Claude subscription, and no limit on concurrent runs across branches.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:289: step 1's 'Start a run: prepare names the app's user id' works only with an existing non-default branch (gate-run.mjs:69 reads the head before minting the token) and a well-formed ticket id. The README doesn't say so, and it doesn't list the OAuth scopes the code requests (read,write). actionlint v1.7.7 runs clean on gate-run.yaml, self-gate-run.yaml and the template.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

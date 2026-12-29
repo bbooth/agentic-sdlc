@@ -43,6 +43,9 @@ own settings.
   workflows for the PR review gate and the rollout watch, which projects
   call from their own CI.
 - `.github/workflows/auto-merge.yaml`: the reusable merge decision.
+- `.github/workflows/gate-run.yaml`: the Verify gate run in CI, posting
+  as the gate bot (`bin/gate-run.mjs`, the agents through
+  `bin/run-agent.sh`).
 
 ## Using it in a project
 
@@ -202,12 +205,10 @@ To opt a repo in:
    Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
    rollout watch.
 2. Add the variables `SDLC_MERGE_APP_ID` and `SDLC_GATE_BOT` (the Linear
-   user id of the gate bot: a member of the Linear workspace that no session
-   signs in as, posting with a personal API key, since an OAuth app's
-   comments carry no user; `query { viewer { id } }` with its key gives
-   the id. Pass it to the caller's `gate-bot` input; a caller pinned before
-   that input existed must move its pin first) and the secret
-   `LINEAR_API_KEY`.
+   user id of the gate bot, the app user of the Linear OAuth app set up in
+   "Gates in CI"; a failed Gate run names it. Pass it to the caller's
+   `gate-bot` input; a caller pinned before that input existed must move
+   its pin first) and the secret `LINEAR_API_KEY`.
    Create the Environment `sdlc-auto-merge`, its deployment branches set to
    the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
    App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
@@ -255,6 +256,54 @@ PRs get decided and asked about again, and a change held only by such a
 comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
+
+## Gates in CI
+
+Verify runs in CI so that its record on the ticket is the gate bot's, which
+no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
+Start the caller (agentic-sdlc's is `self-gate-run.yaml`; other repos get
+a template with TRU-128) from the default branch with the ticket and its
+branch, in the Actions tab or with
+`gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`.
+`prepare` reads the branch's head, checks the Stage is Verify and takes
+the next round past the branch's records and the bot's results. `judge`,
+the only job that runs branch code, holding only the Claude token, runs
+the verifier and `check-verify.mjs` with the default branch's config.
+`post` runs no branch code: if the branch moved, it posts a failing record
+naming both commits; else the merge App commits the record on the judged
+head, the bot posts the comment and the Stage moves on or back to Build.
+A failed judge gets a failing record too: a round is never used twice.
+`log` prints one `sdlc-gate-run {json}` line however the run ended.
+
+Setup, once per repo (the variables `SDLC_GATE_BOT` and
+`SDLC_MERGE_APP_ID` as in "Auto-merge"):
+
+1. Create the gate bot: in Linear's settings, API, a new OAuth application
+   with client credentials turned on. It posts as its own app user, which
+   takes no seat, and nobody can sign in as it. Create the Environment
+   `sdlc-gates`, deployment branches the default branch alone, with the
+   secrets `SDLC_GATE_LINEAR_CLIENT_ID` and `SDLC_GATE_LINEAR_CLIENT_SECRET`
+   (the app's; the gate asks for scope `read,write`) and `SDLC_MERGE_APP_KEY`. Start a run: `prepare` names the
+   app's user id and refuses until `SDLC_GATE_BOT` is set to it.
+2. Create the Environment `sdlc-gate-judge`, the same branches, with
+   `CLAUDE_CODE_OAUTH_TOKEN` alone: the judge runs branch code, which can
+   read every secret its job has. Never make any of these repository
+   secrets, which any branch's workflow can read.
+
+`prepare` and `post` run on GitHub's runners, never one the judge used;
+the judge runs on the caller's runner with what it has installed, and what
+it can't run the verifier marks unverified. Branch code can bend the judge
+job (ADR 0001). A run refused in `prepare` posts nothing; see its log.
+The branch must name the ticket (`feat/tru-75-...`). A run can take 80
+minutes and 300 turns of the Claude subscription.
+
+**Who can adopt it.** The judge runs branch code in a run on the default
+branch, in its Actions cache scope: only a repo whose default-branch
+workflows restore no Actions cache may add the caller (agentic-sdlc alone
+until TRU-128). A ticket needing browser evidence can't pass in CI: it's
+verified locally and the owner merges it. To switch the gate off, delete
+the caller: agents verify locally, Auto-merge merges nothing, and tickets
+in Verify carry on at the next round.
 
 ## What a project keeps
 

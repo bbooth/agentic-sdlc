@@ -17,7 +17,25 @@ The `verifier` agent tries each criterion against the running code, and
 session, say so and stop: the verifier must start without the author's
 context.
 
-## Before you start
+## In CI, where the repo has it
+
+If the default branch has a `Gate run` workflow dispatched by hand (in
+agentic-sdlc, `self-gate-run.yaml`; call its file `<file>`), use it instead of everything below (it needs no
+Docker or browser in your session): only its record counts for
+auto-merge. A ticket whose diff needs browser evidence can't pass there
+(no browser); verify it locally and the owner merges it. Check that the
+Stage label is **Verify** and the branch, which must name the ticket
+(`feat/tru-75-...`), is pushed. Then start it from the default branch:
+`gh api repos/<owner>/<repo>/actions/workflows/<file>/dispatches -f ref=<default> -f 'inputs[ticket]=<ID>' -f 'inputs[branch]=<branch>'`.
+Find the run (`gh api 'repos/<owner>/<repo>/actions/workflows/<file>/runs?event=workflow_dispatch&per_page=5'`)
+and wait for it to finish. It picks the round, commits the record, posts
+the comment as the gate bot and moves the Stage label: post, commit and
+relabel nothing yourself. A run refused at the start posts nothing: read
+its log's `sdlc-gate-run` line, fix the cause and start it again. Every
+other run posts a round, failures of setup or a moved branch included;
+the local flow's rules on rounds below don't apply to it.
+
+## Before you start (local)
 
 - The ticket's Stage label is **Verify**, and its branch has a passing
   Build record in `.sdlc/records/<ID>/`.
@@ -59,7 +77,7 @@ context.
 - Never edit the verification file to make the gate pass, and never
   change code in this stage. A wrong verdict is fixed by running the
   verifier again.
-- A fail caused by the environment (Docker down, a port in use) isn't a
+- Locally, a fail caused by the environment (Docker down, a port in use) isn't a
   round: delete the uncommitted record that run wrote, fix the
   environment and run the same round again.
 - If the session doesn't list the `verifier` agent (it started on a

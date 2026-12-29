@@ -76,3 +76,19 @@ test("the assessor's answer appears in neither the step's output nor its errors"
   writeFileSync(join(s.root, 'claude'), `#!/usr/bin/env node\nprocess.stdout.write(${JSON.stringify(JSON.stringify({ type: 'result', subtype: 'success', is_error: true, result: 'OAuth token has expired' }))}); process.exit(1);\n`);
   assert.match(s.run({ CLAUDE_CODE_OAUTH_TOKEN: 'tok' }).stdout, /^The assessor exited 1\.\nResult: success \(error\): OAuth token has expired\n$/);
 });
+
+test('run-agent.sh runs the verifier with Bash allowed, the plugin readable and its schema', () => {
+  const s = setup();
+  const schema = readFileSync(join(BIN, '../schema/verifier-answer.schema.json'), 'utf8').trim();
+  const r = spawnSync('bash', [join(BIN, 'run-agent.sh'), s.dir, join(BIN, '../agents/verifier.md'), s.answer], { encoding: 'utf8', env: {
+    PATH: process.env.PATH, CLAUDE_BIN: join(s.root, 'claude'), CLAUDE_CODE_OAUTH_TOKEN: 'tok', AGENT_NAME: 'verifier', TOOLS: 'Read,Grep,Glob,Bash',
+    ALLOWED: 'Read,Grep,Glob,Bash', ADD_DIR: BIN, SCHEMA: schema, PROMPT: 'Verify ticket TRU-9.', LINEAR_API_KEY: 'secret',
+  } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /^The verifier exited 0\./);
+  const { env, args } = JSON.parse(readFileSync(s.seen, 'utf8'));
+  assert.equal(env.LINEAR_API_KEY, undefined);
+  const after = (flag) => args[args.indexOf(flag) + 1];
+  assert.deepEqual([after('-p'), after('--tools'), after('--allowedTools'), after('--add-dir'), after('--json-schema')], ['Verify ticket TRU-9.', 'Read,Grep,Glob,Bash', 'Read,Grep,Glob,Bash', BIN, schema]);
+  assert.match(after('--append-system-prompt'), /^\nYou verify one task/);
+});
