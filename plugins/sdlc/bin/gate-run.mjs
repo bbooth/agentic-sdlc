@@ -60,11 +60,14 @@ export function nextRound({ comments, bot, records, stage }) {
   return Math.max(0, ...posted, ...kept) + 1;
 }
 
-// Review needs the gate bot's latest Verify result on the ticket to be a pass; else why not.
-export function unverified(comments, bot) {
+// Review needs the gate bot's latest Verify to be a pass, and to be the branch's latest
+// Verify record, the one check-review reads; else why not.
+export function unverified(comments, bot, records = []) {
   const mine = gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round);
   if (!mine.length) return 'the gate bot has posted no Verify result: run Verify in CI first';
-  return mine[0].result === 'pass' ? null : `the gate bot's latest Verify (round ${mine[0].round}) failed`;
+  if (mine[0].result !== 'pass') return `the gate bot's latest Verify (round ${mine[0].round}) failed`;
+  const kept = Math.max(0, ...records.map((f) => Number(f.match(/^verify-(\d+)\.json$/)?.[1] ?? 0)));
+  return kept === mine[0].round ? null : `the branch's latest Verify record is round ${kept}, not the gate bot's round ${mine[0].round}`;
 }
 
 export const covers = (description) => [...new Set((String(description).match(/\*\*Covers:\*\*([^\n]*)/)?.[1] ?? '').match(/AC-\d+/g) ?? [])];
@@ -93,11 +96,12 @@ async function prepare() {
   if (!labels.includes(NEXT[stage].from)) throw new Error(`${ticket}'s Stage label is ${labels.join(', ') || 'none'}, not ${NEXT[stage].from}`);
   const criteria = covers(issue.description);
   if (stage === 'verify' && !criteria.length) throw new Error(`${ticket}'s description has no **Covers:** line naming its criteria`);
-  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id);
-  if (why) throw new Error(`${ticket}: ${why}`);
   const listed = await gh(`/contents/.sdlc/records/${encodeURIComponent(ticket)}?ref=${head}`, { allowFail: true });
   if (!listed.ok && listed.status !== 404) throw new Error(`Couldn't list ${ticket}'s records (${listed.status})`);
-  const round = nextRound({ comments: issue.comments, bot: viewer.id, records: listed.ok ? listed.json.map((f) => f.name) : [], stage });
+  const records = listed.ok ? listed.json.map((f) => f.name) : [];
+  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id, records);
+  if (why) throw new Error(`${ticket}: ${why}`);
+  const round = nextRound({ comments: issue.comments, bot: viewer.id, records, stage });
   for (const [k, v] of Object.entries({ head, round, criteria: criteria.join(','), default_branch: repo.default_branch, description: b64(issue.description ?? '') })) output(k, v);
   console.log(`${STAGE_TITLES[stage]} round ${round} of ${ticket} at ${head}${criteria.length ? ` (${criteria.join(', ')})` : ''}`);
   return 0;

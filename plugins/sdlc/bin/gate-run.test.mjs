@@ -209,18 +209,21 @@ test('no record, or one for another run, posts a failing record and commits noth
 test('review needs the gate bot\'s latest Verify to be a pass, and no Covers line', async () => {
   const review = [{ id: 'l-ar', name: 'Adversarial review' }];
   const by = (result, round, id = BOT) => ({ body: comment(verifyRecord(result, { round })), user: { id } });
-  for (const [comments, why] of [
+  for (const [comments, why, records = ['verify-2.json']] of [
     [[], /TRU-9: the gate bot has posted no Verify result: run Verify in CI first/],
     [[by('pass', 2, 'owner')], /no Verify result/],
     [[by('pass', 1), by('fail', 2), by('pass', 3, 'owner')], /the gate bot's latest Verify \(round 2\) failed/],
+    // A Verify record the bot never posted, committed after its pass.
+    [[by('pass', 2)], /the branch's latest Verify record is round 3, not the gate bot's round 2/, ['verify-2.json', 'verify-3.json']],
+    [[by('pass', 2)], /latest Verify record is round 0/, []],
   ]) {
-    const api = await fakeApis({ labels: review, comments });
+    const api = await fakeApis({ labels: review, comments, records });
     const r = await run('prepare', api, { STAGE: 'adversarial_review' });
     api.server.close();
     assert.equal(r.code, 2);
     assert.match(r.stderr, why);
   }
-  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2)], description: 'no covers' });
+  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2)], description: 'no covers', records: ['verify-1.json', 'verify-2.json'] });
   const r = await run('prepare', api, { STAGE: 'adversarial_review' });
   api.server.close();
   assert.equal(r.code, 0, r.stderr);
