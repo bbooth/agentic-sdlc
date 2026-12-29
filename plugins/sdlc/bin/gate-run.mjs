@@ -197,17 +197,21 @@ export function blocking(work) {
   return scopesIn(work).flatMap(({ scope }) => (answer(join(work, `review-${scope}.json`)) ?? []).filter((f) => f?.severity === 'blocking').map((f) => ({ scope, severity: f.severity, summary: f.summary })));
 }
 export function reviews(work, commit) {
-  const judged = answer(join(work, 'judge.json')) ?? [];
+  const judge = answer(join(work, 'judge.json'));
+  const judged = judge ?? [];
+  const unanswered = [];
   let i = 0;
-  return { commit, reviews: scopesIn(work).map(({ scope }) => {
+  const out = { commit, reviews: scopesIn(work).map(({ scope }) => {
     const found = answer(join(work, `review-${scope}.json`));
-    if (!Array.isArray(found)) return { scope };
+    if (!Array.isArray(found)) { unanswered.push(`the ${scope} reviewer`); return { scope }; }
     return { scope, findings: found.map(({ severity, summary }) => {
       if (severity !== 'blocking') return { severity, summary };
       const j = judged[i++];
       return j?.summary === summary && ['confirmed', 'refuted'].includes(j.judged) ? { severity, summary, judged: j.judged, ...(j.reason ? { reason: j.reason } : {}) } : { severity, summary };
     }) };
   }) };
+  if (i && !Array.isArray(judge)) unanswered.push('the finding judge');
+  return { ...out, unanswered };
 }
 
 // One line per run, from whatever the jobs got to.
@@ -223,7 +227,12 @@ async function main(step) {
   if (step === 'prepare') return prepare();
   if (step === 'post') return post();
   if (step === 'blocking') { console.log(JSON.stringify(blocking(process.argv[3]))); return 0; }
-  if (step === 'reviews') { console.log(JSON.stringify(reviews(process.argv[3], process.argv[4]))); return 0; }
+  if (step === 'reviews') {
+    const r = reviews(process.argv[3], process.argv[4]);
+    if (r.unanswered.length) { console.error(`No usable answer from ${r.unanswered.join(', ')}: nothing to judge.`); return 1; }
+    console.log(JSON.stringify({ commit: r.commit, reviews: r.reviews }));
+    return 0;
+  }
   console.error('usage: gate-run.mjs prepare|post|log|blocking <work>|reviews <work> <commit>');
   return 2;
 }

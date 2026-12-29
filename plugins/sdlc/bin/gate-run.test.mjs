@@ -244,7 +244,7 @@ test('every scope\'s reviews reach the checker, with the judge\'s word on each b
   // b's summary came back changed, so its verdict doesn't count.
   put('judge.json', said([{ ...a, judged: 'refuted', reason: 'x.mjs:0 checks it' }, { ...b, summary: 'other', judged: 'refuted', reason: 'r' }, { ...c, judged: 'confirmed', reason: 'yes' }]));
   const got = reviews(work, HEAD);
-  assert.deepEqual(got, { commit: HEAD, reviews: [
+  assert.deepEqual(got, { commit: HEAD, unanswered: ['the data reviewer'], reviews: [
     { scope: 'security', findings: [{ ...a, judged: 'refuted', reason: 'x.mjs:0 checks it' }, { severity: 'minor', summary: 'x.mjs:9: m' }, b] },
     { scope: 'api', findings: [{ ...c, judged: 'confirmed', reason: 'yes' }] },
     { scope: 'data' },
@@ -253,6 +253,13 @@ test('every scope\'s reviews reach the checker, with the judge\'s word on each b
   assert.match(checks.scopes_covered.detail, /No review for: data/);
   assert.equal(checks.blocking_judged.pass, false);
   assert.match(checks.no_blocking_findings.detail, /^2 stand/);
+  // With blocking findings and no judge's answer, the job fails rather than record a fail.
+  writeFileSync(join(work, 'judge.json'), '');
+  assert.deepEqual(reviews(work, HEAD).unanswered, ['the data reviewer', 'the finding judge']);
+  put('review-data.json', said([]));
+  put('review-api.json', said([]));
+  put('review-security.json', said([{ severity: 'minor', summary: 'x.mjs:9: m' }]));
+  assert.deepEqual(reviews(work, HEAD).unanswered, [], 'no blocking finding needs no judge');
 });
 
 for (const [result, label, code] of [['pass', 'PR review', 0], ['fail', 'Build', 1]]) {
@@ -307,4 +314,7 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   const review = jobs.judge.slice(jobs.judge.indexOf('- name: Reviewers'));
   assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR/);
   assert.doesNotMatch(review, /TOOLS=\S*Bash|ALLOWED|npm |make |cargo |go (test|run)/);
+  // The base is a full ref everywhere, and the diff ignores the branch's .gitattributes.
+  assert.doesNotMatch(jobs.judge, /[" ]origin\/\$/);
+  assert.match(review, /git diff --text --no-textconv --no-ext-diff "\$BASE\.\.\.HEAD"/);
 });

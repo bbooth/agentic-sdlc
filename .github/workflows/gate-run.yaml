@@ -130,7 +130,7 @@ jobs:
           MODEL: ${{ inputs.model }}
           ENVIRONMENT: ${{ inputs.judge-environment }}
           TICKET: ${{ inputs.ticket }}
-          BASE: origin/${{ needs.prepare.outputs.default-branch }}
+          BASE: refs/remotes/origin/${{ needs.prepare.outputs.default-branch }}
           DESCRIPTION: ${{ needs.prepare.outputs.description }}
         run: |
           mkdir -p "$WORK"
@@ -153,7 +153,7 @@ jobs:
           CRITERIA: ${{ needs.prepare.outputs.criteria }}
           DEFAULT: ${{ needs.prepare.outputs.default-branch }}
         run: |
-          git show "origin/$DEFAULT:.sdlc/config.json" > "$WORK/config.json"
+          git show "refs/remotes/origin/$DEFAULT:.sdlc/config.json" > "$WORK/config.json"
           if ! node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!a.structured_output) process.exit(1); require("fs").writeFileSync(process.argv[2], JSON.stringify(a.structured_output))' "$WORK/answer.json" "$WORK/verification.json"; then
             echo "The verifier gave no usable answer: nothing to judge."
             exit 1
@@ -163,7 +163,7 @@ jobs:
           # code can bend this job), and only its own 0 or 1 is a judgment.
           set +e
           SDLC_CONFIG="$WORK/config.json" env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
-            --verification "$WORK/verification.json" --base "origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
+            --verification "$WORK/verification.json" --base "refs/remotes/origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Verify gate exited $code."
@@ -186,10 +186,12 @@ jobs:
           DEFAULT: ${{ needs.prepare.outputs.default-branch }}
           DESCRIPTION: ${{ needs.prepare.outputs.description }}
         run: |
-          CTX=$WORK/ctx BASE="origin/$DEFAULT"
+          # A full ref: a branch's tag named origin/<default> can't stand in for the base.
+          CTX=$WORK/ctx BASE="refs/remotes/origin/$DEFAULT"
           mkdir -p "$CTX"
           git show "$BASE:.sdlc/config.json" > "$WORK/config.json"
-          git diff "$BASE...HEAD" > "$CTX/diff.patch"
+          # Every change as text: the branch's .gitattributes can't hide one from the reviewers.
+          git diff --text --no-textconv --no-ext-diff "$BASE...HEAD" > "$CTX/diff.patch"
           git archive "$BASE" .sdlc $(git ls-tree -r --name-only "$BASE" | grep -E '(^|/)CLAUDE\.md$') | tar -x -C "$CTX" --exclude=.sdlc/records
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --scopes --base "$BASE" > "$WORK/scopes.json"
           export TOOLS=Read,Grep,Glob ADD_DIR="$GATE $CTX" TIMEOUT=1800 MAX_TURNS=100
@@ -208,6 +210,7 @@ jobs:
             AGENT_NAME=finding-judge PROMPT="Judge these blocking findings; you can't run tests here, so refute only by reading: $(cat "$WORK/blocking.json"). $ABOUT" \
               bash "$GATE/bin/run-agent.sh" . "$GATE/agents/finding-judge.md" "$WORK/judge.json"
           fi
+          # An agent with no usable answer fails the job, as Verify's does: no record to commit.
           node "$GATE/bin/gate-run.mjs" reviews "$WORK" "$(git rev-parse HEAD)" > "$WORK/reviews.json"
           set +e
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --ticket "$TICKET" --reviews "$WORK/reviews.json" \
