@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-76",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-29T03:06:25.259Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "961a948fa39c1b7ac1ba29aa1b1994e3c612de9e",
+    "build_record": ".sdlc/records/TRU-76/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/build-2.json says pass at b0def57"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since b0def57"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 961a948fa39c1b7ac1ba29aa1b1994e3c612de9e"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 961a948fa39c1b7ac1ba29aa1b1994e3c612de9e"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line passed: node --test --test-name-pattern=review.needs.the.gate.bot.s.latest.Verify plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:prepare refuses a key that isn\\'t the gate bot\\'s, a ticket not in Verify, and a bad branch name passed: node --test --test-name-pattern=prepare.refuses.a.key plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.pass.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.fail.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:252: 'every scope's reviews reach the checker...' builds `required` from the SCOPES of whatever config is loaded, and it expects api and data scopes that only the booking example config has. It passes under `npm test` (SDLC_CONFIG=booking) but fails with SDLC_CONFIG unset or set to the repo's own .sdlc/config.json (observed: 'Reviewed for security' doesn't match /No review for: data/). That is the env the Verify gate's re-run inherits, so the planned 'reviews from each scope reach the checker' test can't serve as re-runnable evidence. The fix is to build `required` inline in the test instead of from SCOPES."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:309: the review-step guard only forbids Bash/ALLOWED/npm/make/cargo/go. Mutating gate-run.yaml:213 to run `node plugins/sdlc/bin/check-review.mjs` (the branch's copy, which this repo's branches carry) left the test passing. The workflow at this commit correctly uses $GATE, but nothing pins the review step's scripts to $GATE."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:70: unverified() compares only the round number of the branch's latest verify-N.json with the bot's latest Verify comment, not the file's content or commit. A branch could rewrite verify-2.json's inputs.commit after new code and still get the review run, passed and moved to PR review. check-merge's byBot record comparison catches it at merge, so this is defense in depth only."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line: # tests 1, pass 1, with SDLC_CONFIG unset and with .sdlc/config.json. Fails when any of these is mutated: the latest-is-pass check, the verify-N round match, the author==bot filter, the stage's call to unverified(), or Covers becoming required for review.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:prepare refuses a key that isn\\'t the gate bot\\'s, a ticket not in Verify, and a bad branch name: # tests 1, pass 1. Fails when the tracker.project check in prepare is disabled.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1. Commits adversarial_review-2.json, posts with the bot token, and swaps Adversarial review for PR review. Fails with NEXT.adversarial_review.pass mutated to Build.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1. A fail is committed and posted as the bot, exits 1, and moves the Stage to Build.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: # tests 1, pass 1. Fails when the review step's TOOLS gains Bash or `npm ci` is added to it. Does not fail when check-review is switched to the branch's copy (finding).",
+    "AC-3 inspection .github/workflows/gate-run.yaml:176-219: Ran the extracted review step locally with a fake claude. Scopes came from check-review --scopes (security, operability), one reviewer ran per scope, the judge ran on the one blocking finding, reviews.json carried the verdict, and check-review emitted a JSON record. The only failing check was verify_passed (this branch has no verify record). The checkout stayed clean. actionlint v1.7.7 is clean."
+  ]
+}
