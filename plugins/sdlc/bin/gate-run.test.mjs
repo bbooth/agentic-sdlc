@@ -26,7 +26,7 @@ const verifyRecord = (result = 'pass', over = {}) => record({
 const b64 = (r) => Buffer.from(JSON.stringify(r)).toString('base64');
 
 // GitHub and Linear as the steps see them; `heads` are the branch's head on each read.
-function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4', commentUser, project = 'SDLC board' } = {}) {
+function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ id: 'l-verify', name: 'Verify' }], comments = [], records = [], description = '- **Covers:** AC-2, AC-4', commentUser, project = 'SDLC board', files = {} } = {}) {
   const seen = [];
   const server = createServer((req, res) => {
     let body = '';
@@ -50,8 +50,10 @@ function fakeApis({ heads = [HEAD], refStatus = 200, viewer = BOT, labels = [{ i
         return send(200, { data: { issue: { id: 'uuid-9', identifier: 'TRU-9', description, team: { id: 'team' }, project: project && { name: project }, labels: { nodes: labels }, parent: null, history: { nodes: [], pageInfo: { hasNextPage: false } }, comments: { nodes: comments, pageInfo: { hasNextPage: false } } } } });
       }
       if (u === '/repos/o/r') return send(200, { default_branch: 'main' });
-      if (u === '/repos/o/r/contents/.sdlc/config.json?ref=main') return send(200, { content: Buffer.from(JSON.stringify({ tracker: { project: 'SDLC board' } })).toString('base64') });
+      if (u === '/repos/o/r/contents/.sdlc/config.json?ref=refs/heads/main') return send(200, { content: Buffer.from(JSON.stringify({ tracker: { project: 'SDLC board' } })).toString('base64') });
       if (u.startsWith('/repos/o/r/git/ref/heads/')) return send(200, { object: { sha: heads.length > 1 ? heads.shift() : heads[0] } });
+      const file = u.match(/^\/repos\/o\/r\/contents\/\.sdlc\/records\/TRU-9\/([\w.-]+)\?ref=/)?.[1];
+      if (file) return files[file] ? send(200, { content: Buffer.from(JSON.stringify(files[file], null, 2)).toString('base64') }) : send(404, {});
       if (u.startsWith('/repos/o/r/contents/.sdlc/records/')) return records.length ? send(200, records.map((name) => ({ name }))) : send(404, {});
       if (u === '/repos/o/r/installation') return send(200, { id: 7, permissions: { contents: 'write', pull_requests: 'write', statuses: 'write', checks: 'read', actions: 'read', issues: 'read' } });
       if (u === '/app') return send(200, { slug: 'merge' });
@@ -208,22 +210,26 @@ test('no record, or one for another run, posts a failing record and commits noth
 
 test('review needs the gate bot\'s latest Verify to be a pass, and no Covers line', async () => {
   const review = [{ id: 'l-ar', name: 'Adversarial review' }];
-  const by = (result, round, id = BOT) => ({ body: comment(verifyRecord(result, { round })), user: { id } });
-  for (const [comments, why, records = ['verify-2.json']] of [
+  const by = (result, round, id = BOT, rec = verifyRecord(result, { round })) => ({ body: comment(rec), user: { id } });
+  const passed = verifyRecord('pass', { round: 2 });
+  for (const [comments, why, records = ['verify-2.json'], files = { 'verify-2.json': passed }] of [
     [[], /TRU-9: the gate bot has posted no Verify result: run Verify in CI first/],
     [[by('pass', 2, 'owner')], /no Verify result/],
     [[by('pass', 1), by('fail', 2), by('pass', 3, 'owner')], /the gate bot's latest Verify \(round 2\) failed/],
     // A Verify record the bot never posted, committed after its pass.
     [[by('pass', 2)], /the branch's latest Verify record is round 3, not the gate bot's round 2/, ['verify-2.json', 'verify-3.json']],
     [[by('pass', 2)], /latest Verify record is round 0/, []],
+    // The branch's copy edited after the bot posted it (e.g. its commit moved to new code), or at a short commit.
+    [[by('pass', 2, BOT, passed)], /verify-2\.json isn't the record the gate bot posted/, undefined, { 'verify-2.json': { ...passed, inputs: { ...passed.inputs, commit: OTHER } } }],
+    [[by('pass', 2, BOT, verifyRecord('pass', { round: 2, inputs: { commit: 'abc1234' } }))], /isn't the record the gate bot posted/],
   ]) {
-    const api = await fakeApis({ labels: review, comments, records });
+    const api = await fakeApis({ labels: review, comments, records, files });
     const r = await run('prepare', api, { STAGE: 'adversarial_review' });
     api.server.close();
     assert.equal(r.code, 2);
     assert.match(r.stderr, why);
   }
-  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2)], description: 'no covers', records: ['verify-1.json', 'verify-2.json'] });
+  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2, BOT, passed)], description: 'no covers', records: ['verify-1.json', 'verify-2.json'], files: { 'verify-2.json': passed } });
   const r = await run('prepare', api, { STAGE: 'adversarial_review' });
   api.server.close();
   assert.equal(r.code, 0, r.stderr);
@@ -313,6 +319,8 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   // Review's agents only read: no Bash, and nothing else in its step runs the branch.
   const review = jobs.judge.slice(jobs.judge.indexOf('- name: Reviewers'));
   assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR/);
+  // They start in the default branch's rules, so relative .sdlc and CLAUDE.md paths read those.
+  assert.equal([...review.matchAll(/run-agent\.sh" "\$CTX"/g)].length, 2);
   assert.doesNotMatch(review, /TOOLS=\S*Bash|ALLOWED|npm |make |cargo |go (test|run)/);
   // The base is a full ref everywhere, and the diff ignores the branch's .gitattributes.
   assert.doesNotMatch(jobs.judge, /[" ]origin\/\$/);
