@@ -1,0 +1,135 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-76",
+  "round": 3,
+  "result": "fail",
+  "recorded_at": "2026-12-29T03:49:27.622Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "b3ca1c256b701ccc3dbbff2c21098735747d967d",
+    "build_record": ".sdlc/records/TRU-76/build-4.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/build-4.json says pass at 247c33a"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 247c33a"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at b3ca1c256b701ccc3dbbff2c21098735747d967d"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged b3ca1c256b701ccc3dbbff2c21098735747d967d"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line passed: node --test --test-name-pattern=review.needs.the.gate.bot.s.latest.Verify plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.pass.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.fail.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:prepare refuses a key that isn\\'t the gate bot\\'s, a ticket not in Verify, and a bad branch name passed: node --test --test-name-pattern=prepare.refuses.a.key plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/gate-run.test.mjs:223: the 'short commit' case can't fail without its guard. The comment carries a record at commit abc1234, but the branch file is the default `passed` record at HEAD, so the JSON equality refuses it before the full-commit check matters. Removing `!/^[0-9a-f]{40}$/.test(String(v.commit)) ||` from gate-run.mjs:73 leaves the test passing, with SDLC_CONFIG unset and set. A direct call with the file equal to the short-commit record is refused with the guard and returns null (accepted) without it. The case needs files: { 'verify-2.json': <the same short-commit record> }."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:223: the 'short commit' case can't fail without its guard. The comment carries a record at commit abc1234, but the branch file is the default `passed` record at HEAD, so the JSON equality refuses it before the full-commit check matters. Removing `!/^[0-9a-f]{40}$/.test(String(v.commit)) ||` from gate-run.mjs:73 leaves the test passing, with SDLC_CONFIG unset and set. A direct call with the file equal to the short-commit record is refused with the guard and returns null (accepted) without it. The case needs files: { 'verify-2.json': <the same short-commit record> }."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:321: the claim that the test pins the checkout in ADD_DIR doesn't hold. It only matches /export TOOLS=Read,Grep,Glob ADD_DIR/, so changing gate-run.yaml:197 to ADD_DIR=\"$GATE\" (reviewers can no longer read the branch's code) still passes."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:258: the scope test still passes only under booking's config. SCOPES comes from the active config, so with SDLC_CONFIG unset or set to agentic-sdlc's config it fails ('Reviewed for security' doesn't match /No review for: data/). It passes with SDLC_CONFIG=/home/user/booking/.sdlc/config.json."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:243: no test runs `gate-run.mjs reviews` and checks its exit 1 when an answer is missing. Deleting that line leaves every review test passing (the scope test fails either way, without booking's config)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:326: the bare-base guard /[\" ]origin\\/\\$/ misses the unquoted form. With BASE=origin/$DEFAULT at gate-run.yaml:188 the judge-job test still passes."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:300: nothing pins the review step's scripts to $GATE. Running check-review from the branch's own plugins/sdlc/bin at gate-run.yaml:216 still passes the judge-job test."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line: # tests 1, pass 1, both with SDLC_CONFIG unset and with SDLC_CONFIG=/tmp/claude-0/s/config.json. Fails when the JSON equality, the kept!==round check or the refs/heads/ config ref is removed. Still passes with the 40-hex commit regex removed.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1, both with SDLC_CONFIG unset and set. The record is committed as adversarial_review-2.json and posted with the bot token, and the label moves from Adversarial review to PR review.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1, both with SDLC_CONFIG unset and set. A fail is committed and posted, and the Stage moves to Build.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: # tests 1, pass 1, both with SDLC_CONFIG unset and set. Fails when either run-agent.sh call starts in $PWD or project instead of $CTX. Still passes with ADD_DIR=\"$GATE\" (checkout dropped), with an unquoted BASE=origin/$DEFAULT, and with check-review run from the branch's plugins/ path.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:prepare refuses a key that isn\\'t the gate bot\\'s, a ticket not in Verify, and a bad branch name: # tests 1, pass 1, both with SDLC_CONFIG unset and set, including the cases for the wrong Linear project and no project.",
+    "AC-3 inspection unverified() against the real .sdlc/records/TRU-76/verify-2.json and its gate comment /tmp/claude-0/s/v76-2.out.md (scratch script): Unedited file and compact re-serialization: null (accepted). Edited inputs.commit, evidence with --output=/dev/null appended, an added check, a reordered key, or a missing file: 'the branch's verify-2.json isn't the record the gate bot posted'."
+  ]
+}
