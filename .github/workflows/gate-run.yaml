@@ -71,6 +71,7 @@ jobs:
       description: ${{ steps.prepare.outputs.description }}
       result: ${{ steps.prepare.outputs.result }}
       reason: ${{ steps.prepare.outputs.reason }}
+      verify-record: ${{ steps.prepare.outputs.verify_record }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -185,6 +186,7 @@ jobs:
           ROUND: ${{ needs.prepare.outputs.round }}
           DEFAULT: ${{ needs.prepare.outputs.default-branch }}
           DESCRIPTION: ${{ needs.prepare.outputs.description }}
+          VERIFY_RECORD: ${{ needs.prepare.outputs.verify-record }}
         run: |
           # A full ref: a branch's tag named origin/<default> can't stand in for the base.
           CTX=$WORK/ctx BASE="refs/remotes/origin/$DEFAULT"
@@ -214,7 +216,7 @@ jobs:
           node "$GATE/bin/gate-run.mjs" reviews "$WORK" "$(git rev-parse HEAD)" > "$WORK/reviews.json"
           set +e
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --ticket "$TICKET" --reviews "$WORK/reviews.json" \
-            --base "$BASE" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
+            --base "$BASE" --branch "$BRANCH" --round "$ROUND" --verify-record "$VERIFY_RECORD" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Adversarial review gate exited $code."
@@ -253,6 +255,7 @@ jobs:
           STAGE: ${{ inputs.stage }}
           HEAD: ${{ needs.prepare.outputs.head }}
           ROUND: ${{ needs.prepare.outputs.round }}
+          VERIFY_RECORD: ${{ needs.prepare.outputs.verify-record }}
           RECORD: ${{ needs.judge.outputs.record }}
           JUDGE: ${{ needs.judge.result }}
           GATE_BOT: ${{ inputs.gate-bot }}

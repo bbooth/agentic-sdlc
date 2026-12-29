@@ -225,6 +225,8 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
     // The branch's copy edited after the bot posted it (e.g. its commit moved to new code), or at a short commit.
     [[by('pass', 2, BOT, passed)], /verify-2\.json isn't the record the gate bot posted/, undefined, { 'verify-2.json': { ...passed, inputs: { ...passed.inputs, commit: OTHER } } }],
     [[by('pass', 2, BOT, short)], /isn't the record the gate bot posted/, undefined, { 'verify-2.json': short }],
+    // Filler past GitHub's 1,000-file listing could hide a forged later round.
+    [[by('pass', 2, BOT, passed)], /has 1001 files, more than the gate can list/, ['verify-2.json', ...Array.from({ length: 1000 }, (_, i) => `f${i}.txt`)]],
   ]) {
     const api = await fakeApis({ labels: review, comments, records, files });
     const r = await run('prepare', api, { STAGE: 'adversarial_review' });
@@ -238,6 +240,7 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.outputs.round, '1');
   assert.equal(r.outputs.criteria, '');
+  assert.equal(r.outputs.verify_record, '.sdlc/records/TRU-9/verify-2.json');
 });
 
 test('every scope\'s reviews reach the checker, with the judge\'s word on each blocking finding', () => {
@@ -275,11 +278,24 @@ test('every scope\'s reviews reach the checker, with the judge\'s word on each b
   assert.deepEqual(reviews(work, HEAD).unanswered, [], 'no blocking finding needs no judge');
 });
 
+const VR = '.sdlc/records/TRU-9/verify-2.json';
+test('a review record that read another Verify record than prepare checked is not committed', async () => {
+  for (const verify_record of [undefined, '.sdlc/records/TRU-9/verify-99.json']) {
+    const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }] });
+    const rec = verifyRecord('pass', { stage: 'adversarial_review', inputs: { branch: 'feat/x', commit: HEAD, verify_record } });
+    const r = await run('post', api, { STAGE: 'adversarial_review', VERIFY_RECORD: VR, RECORD: b64(rec) });
+    api.server.close();
+    assert.equal(r.code, 1);
+    assert.match(posted(api.seen)[0].json.variables.body, new RegExp(`read ${verify_record ?? 'no Verify record'}, not ${VR.replaceAll('.', '\\.')}`));
+    assert.equal(refUpdates(api.seen).length, 0);
+  }
+});
+
 for (const [result, label, code] of [['pass', 'PR review', 0], ['fail', 'Build', 1]]) {
   test(`a review ${result} is committed and posted as the bot, and moves the Stage to ${label}`, async () => {
     const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }] });
-    const rec = verifyRecord(result, { stage: 'adversarial_review', pass: 'Open the PR', fail: 'Back to Build' });
-    const r = await run('post', api, { STAGE: 'adversarial_review', RECORD: b64(rec) });
+    const rec = verifyRecord(result, { stage: 'adversarial_review', inputs: { branch: 'feat/x', commit: HEAD, verify_record: VR }, pass: 'Open the PR', fail: 'Back to Build' });
+    const r = await run('post', api, { STAGE: 'adversarial_review', VERIFY_RECORD: VR, RECORD: b64(rec) });
     api.server.close();
     assert.equal(r.code, code, r.stderr);
     assert.equal(api.seen.find((s) => s.url === '/repos/o/r/git/trees').json.tree[0].path, '.sdlc/records/TRU-9/adversarial_review-2.json');
@@ -326,6 +342,9 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   // Review's agents only read: no Bash, and nothing else in its step runs the branch.
   const review = jobs.judge.slice(jobs.judge.indexOf('- name: Reviewers'));
   assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR="\$GATE \$PWD" /);
+  // check-review reads the Verify record prepare checked, not one it picks itself.
+  assert.match(review, /check-review\.mjs" --ticket .*\n.* --verify-record "\$VERIFY_RECORD" > /);
+  assert.match(jobs.post, /VERIFY_RECORD: \$\{\{ needs\.prepare\.outputs\.verify-record \}\}/);
   // Every script it runs is agentic-sdlc's, never the branch's.
   for (const m of review.matchAll(/(?:node|bash) "?([^ "]+)/g)) assert.match(m[1], /^(\$GATE\/|-e$)/, m[0]);
   // They start in the default branch's rules, so relative .sdlc and CLAUDE.md paths read those.

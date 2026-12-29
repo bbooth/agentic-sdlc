@@ -62,8 +62,12 @@ export function nextRound({ comments, bot, records, stage }) {
 
 // Review needs the gate bot's latest Verify to be a pass, at a full commit, and to be the
 // branch's latest Verify record, the one check-review reads, as the bot posted it; else why not.
+const botVerify = (comments, bot) => gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round)[0];
+// The Verify record review must read: the one prepare checked against the gate bot's comment.
+export const verifyRecordOf = (ticket, comments, bot) => `.sdlc/records/${ticket}/verify-${botVerify(comments, bot).round}.json`;
+
 export function unverified(comments, bot, records = [], read = () => null) {
-  const mine = gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round);
+  const mine = [botVerify(comments, bot)].filter(Boolean);
   if (!mine.length) return 'the gate bot has posted no Verify result: run Verify in CI first';
   const [v] = mine;
   if (v.result !== 'pass') return `the gate bot's latest Verify (round ${v.round}) failed`;
@@ -106,6 +110,8 @@ async function prepare() {
   const listed = await gh(`/contents/.sdlc/records/${encodeURIComponent(ticket)}?ref=${head}`, { allowFail: true });
   if (!listed.ok && listed.status !== 404) throw new Error(`Couldn't list ${ticket}'s records (${listed.status})`);
   const records = listed.ok ? listed.json.map((f) => f.name) : [];
+  // GitHub lists at most 1,000 files in a directory: past that, a record could hide.
+  if (records.length >= 1000) throw new Error(`${ticket}'s records directory has ${records.length} files, more than the gate can list`);
   const files = {};
   if (stage === 'adversarial_review') {
     for (const name of records.filter((f) => /^verify-\d+\.json$/.test(f))) {
@@ -116,19 +122,21 @@ async function prepare() {
   const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id, records, (f) => files[f] ?? null);
   if (why) throw new Error(`${ticket}: ${why}`);
   const round = nextRound({ comments: issue.comments, bot: viewer.id, records, stage });
+  if (stage === 'adversarial_review') output('verify_record', verifyRecordOf(ticket, issue.comments, viewer.id));
   for (const [k, v] of Object.entries({ head, round, criteria: criteria.join(','), default_branch: repo.default_branch, description: b64(issue.description ?? '') })) output(k, v);
   console.log(`${STAGE_TITLES[stage]} round ${round} of ${ticket} at ${head}${criteria.length ? ` (${criteria.join(', ')})` : ''}`);
   return 0;
 }
 
 // The judge's record, if it is the one this run asked for; else why not.
-export function judged(text, { ticket, stage, round, head }) {
+export function judged(text, { ticket, stage, round, head, verifyRecord }) {
   let r;
   try { r = JSON.parse(Buffer.from(text ?? '', 'base64').toString('utf8')); } catch { return { why: 'its record isn\'t JSON' }; }
   const want = { stage, ticket, round, commit: head };
   const got = { stage: r?.stage, ticket: r?.ticket, round: r?.round, commit: r?.inputs?.commit };
   const off = Object.keys(want).filter((k) => got[k] !== want[k]);
   if (!['pass', 'fail'].includes(r?.result) || !Array.isArray(r?.checks)) return { why: 'its record has no result' };
+  if (stage === 'adversarial_review' && r.inputs?.verify_record !== verifyRecord) return { why: `its record read ${r.inputs?.verify_record ?? 'no Verify record'}, not ${verifyRecord}, the one prepare checked` };
   return off.length ? { why: `its record names ${off.map((k) => `${k} ${got[k]}`).join(', ')}, not ${off.map((k) => want[k]).join(', ')}` } : { r };
 }
 
@@ -165,7 +173,7 @@ async function setStage(issue, from, to) {
 }
 
 async function post() {
-  const run = { ...inputs(), round: Number(env.ROUND), head: env.HEAD };
+  const run = { ...inputs(), round: Number(env.ROUND), head: env.HEAD, verifyRecord: env.VERIFY_RECORD };
   output('round', run.round);
   output('commit', run.head);
   await botToken();
