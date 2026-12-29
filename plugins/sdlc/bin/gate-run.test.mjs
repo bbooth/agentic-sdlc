@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { generateKeyPairSync } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -9,7 +9,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { comment, record } from './lib.mjs';
 import { blocking, covers, line, nextRound, reviews } from './gate-run.mjs';
-import { reviewChecks, SCOPES } from './check-review.mjs';
+import { reviewChecks } from './check-review.mjs';
 
 const BIN = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(BIN, '../../..');
@@ -212,6 +212,7 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
   const review = [{ id: 'l-ar', name: 'Adversarial review' }];
   const by = (result, round, id = BOT, rec = verifyRecord(result, { round })) => ({ body: comment(rec), user: { id } });
   const passed = verifyRecord('pass', { round: 2 });
+  const short = verifyRecord('pass', { round: 2, inputs: { branch: 'feat/x', commit: 'abc1234' } });
   for (const [comments, why, records = ['verify-2.json'], files = { 'verify-2.json': passed }] of [
     [[], /TRU-9: the gate bot has posted no Verify result: run Verify in CI first/],
     [[by('pass', 2, 'owner')], /no Verify result/],
@@ -221,7 +222,7 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
     [[by('pass', 2)], /latest Verify record is round 0/, []],
     // The branch's copy edited after the bot posted it (e.g. its commit moved to new code), or at a short commit.
     [[by('pass', 2, BOT, passed)], /verify-2\.json isn't the record the gate bot posted/, undefined, { 'verify-2.json': { ...passed, inputs: { ...passed.inputs, commit: OTHER } } }],
-    [[by('pass', 2, BOT, verifyRecord('pass', { round: 2, inputs: { commit: 'abc1234' } }))], /isn't the record the gate bot posted/],
+    [[by('pass', 2, BOT, short)], /isn't the record the gate bot posted/, undefined, { 'verify-2.json': short }],
   ]) {
     const api = await fakeApis({ labels: review, comments, records, files });
     const r = await run('prepare', api, { STAGE: 'adversarial_review' });
@@ -255,13 +256,17 @@ test('every scope\'s reviews reach the checker, with the judge\'s word on each b
     { scope: 'api', findings: [{ ...c, judged: 'confirmed', reason: 'yes' }] },
     { scope: 'data' },
   ] });
-  const checks = Object.fromEntries(reviewChecks({ required: SCOPES.filter((s) => ['security', 'api', 'data'].includes(s.name)), review: got, head: HEAD }).map((k) => [k.name, k]));
+  const checks = Object.fromEntries(reviewChecks({ required: ['security', 'api', 'data'].map((name) => ({ name })), review: got, head: HEAD }).map((k) => [k.name, k]));
   assert.match(checks.scopes_covered.detail, /No review for: data/);
   assert.equal(checks.blocking_judged.pass, false);
   assert.match(checks.no_blocking_findings.detail, /^2 stand/);
   // With blocking findings and no judge's answer, the job fails rather than record a fail.
   writeFileSync(join(work, 'judge.json'), '');
   assert.deepEqual(reviews(work, HEAD).unanswered, ['the data reviewer', 'the finding judge']);
+  const cli = spawnSync('node', [join(BIN, 'gate-run.mjs'), 'reviews', work, HEAD], { encoding: 'utf8' });
+  assert.equal(cli.status, 1);
+  assert.match(cli.stderr, /No usable answer from the data reviewer, the finding judge: nothing to judge/);
+  assert.equal(cli.stdout, '');
   put('review-data.json', said([]));
   put('review-api.json', said([]));
   put('review-security.json', said([{ severity: 'minor', summary: 'x.mjs:9: m' }]));
@@ -318,11 +323,13 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   assert.doesNotMatch(jobs.log, /secrets\.|environment:/);
   // Review's agents only read: no Bash, and nothing else in its step runs the branch.
   const review = jobs.judge.slice(jobs.judge.indexOf('- name: Reviewers'));
-  assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR/);
+  assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR="\$GATE \$PWD" /);
+  // Every script it runs is agentic-sdlc's, never the branch's.
+  for (const m of review.matchAll(/(?:node|bash) "?([^ "]+)/g)) assert.match(m[1], /^(\$GATE\/|-e$)/, m[0]);
   // They start in the default branch's rules, so relative .sdlc and CLAUDE.md paths read those.
   assert.equal([...review.matchAll(/run-agent\.sh" "\$CTX"/g)].length, 2);
   assert.doesNotMatch(review, /TOOLS=\S*Bash|ALLOWED|npm |make |cargo |go (test|run)/);
   // The base is a full ref everywhere, and the diff ignores the branch's .gitattributes.
-  assert.doesNotMatch(jobs.judge, /[" ]origin\/\$/);
+  assert.doesNotMatch(jobs.judge, /[" =]origin\/\$/);
   assert.match(review, /git diff --text --no-textconv --no-ext-diff "\$BASE\.\.\.HEAD"/);
 });
