@@ -24,3 +24,9 @@ jobs:
       gate-bot: ${{ vars.SDLC_GATE_BOT }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
       runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # By name, not inherit: each comes from its job's Environment, on the default branch alone.
+    secrets:
+      SDLC_GATE_LINEAR_CLIENT_ID: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_ID }}
+      SDLC_GATE_LINEAR_CLIENT_SECRET: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_SECRET }}
+      SDLC_MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

@@ -1,6 +1,6 @@
 # The pipeline auto-merging its own low-risk ticket PRs. Pinned, not ./,
-# so a PR can't change the job that decides it. Its secrets come from the
-# sdlc-auto-merge Environment (README "Auto-merge"), except the Linear key.
+# so a PR can't change the job that decides it. Its keys come from the
+# sdlc-auto-merge Environment (README "Auto-merge"), passed by name.
 #
 # agentic-sdlc deploys nothing, so no canary watches what ships: any PR
 # that changes the plugin or the reusable workflows needs the owner. Only
@@ -36,5 +36,8 @@ jobs:
       workflows: ci.yaml gate.yaml
       switch: ${{ vars.SDLC_AUTO_MERGE }}
       merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
+    # By name, not inherit: the Environment supplies the first two, on the default branch alone.
     secrets:
+      SDLC_MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       linear-api-key: ${{ secrets.LINEAR_API_KEY }}

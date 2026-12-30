@@ -351,3 +351,28 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   assert.doesNotMatch(jobs.judge, /[" =]origin\/\$/);
   assert.match(review, /git diff --text --no-textconv --no-ext-diff "\$BASE\.\.\.HEAD"/);
 });
+
+test('every secret a reusable workflow reads is declared, the keys required, and this repo\'s callers pass each by name', () => {
+  const read = (f) => readFileSync(join(ROOT, '.github/workflows', f), 'utf8');
+  // A declared block: the indented NAME: lines under `secrets:` in on.workflow_call.
+  const declared = (text) => {
+    const block = text.slice(text.indexOf('\n    secrets:\n') + 1, text.indexOf('\npermissions:'));
+    return Object.fromEntries([...block.matchAll(/^ {6}([\w-]+):(.*(?:\n {8}.*)*)/gm)].map((m) => [m[1], /required: true/.test(m[2])]));
+  };
+  for (const [called, caller, optional] of [['gate-run.yaml', 'self-gate-run.yaml', []], ['auto-merge.yaml', 'self-auto-merge.yaml', ['linear-api-key']]]) {
+    const text = read(called);
+    const decl = declared(text);
+    const used = [...new Set([...text.slice(text.indexOf('\njobs:')).matchAll(/secrets\.([\w-]+)/g)].map((m) => m[1]))];
+    assert.ok(used.length, called);
+    for (const name of used) assert.ok(name in decl, `${called} reads ${name} without declaring it`);
+    // Not passed, an Environment's key reads as empty: the run must fail instead.
+    for (const [name, required] of Object.entries(decl)) assert.equal(required, !optional.includes(name), `${called} ${name}`);
+    const calls = read(caller);
+    assert.doesNotMatch(calls, /secrets: inherit/, caller);
+    for (const [name, required] of Object.entries(decl)) {
+      if (required) assert.match(calls, new RegExp(`\\n {6}${name}: \\$\\{\\{ secrets\\.${name} \\}\\}\\n`), `${caller} passes ${name}`);
+    }
+  }
+  const template = readFileSync(join(ROOT, 'plugins/sdlc/templates/workflows/auto-merge.yaml'), 'utf8');
+  for (const name of ['SDLC_MERGE_APP_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']) assert.match(template, new RegExp(`${name}: \\$\\{\\{ secrets\\.${name} \\}\\}`));
+});

@@ -51,11 +51,11 @@ on:
         description: The Environment holding SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN, limited to the default branch
         type: string
         default: sdlc-auto-merge
-    # Declared so the job can name them; the Environment, which only the
-    # default branch's runs can use, supplies the first two.
+    # The caller passes the first two by name; the Environment, which only the default
+    # branch's runs can use, supplies the value. Not passed, they read as empty: required.
     secrets:
-      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
-      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the Environment", required: false }
+      SDLC_MERGE_APP_KEY: { description: "Pass it by name; the sdlc-auto-merge Environment holds it", required: true }
+      CLAUDE_CODE_OAUTH_TOKEN: { description: "Pass it by name; the sdlc-auto-merge Environment holds it", required: true }
       linear-api-key:
         description: A Linear API key that reads the ticket's gate comments and posts the record
         required: false
