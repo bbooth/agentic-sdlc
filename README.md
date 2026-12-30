@@ -331,7 +331,8 @@ account of their own:
 
 1. Create a GitHub account for agents, with two-factor sign-in on. Invite
    it to each pipeline repo as a collaborator with the **Write** role,
-   never Maintain or Admin.
+   never Maintain or Admin. A repo under a personal account has no roles
+   to pick: its collaborators always get write access.
 2. Sign the agents in as it. For cloud sessions, sign in to GitHub as
    that account and connect it at https://claude.ai/connect-github in
    place of your own; the Claude GitHub App stays installed on the repos. For sessions on your own
@@ -341,7 +342,11 @@ account of their own:
    no SSH key of yours, and its own git `user.name` and `user.email`. Keep your own sign-in for what only you do:
    merging, `holds.mjs release`, closing a suspension issue.
 3. Close the default branch to it with a ruleset (Settings, Rules,
-   Rulesets) targeting the default branch: **Restrict updates**,
+   Rulesets) targeting the default branch. GitHub enforces rulesets and
+   branch protection on a public repo, or on a private one only with a
+   paid plan (GitHub Pro for a personal account); on a free private repo
+   they save but do nothing, and the agent account can push to and merge
+   into the default branch. The ruleset needs **Restrict updates**,
    **Restrict deletions**, **Block force pushes** and **Require a pull
    request before merging**. Its bypass list is the **Repository admin**
    role (you) and the merge App, nothing else. The agent account, with
