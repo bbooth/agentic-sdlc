@@ -179,15 +179,16 @@ const git = (...args) => {
 
 // The latest record of the stage before this one, and whether anything but
 // records changed since the commit it judged. A stage only ever judges the
-// code the stage before it passed.
-export function priorGate(root, ticket, stage, title) {
+// code the stage before it passed. In CI the record comes from the gate bot's own comment
+// (given: { file, record }), never from the branch, whose files it could forge or link.
+export function priorGate(root, ticket, stage, title, given = null) {
   const dir = join(root, '.sdlc/records', ticket);
-  const rounds = existsSync(dir) ? readdirSync(dir).map((f) => f.match(new RegExp(`^${stage}-(\\d+)\\.json$`))).filter(Boolean).sort((a, b) => b[1] - a[1]) : [];
-  if (rounds.length === 0) return { file: null, checks: [{ name: `${stage}_passed`, pass: false, detail: `No ${title} record in .sdlc/records/${ticket}/` }] };
-  const file = `.sdlc/records/${ticket}/${rounds[0][0]}`;
-  const prior = JSON.parse(readFileSync(join(root, file), 'utf8'));
+  const rounds = given ? [] : existsSync(dir) ? readdirSync(dir).map((f) => f.match(new RegExp(`^${stage}-(\\d+)\\.json$`))).filter(Boolean).sort((a, b) => b[1] - a[1]) : [];
+  if (!given && rounds.length === 0) return { file: null, checks: [{ name: `${stage}_passed`, pass: false, detail: `No ${title} record in .sdlc/records/${ticket}/` }] };
+  const file = given?.file ?? `.sdlc/records/${ticket}/${rounds[0][0]}`;
+  const prior = given?.record ?? JSON.parse(readFileSync(join(root, file), 'utf8'));
   const checks = [{ name: `${stage}_passed`, pass: prior.result === 'pass', detail: `${file} says ${prior.result} at ${prior.inputs.commit}` }];
-  const since = git('diff', '--name-only', prior.inputs.commit, 'HEAD').split('\n').filter((f) => f && !f.startsWith('.sdlc/records/'));
+  const since = git('diff', '--name-only', '--no-renames', prior.inputs.commit, 'HEAD').split('\n').filter((f) => f && !f.startsWith('.sdlc/records/'));
   checks.push({ name: 'same_code', pass: since.length === 0, detail: since.length ? `Changed since the ${title} gate, so the ticket goes back through Build: ${since.slice(0, 5).join(', ')}` : `Only records changed since ${prior.inputs.commit}` });
   return { file, checks };
 }

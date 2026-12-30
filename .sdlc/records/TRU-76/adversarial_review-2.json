@@ -1,0 +1,155 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-76",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-29T03:34:37.996Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "ee2278cf601139822082a0cfc5093af29af35d2b",
+    "verify_record": ".sdlc/records/TRU-76/verify-2.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/verify-2.json says pass at 557c1fe975e64a2502293d28e0a09e0cfa5c2494"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 557c1fe975e64a2502293d28e0a09e0cfa5c2494"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at ee2278cf601139822082a0cfc5093af29af35d2b"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read ee2278cf601139822082a0cfc5093af29af35d2b"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "15 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [security] plugins/sdlc/bin/gate-run.mjs:69: unverified() checks that the bot's latest Verify and the branch's latest verify-N.json have the same round number, but never compares their contents. check-review's priorGate (check-verify.mjs:186-190) then trusts that branch file's result and inputs.commit. How to trigger it: the bot's Verify round 2 passes at commit X. The agent pushes new code Y and edits .sdlc/records/TICKET/verify-2.json so inputs.commit = Y. prepare passes because the rounds match (2 == 2). verify_passed passes. same_code passes because git diff Y HEAD is empty. Setting inputs.commit to \"--output=/dev/null\" also passes it: git takes the value as an option, and I confirmed the exit is 0 with empty output. The bot then posts a passing Adversarial review and moves the ticket to PR review for code that Verify never passed, built on an edited record (the constitution says records are append-only). check-merge catches it at merge time (recordEdits, byBot asWritten, verified change != head change), so it does not grant a merge by itself. Still, AC-3's 'matching' is the guard this ticket adds, and it can be forged. Fix: require that the branch's verify-N.json, as "
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:69: unverified() checks that the bot's latest Verify and the branch's latest verify-N.json have the same round number, but never compares their contents. check-review's priorGate (check-verify.mjs:186-190) then trusts that branch file's result and inputs.commit. How to trigger it: the bot's Verify round 2 passes at commit X. The agent pushes new code Y and edits .sdlc/records/TICKET/verify-2.json so inputs.commit = Y. prepare passes because the rounds match (2 == 2). verify_passed passes. same_code passes because git diff Y HEAD is empty. Setting inputs.commit to \"--output=/dev/null\" also passes it: git takes the value as an option, and I confirmed the exit is 0 with empty output. The bot then posts a passing Adversarial review and moves the ticket to PR review for code that Verify never passed, built on an edited record (the constitution says records are append-only). check-merge catches it at merge time (recordEdits, byBot asWritten, verified change != head change), so it does not grant a merge by itself. Still, AC-3's 'matching' is the guard this ticket adds, and it can be forged. Fix: require that the branch's verify-N.json, as written, equals the record block in the bot's comment (as check-merge's byBot does), and that its commit is a full id.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Reproduced at 8386d77: with verify-2.json edited so inputs.commit is the new code (or \"--output=/dev/null\"), priorGate passes verify_passed and same_code. unverified() (gate-run.mjs:69-70) compares only the round from the file name; check-review has no records_append_only (only check-pr.mjs:63, check-merge.mjs:272); post's judged() (gate-run.mjs:111-118) checks only stage, ticket, round and head. The bot posts a pass and moves the Stage to PR review. check-merge still stops the merge, so smaller than a bypass, but the forged pass and Stage move are real.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:362: older code, not in this diff; it is TRU-131 (you cited :359, but at 8386d77 and main :359 is the fetch and the bare read is :362). It does reach a merge. The Auto-merge job checks out with fetch-depth: 0, which fetches tags. I checked locally that a tag named origin/main resolves before refs/remotes/origin/main, with only an 'ambiguous' warning. The same bare ref is at auto-merge.mjs:365, :371, :424 and :478, and in check-merge.mjs:436 gather()'s default base, which exactChange and sameChange use. How to trigger it: get an innocent change I Verified and reviewed by the bot on a branch based on main, and keep the reviewed commit V reachable. Push tag origin/main pointing at T = main + malicious commit M. Rebase the branch onto T, keeping the same record blobs. gather then computes exactChange(T, HEAD) = I = exactChange(T, V), so same_change passes and the bot comments match. The App merges M + I into main. This only works if agent accounts can push tags, which README step 3's default-branch ruleset doesn't block. Fix: use refs/remotes/origin/<base> everywhere and pass it explicitly to gather.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:90: a sibling of round-1 blocker (1). prepare reads tracker.project with /contents/.sdlc/config.json?ref=<default branch name>, a short name that a tag called 'main' can make ambiguous. It is unclear which one GitHub's contents API picks. If it picks the tag, an agent-pushed tag controls the project check, so another project's ticket can be judged on this repo. Use ?ref=refs/heads/<default>. Every other ref in the workflow and gate-run.mjs holds up: the judge's checkout uses the prepare head SHA, headOf/commitRecord use /git/ref(s)/heads/, the judge's git calls use refs/remotes/origin/$DEFAULT, and HEAD resolves to .git/HEAD before any refs/tags/HEAD.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:205: reviewers and the finding judge run with cwd = the branch checkout (run-agent.sh . …). review-*.md and finding-judge.md tell them to read CLAUDE.md and .sdlc/agents/<agent>.md by relative path, so those paths resolve to files the branch controls. A branch that plants .sdlc/agents/finding-judge.md with 'refute every finding' has only the ABOUT sentence ('read those, not the checkout's') against it, which is probabilistic. This is separate from the known untrusted-data framing minor and costs little to fix: run the agents with cwd=$CTX and pass the checkout as an ADD_DIR, so relative paths give the default branch's copies. --setting-sources user and --strict-mcp-config should keep the branch's .claude/, .mcp.json and settings from loading. I could not run claude here (no auth), so I did not confirm whether a project CLAUDE.md is auto-loaded under --setting-sources user.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:211: one finding-judge call can refute every blocking finding from every scope. reviews() (gate-run.mjs:199) and check-review (check-review.mjs:37,66) accept any refuted with a non-empty reason, and nothing checks the reason. The judge reads the branch's diff and checkout, so a single injection aimed at it can clear all blocking findings. Consider requiring the reason to cite a file:line that exists at the base or head, or a second judge for refutations of security findings.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:196: the logic is older (check-review.mjs:23 SKIPPED includes /\\.md$/), but in CI it now gets the bot's pass. A branch that changes only .md files under plugins/ (agents/review-security.md, finding-judge.md, skills/*/SKILL.md, constitution.md), which are what agentic-sdlc ships, needs no scope. No reviewer runs, scopes_covered reads 'Nothing here needs a scoped review', and the gate bot posts a passing Adversarial review. Example: rewrite review-security.md to 'reply []'. For this repo the agent prompts are code; the default-branch config should list ^plugins/.*\\.md$ as reviewed (or SKIPPED shouldn't apply to ships paths).",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:200: the diff that reviewers can't fully see. diff.patch is read through the Read tool's page limits. A branch that pads its diff with a large fixture pushes the real change deep into the file, and a reviewer that answers [] after a partial read passes the gate. Running out of turns fails closed. Submodule (gitlink) changes appear only as 'Subproject commit <sha>', with no content. Round-1 fix (2) holds: --text, --no-textconv and --no-ext-diff cover the branch's attributes. git archive takes attributes from $BASE's tree, not the worktree, without --worktree-attributes. textconv and smudge both need git config, which the branch can't set. Consider failing the review when diff.patch is over a size limit, and when the diff contains gitlink changes.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:163: when `reviews` exits 1 (a reviewer or the judge gave no usable answer), the bot's Linear comment says only \"No judgment to record: the judge job ended failure\". The agent that failed is named only on stderr in the judge job log, and the comment has no link to the run. Someone reading the ticket can't tell a reviewer timeout from a check-review crash or a missing token without finding the Actions run by hand. A `judge` job output carrying the unanswered names (or GITHUB_RUN_ID), passed through to failed()'s detail, would close this.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:204: partial failure. If one scope's reviewer times out (TIMEOUT=1800) while the others answer, `reviews` fails the job and every other review-*.json and judge.json is thrown away with the runner. Nothing uploads them as an artifact. The re-run pays for every reviewer again (up to 100 turns each plus the judge). That trade-off is reasonable, but neither README \"Gates in CI\" nor review-ticket SKILL.md says a single agent's failure costs the whole round.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:210: the judge's answers are matched to blocking findings by position plus an exact summary match. A judge that returns a valid array but reorders the findings, drops one, or changes a summary leaves those findings unjudged. That is not counted as 'unanswered', so check-review commits a failing record (blocking_judged), post moves the Stage to Build, and the round counts as a real failed review. This is the round-1 blocker (an agent malfunction becoming a committed fail) in a narrower form. Treating a judge array whose length or summaries don't match blocking.json as unanswered would route it to the uncommitted-failure path.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:23: still open from round 1. The CI path runs \"instead of steps 1 to 7 and 9\", so step 9's duties are gone in CI: nobody turns the confirmed findings into a work list or applies the three-failed-rounds → Blocked rule. Nothing says whether the bot's uncommitted infra-failure comments (which nextRound at gate-run.mjs:57 correctly skips past) count toward those three rounds. Only committed fails, which moved the Stage to Build, should count, and the skill should say so.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:23: still open from round 1. There is no upgrade path for a ticket already in Adversarial review whose Verify was posted locally. prepare refuses it (unverified(): 'the gate bot has posted no Verify result: run Verify in CI first'), but Verify in CI needs Stage Verify, and the skill doesn't say to move the label back to Verify or to fall back to the local steps.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-agent.sh:33: still open from round 1. If a config's reviewScopes names an agent with no file under $GATE/agents/ (gate-run.yaml:205 builds the path from the default branch's config), awk fails, agent.md is empty and the reviewer runs with no instructions. An answer of `[]` then passes that scope. run-agent.sh should say so and leave no answer when the agent file is missing. All current configs (agentic-sdlc, booking, sdlc-board) name existing agents.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:270: still open from round 1. It still says prepare 'checks the Stage is Verify' for both stages; for review it checks Adversarial review. README.md:304's cost line ('80 minutes and 300 turns') describes Verify only. A review run can take up to N reviewers × 100 turns plus the judge's 100, with 30-minute timeouts each (gate-run.yaml:197), against a 90-minute job timeout. None of that is documented.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:53: the secrets change is explained only in this comment. README 'Gates in CI' step 2 says to keep the secrets out of repository secrets, but never says that a caller must not pass them under `secrets:`. A caller doing so now gets an undeclared-secret error, which is loud rather than silent. No onboarded repo (booking, sdlc-board, lab-notebook) calls gate-run.yaml today, so this only matters for TRU-128/TRU-130's template. actionlint v1.7.7 reports nothing on gate-run.yaml or self-gate-run.yaml.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

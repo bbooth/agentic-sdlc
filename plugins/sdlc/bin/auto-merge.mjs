@@ -127,7 +127,7 @@ export async function ticketFromLinear(id) {
   let after = null;
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
-      id identifier previousIdentifiers title description url team { id } labels { nodes { id name } }
+      id identifier previousIdentifiers title description url team { id } project { name } labels { nodes { id name } }
       parent { id identifier title description }
       history(first: 100) { nodes { fromParent { id } toParent { id } } pageInfo { hasNextPage } }
       comments(first: 100, after: $after) { nodes { body user { id } } pageInfo { hasNextPage endCursor } } } }`, { id, after });

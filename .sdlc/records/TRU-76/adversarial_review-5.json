@@ -1,0 +1,161 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-76",
+  "round": 5,
+  "result": "fail",
+  "recorded_at": "2026-12-30T01:07:55.225Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "58a6c289728299ab231c81e42d242cf97a376ffc",
+    "verify_record": ".sdlc/records/TRU-76/verify-6.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/verify-6.json says pass at f1f7ee5ec88f18b79d6776951658e810a940e2b3"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since f1f7ee5ec88f18b79d6776951658e810a940e2b3"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 58a6c289728299ab231c81e42d242cf97a376ffc"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 58a6c289728299ab231c81e42d242cf97a376ffc"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "16 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 stand: [security] plugins/sdlc/bin/gate-run.mjs:117: prepare never checks that verify-N.json is a regular file. It ignores the listing entry's `type`, and GitHub's contents API documents that it returns the target's content for a symlink whose target is a normal file. The judge then reads the working-tree path with readFileSync (plugins/sdlc/bin/check-verify.mjs:190), and the kernel resolves symlinks physically, while GitHub resolves the target on the tree, which is presumably lexical. Sequence: the agent gets an honest bot Verify pass (round 6) at V, then commits new code C plus these files, all under .sdlc/records/TRU-76/ so same_code ignores them: x.json (a copy of the bot's record), deep/x.json (a forged record: result pass, inputs.commit C), deep/dir/b/keep, `a` -> symlink to deep/dir, and verify-6.json -> symlink to a/b/../../x.json. Read lexically, the link points to x.json, so prepare sees content equal to the bot's comment, kept=6, and outputs verify_record. The judge's checkout follows a -> deep/dir, then .. twice, and reads deep/x.json; I reproduced this locally (git checkout plus node readFileSync returned the forged record). priorGate then sees pass at C, `git diff C"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:117: prepare never checks that verify-N.json is a regular file. It ignores the listing entry's `type`, and GitHub's contents API documents that it returns the target's content for a symlink whose target is a normal file. The judge then reads the working-tree path with readFileSync (plugins/sdlc/bin/check-verify.mjs:190), and the kernel resolves symlinks physically, while GitHub resolves the target on the tree, which is presumably lexical. Sequence: the agent gets an honest bot Verify pass (round 6) at V, then commits new code C plus these files, all under .sdlc/records/TRU-76/ so same_code ignores them: x.json (a copy of the bot's record), deep/x.json (a forged record: result pass, inputs.commit C), deep/dir/b/keep, `a` -> symlink to deep/dir, and verify-6.json -> symlink to a/b/../../x.json. Read lexically, the link points to x.json, so prepare sees content equal to the bot's comment, kept=6, and outputs verify_record. The judge's checkout follows a -> deep/dir, then .. twice, and reads deep/x.json; I reproduced this locally (git checkout plus node readFileSync returned the forged record). priorGate then sees pass at C, `git diff C HEAD` holds only records, and check-review passes. The bot posts an Adversarial review pass and moves the ticket to PR review for code Verify never ran. The reviewers still read the diff, but the Verify stage is skipped. Unconfirmed: that GitHub normalizes the `..` lexically (I couldn't test against the API). Fix it in either job, independent of GitHub's behaviour: in prepare, require the listing entry and the fetched object to have type 'file'; in the judge, read the record with `git cat-file blob HEAD:<path>` after checking `git ls-tree HEAD <path>` shows mode 100644 (a symlink then reads as its link text and fails closed). This also stops .gitattributes from changing the bytes.",
+      "status": "open",
+      "scope": "security",
+      "reason": "gate-run.mjs:108-118 maps the listing to f.name only and parses got.json.content without checking the entry's or fetched object's type; the judge's plain checkout keeps core.symlinks on; priorGate (check-verify.mjs:184-195) uses existsSync/readFileSync with no lstat, realpath or mode check. Reproduced the judge side: with a -> deep/dir and verify-6.json -> a/b/../../x.json (mode 120000), readFileSync returned deep/x.json and priorGate passed verify_passed and same_code at the new commit. GitHub's docs don't say how a symlink target is resolved, so the prepare half is unconfirmable, not refuted. check-merge.mjs:275-277 flags symlinks as high-risk at merge, which doesn't stop the review pass or Stage move.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:114: when a ticket's records directory reaches 1,000 entries, prepare throws `<ID>'s records directory has N files, more than the gate can list`. Nothing is posted to Linear. The message shows only in the run's stderr and in the `log` job's `sdlc-gate-run` line (reason from main's catch at :265-266). verify-ticket's \"In CI\" says to fix the cause and start the run again, but nothing here says how. Records are append-only under the constitution, so the agent can't delete them, and the only way out would be the owner or a new ticket. The cap now applies to Verify runs too, not only review. Legitimate use will rarely hit it, but the message should name the way out (e.g. 'ask the owner').",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:139: when post refuses a mismatched verify_record, the owner and agent see a bot-posted FAIL comment for that round. It carries the check `judged: No judgment to record: its record read X, not Y, the one prepare checked`, the record isn't committed, the Stage isn't moved, and the run's `reason` names the judged check. That is visible and traceable. Because failed() is called with a null base (:187), the judge's own checks and findings are dropped from the comment, so the owner can't see what the review actually found. The decision text 'Run the gate again at the branch's head' is the only guidance. In the current flow, priorGate with a valid given path always echoes it back, so this path is reached only by tampering or a bug. Acceptable; noted for completeness.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:74: the comment still says 'check-review reads whichever verify-N.json sorts first'. That is no longer true in CI: the judge passes --verify-record (gate-run.yaml review step) and priorGate reads only the given file (check-verify.mjs:186-189). So the odd-name refusal (:75-76) and the 'latest record is round N, not the bot's round M' refusal (:77-78) no longer protect anything check-review reads, yet they still stall a ticket. Round 4's 'leftover stall when a later local Verify follows a bot Verify' therefore remains: a bot pass at round 2 followed by a local verify-3.json makes every CI review refuse at :78. The skill offers no fix for that case, since it only falls back to the local steps when the bot has no passing Verify.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:71: the refusal still says 'run Verify in CI first', but review-ticket SKILL.md:26-28 says that when the bot has no passing Verify the agent should run the local review steps. A CI Verify would also be refused, because the Stage label is Adversarial review, not Verify (:107). This is round 4's contradiction, still open.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:76: round 4's non-canonical-name refusal ('names the gate doesn't write: verify-02.json') still has no allowed fix. Records are append-only, so the agent can't remove the file. With --verify-record in place the check is also unnecessary (see the :74 finding).",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:78: refusal messages are still not actionable (round 4, ~76). The messages at :78 ('latest Verify record is round N, not the gate bot's round M') and :80 ('verify-N.json isn't the record the gate bot posted') say what is wrong but not what the agent may do: re-run Verify in CI after relabelling, take the local route, or ask the owner.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:118: transient GitHub API errors still read as tampering (round 4, ~112). Each verify-N.json fetch uses allowFail, and a 5xx, a rate limit or a file over 1 MB (which comes back without content) becomes null at :119. :80 then refuses with 'verify-N.json isn't the record the gate bot posted', reported as a forgery rather than as 'couldn't read verify-N.json (status)'. Neither the log line nor the agent can tell a retryable failure from tampering.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:185: the failure comment still doesn't name the agent or the run (round 4, ~179). When one reviewer or the judge gives no usable answer, `reviews` exits 1 (:254) with the agent's name only in the judge job's stderr. Post then records `No judgment to record: the judge job ended failure` on Linear, with no agent name and no run URL, and the log line carries the same text.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:254: if any one reviewer fails, every review is discarded and the whole round is spent. Up to N parallel 30-minute agents (gate-run.yaml:199 TIMEOUT=1800, plus an npm install of Claude Code for each agent) are thrown away, and README 'Gates in CI' (README.md:260-284) still doesn't document the review run's cost or duration. Round 4's partial-failure and cost finding is still open.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:231: the judge's verdicts are still matched to findings by position (`judged[i++]`). If the judge drops, merges or reorders one entry, every later blocking finding is left unjudged and check-review fails. That failure is committed as a real FAIL that sends the ticket back to Build, not reported as a judge error (round 4, ~223).",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:23: the CI path still says to use the workflow 'instead of steps 1 to 7 and 9'. That skips step 9's duties on a CI fail: the confirmed findings as build-ticket's work list, and 'after three failed review rounds, set Blocked and tell the owner'. Nothing in CI does them either, so repeated CI review fails never escalate.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/run-agent.sh:33: a missing agent file is still not caught (round 4). If the default branch's config names a scope agent that isn't in `$GATE/agents/`, awk fails on the missing file, and under `set -u` without `-e` the script carries on with an empty agent.md. Claude then runs with no reviewer role and returns a schema-valid `findings` array, which `reviews` accepts as that scope's review.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:270: the wording still says prepare 'checks the Stage is Verify'. For a review run it checks Adversarial review (gate-run.mjs:107). README.md:46 still describes gate-run.yaml as 'the Verify gate run in CI', with no mention of review. Round 4's README wording finding is still open. The new README text at :271-274 on --verify-record is otherwise consistent with the code.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:53: the rule 'no secrets in workflow_call' is still only a comment. The gate-run.test.mjs job test (~:323) checks which secrets each job uses but not that the `on.workflow_call` block declares no `secrets:`, so re-adding a declared-but-unpassed secret, which reads as empty, would pass CI.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:233: after this change, check-review's files() (check-review.mjs:87) and priorGate's same_code use --no-renames, but Verify's own diff file list and check-pr.mjs:138 still use git's default rename detection. A renamed file is listed only under its new path in Verify and PR review, but under both paths in Adversarial review. No legitimate outcome I traced gets worse: review only gains scopes, and lib.mjs:56-60 already used --no-renames. No existing test or doc relies on rename detection, and check-verify.test.mjs:185-190 tests the new behaviour. Still, the stages now see different file lists, which is worth aligning or noting. Local check-review without --verify-record still reads the latest round (check-verify.test.mjs:181), and the local SKILL steps (SKILL.md:42-58) need no change. Verification: gate-run, check-verify and check-review tests pass 39/39 at b50d8b8. The full `npm test` hung in this sandbox, and I stopped it. actionlint v1.7.7 couldn't run offline (GOPROXY=off module lookup failed).",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

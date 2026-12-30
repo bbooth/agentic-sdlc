@@ -1,7 +1,8 @@
 name: Gate run
 
-# The Verify gate in CI, posted as the gate bot (README "Gates in CI").
-# Branch code runs only in `judge`, which holds only the Claude token; the
+# The Verify and Adversarial review gates in CI, posted as the gate bot
+# (README "Gates in CI"). Branch code runs only in Verify's `judge`, which
+# holds only the Claude token (review's agents only read); the
 # bot's and the merge App's keys are in `environment` (default branch only),
 # used by `prepare` and `post`, which run agentic-sdlc at `sdlc-ref` alone.
 on:
@@ -20,7 +21,7 @@ on:
         type: string
         required: true
       stage:
-        description: The gate to run
+        description: The gate to run, verify or adversarial_review
         type: string
         default: verify
       gate-bot:
@@ -49,11 +50,8 @@ on:
         description: The Environment holding CLAUDE_CODE_OAUTH_TOKEN alone, limited to the default branch
         type: string
         default: sdlc-gate-judge
-    secrets:
-      SDLC_GATE_LINEAR_CLIENT_ID: { description: "Don't pass it; it comes from the Environment", required: false }
-      SDLC_GATE_LINEAR_CLIENT_SECRET: { description: "Don't pass it; it comes from the Environment", required: false }
-      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
-      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the judge's Environment", required: false }
+    # No secrets here: the jobs' Environments hold them. A secret declared here and not
+    # passed reads as empty even where the job's Environment has it.
 
 permissions:
   contents: read
@@ -73,6 +71,8 @@ jobs:
       description: ${{ steps.prepare.outputs.description }}
       result: ${{ steps.prepare.outputs.result }}
       reason: ${{ steps.prepare.outputs.reason }}
+      verify-record: ${{ steps.prepare.outputs.verify_record }}
+      verify-json: ${{ steps.prepare.outputs.verify_json }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -104,7 +104,7 @@ jobs:
     environment: ${{ inputs.judge-environment }}
     timeout-minutes: 90
     outputs:
-      record: ${{ steps.gate.outputs.record }}
+      record: ${{ steps.gate.outputs.record || steps.review.outputs.record }}
     env:
       GATE: ${{ github.workspace }}/agentic-sdlc/plugins/sdlc
       WORK: ${{ github.workspace }}/work
@@ -125,13 +125,14 @@ jobs:
         with:
           node-version: 22
       - name: Verifier
+        if: inputs.stage == 'verify'
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           VERSION: ${{ inputs.claude-code-version }}
           MODEL: ${{ inputs.model }}
           ENVIRONMENT: ${{ inputs.judge-environment }}
           TICKET: ${{ inputs.ticket }}
-          BASE: origin/${{ needs.prepare.outputs.default-branch }}
+          BASE: refs/remotes/origin/${{ needs.prepare.outputs.default-branch }}
           DESCRIPTION: ${{ needs.prepare.outputs.description }}
         run: |
           mkdir -p "$WORK"
@@ -144,6 +145,7 @@ jobs:
           bash "$GATE/bin/run-agent.sh" project "$GATE/agents/verifier.md" "$WORK/answer.json"
       # The gate, by the default branch's config. No usable answer, no record: post says so.
       - name: Verify gate
+        if: inputs.stage == 'verify'
         id: gate
         working-directory: project
         env:
@@ -153,7 +155,7 @@ jobs:
           CRITERIA: ${{ needs.prepare.outputs.criteria }}
           DEFAULT: ${{ needs.prepare.outputs.default-branch }}
         run: |
-          git show "origin/$DEFAULT:.sdlc/config.json" > "$WORK/config.json"
+          git show "refs/remotes/origin/$DEFAULT:.sdlc/config.json" > "$WORK/config.json"
           if ! node -e 'const a = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); if (!a.structured_output) process.exit(1); require("fs").writeFileSync(process.argv[2], JSON.stringify(a.structured_output))' "$WORK/answer.json" "$WORK/verification.json"; then
             echo "The verifier gave no usable answer: nothing to judge."
             exit 1
@@ -163,10 +165,67 @@ jobs:
           # code can bend this job), and only its own 0 or 1 is a judgment.
           set +e
           SDLC_CONFIG="$WORK/config.json" env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
-            --verification "$WORK/verification.json" --base "origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
+            --verification "$WORK/verification.json" --base "refs/remotes/origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Verify gate exited $code."
+          if [ "$code" -gt 1 ] || ! node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$WORK/record.json"; then exit 1; fi
+          echo "record=$(base64 -w0 "$WORK/record.json")" >> "$GITHUB_OUTPUT"
+      # Reviewers and the finding judge get Read, Grep and Glob alone: nothing here runs the
+      # branch's code. They read the diff and the project's rules from the default branch.
+      - name: Reviewers, finding judge and gate
+        if: inputs.stage == 'adversarial_review'
+        id: review
+        working-directory: project
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          VERSION: ${{ inputs.claude-code-version }}
+          MODEL: ${{ inputs.model }}
+          ENVIRONMENT: ${{ inputs.judge-environment }}
+          TICKET: ${{ inputs.ticket }}
+          BRANCH: ${{ inputs.branch }}
+          ROUND: ${{ needs.prepare.outputs.round }}
+          DEFAULT: ${{ needs.prepare.outputs.default-branch }}
+          DESCRIPTION: ${{ needs.prepare.outputs.description }}
+          VERIFY_RECORD: ${{ needs.prepare.outputs.verify-record }}
+          VERIFY_JSON: ${{ needs.prepare.outputs.verify-json }}
+        run: |
+          # A full ref: a branch's tag named origin/<default> can't stand in for the base.
+          CTX=$WORK/ctx BASE="refs/remotes/origin/$DEFAULT"
+          mkdir -p "$CTX"
+          git show "$BASE:.sdlc/config.json" > "$WORK/config.json"
+          # Every change as text: the branch's .gitattributes can't hide one from the reviewers.
+          git diff --text --no-textconv --no-ext-diff "$BASE...HEAD" > "$CTX/diff.patch"
+          mapfile -t md < <(git ls-tree -r --name-only "$BASE" | grep -E '(^|/)CLAUDE\.md$')
+          git archive "$BASE" .sdlc "${md[@]}" | tar -x -C "$CTX" --exclude=.sdlc/records
+          SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --scopes --base "$BASE" > "$WORK/scopes.json"
+          export TOOLS=Read,Grep,Glob ADD_DIR="$GATE $PWD" TIMEOUT=1800 MAX_TURNS=100
+          SCHEMA=$(cat "$GATE/schema/review-answer.schema.json")
+          ABOUT="Base: $BASE. Plugin root: $GATE. You have no Bash. You start in $CTX: the diff ($BASE...HEAD) is diff.patch, and the project's CLAUDE.md files and .sdlc rules and agent additions there are $DEFAULT's (read those, not the checkout's, which the branch can change). The branch's code is checked out at $PWD: give Grep and Glob that path to search it, and read the diff for the branch's own changes to those rules. Reply with your array as findings. Ticket $TICKET:
+
+          $(printf %s "$DESCRIPTION" | base64 -d)"
+          export SCHEMA
+          # shellcheck disable=SC2016 # JavaScript's template literal, not the shell's.
+          mapfile -t scopes < <(node -e 'for (const s of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`${s.scope} ${s.agent}`)' "$WORK/scopes.json")
+          for s in "${scopes[@]}"; do
+            AGENT_NAME=${s#* } PROMPT="Review ticket $TICKET for ${s% *}. $ABOUT" bash "$GATE/bin/run-agent.sh" "$CTX" "$GATE/agents/${s#* }.md" "$WORK/review-${s% *}.json" &
+          done
+          wait
+          node "$GATE/bin/gate-run.mjs" blocking "$WORK" > "$WORK/blocking.json"
+          if [ "$(cat "$WORK/blocking.json")" != "[]" ]; then
+            AGENT_NAME=finding-judge PROMPT="Judge these blocking findings; you can't run tests here, so refute only by reading: $(cat "$WORK/blocking.json"). $ABOUT" \
+              bash "$GATE/bin/run-agent.sh" "$CTX" "$GATE/agents/finding-judge.md" "$WORK/judge.json"
+          fi
+          # The Verify record as the gate bot posted it: the branch's copy could be forged or a link.
+          printf %s "$VERIFY_JSON" | base64 -d > "$WORK/verify.json"
+          # An agent with no usable answer fails the job, as Verify's does: no record to commit.
+          node "$GATE/bin/gate-run.mjs" reviews "$WORK" "$(git rev-parse HEAD)" > "$WORK/reviews.json"
+          set +e
+          SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --ticket "$TICKET" --reviews "$WORK/reviews.json" \
+            --base "$BASE" --branch "$BRANCH" --round "$ROUND" --verify-record "$VERIFY_RECORD" --verify-json "$WORK/verify.json" > "$WORK/record.json"
+          code=$?
+          set -e
+          echo "The Adversarial review gate exited $code."
           if [ "$code" -gt 1 ] || ! node -e 'JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))' "$WORK/record.json"; then exit 1; fi
           echo "record=$(base64 -w0 "$WORK/record.json")" >> "$GITHUB_OUTPUT"
 
@@ -202,6 +261,7 @@ jobs:
           STAGE: ${{ inputs.stage }}
           HEAD: ${{ needs.prepare.outputs.head }}
           ROUND: ${{ needs.prepare.outputs.round }}
+          VERIFY_RECORD: ${{ needs.prepare.outputs.verify-record }}
           RECORD: ${{ needs.judge.outputs.record }}
           JUDGE: ${{ needs.judge.result }}
           GATE_BOT: ${{ inputs.gate-bot }}

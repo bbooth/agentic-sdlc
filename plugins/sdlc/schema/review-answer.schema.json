@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "required": ["findings"],
+  "properties": {
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["severity", "summary"],
+        "properties": {
+          "severity": { "enum": ["blocking", "minor"] },
+          "summary": { "type": "string" },
+          "judged": { "enum": ["confirmed", "refuted"] },
+          "reason": { "type": "string" }
+        }
+      }
+    }
+  }
+}

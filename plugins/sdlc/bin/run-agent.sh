@@ -4,8 +4,8 @@
 # Runs in <dir> with the Claude token, PATH and an empty HOME, nothing
 # else. TOOLS are its tools (Read,Grep,Glob by default); with no ALLOWED
 # allow rules a read outside <dir> is denied, and ALLOWED (e.g. Bash)
-# lets those run without asking. ADD_DIR gives it one more readable
-# directory. PROMPT and SCHEMA (a JSON Schema) are required; the answer is
+# lets those run without asking. ADD_DIR gives it more readable
+# directories (space-separated). PROMPT and SCHEMA (a JSON Schema) are required; the answer is
 # Claude Code's JSON result, its structured_output the agent's reply.
 # It never fails: whoever reads the answer judges what it left, and it
 # prints nothing of the answer. CLAUDE_BIN names a claude to run (tests);
@@ -33,7 +33,7 @@ mkdir "$tmp/home"
 awk 'n>=2 {print} /^---$/ {n++}' "$agent" > "$tmp/agent.md"
 extra=()
 if [ -n "${ALLOWED:-}" ]; then extra+=(--allowedTools "$ALLOWED"); fi
-if [ -n "${ADD_DIR:-}" ]; then extra+=(--add-dir "$ADD_DIR"); fi
+for d in ${ADD_DIR:-}; do extra+=(--add-dir "$d"); done
 if [ -n "${MODEL:-}" ]; then extra+=(--model "$MODEL"); fi
 (cd "$dir" && env -i PATH="$PATH" HOME="$tmp/home" CLAUDE_CODE_OAUTH_TOKEN="$CLAUDE_CODE_OAUTH_TOKEN" \
   timeout "${TIMEOUT:-900}" "$claude" -p "${PROMPT:?}" \
