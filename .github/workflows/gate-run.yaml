@@ -196,7 +196,8 @@ jobs:
           git show "$BASE:.sdlc/config.json" > "$WORK/config.json"
           # Every change as text: the branch's .gitattributes can't hide one from the reviewers.
           git diff --text --no-textconv --no-ext-diff "$BASE...HEAD" > "$CTX/diff.patch"
-          git archive "$BASE" .sdlc $(git ls-tree -r --name-only "$BASE" | grep -E '(^|/)CLAUDE\.md$') | tar -x -C "$CTX" --exclude=.sdlc/records
+          mapfile -t md < <(git ls-tree -r --name-only "$BASE" | grep -E '(^|/)CLAUDE\.md$')
+          git archive "$BASE" .sdlc "${md[@]}" | tar -x -C "$CTX" --exclude=.sdlc/records
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --scopes --base "$BASE" > "$WORK/scopes.json"
           export TOOLS=Read,Grep,Glob ADD_DIR="$GATE $PWD" TIMEOUT=1800 MAX_TURNS=100
           SCHEMA=$(cat "$GATE/schema/review-answer.schema.json")
@@ -204,6 +205,7 @@ jobs:
 
           $(printf %s "$DESCRIPTION" | base64 -d)"
           export SCHEMA
+          # shellcheck disable=SC2016 # JavaScript's template literal, not the shell's.
           mapfile -t scopes < <(node -e 'for (const s of JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"))) console.log(`${s.scope} ${s.agent}`)' "$WORK/scopes.json")
           for s in "${scopes[@]}"; do
             AGENT_NAME=${s#* } PROMPT="Review ticket $TICKET for ${s% *}. $ABOUT" bash "$GATE/bin/run-agent.sh" "$CTX" "$GATE/agents/${s#* }.md" "$WORK/review-${s% *}.json" &
