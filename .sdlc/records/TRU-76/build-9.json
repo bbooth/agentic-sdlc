@@ -1,0 +1,172 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-76",
+  "round": 9,
+  "result": "pass",
+  "recorded_at": "2026-12-30T06:26:18.635Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "803f749"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-76-ci-review"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "33 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "336 lines changed, counting 169 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 803f749"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "20 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:64: unverified() checked only that the bot's latest Verify comment passed, not that it is the branch's latest Verify record, which check-review's priorGate reads, so a locally made verify-N.json committed after the bot's pass would be reviewed as verified. Fixed: the branch's highest verify-N.json round must equal the bot's latest passing round; tests cover a later unposted record and no record."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:196: reviewers read the branch's CLAUDE.md files, which the branch can rewrite. Fixed: every CLAUDE.md from the default branch goes into $CTX with its .sdlc, and the prompt points the agents there."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:231: the scopes test calls blocking(), reviews() and reviewChecks() directly; the workflow's shell glue (scope loop, review-<scope>.json names, judge skipped on [], check-review call) has no test and shows only in a live dispatch. It was run once by hand with a fake claude (CLAUDE_BIN) and produced a record; the live dispatch is in the Outcome check."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:51-55 (found live after TRU-75 merged): the four secrets declared under workflow_call and never passed read as empty in prepare, though the owner put them in the sdlc-gates Environment (runs 52431957556, 52436193763: LINEAR_CLIENT_ID, LINEAR_CLIENT_SECRET, MERGE_APP_KEY all blank), so no gate run can post. Fixed: no secrets declared; each job reads its Environment's. Confirmed only by the next live run from main; auto-merge.yaml has the same declarations (TRU-130)."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:189 (Adversarial review round 1): a bare origin/$DEFAULT resolves to a pushed tag named origin/main, so review read the branch's config and an empty diff. Fixed: refs/remotes/origin/$DEFAULT in both stages (config, diff, --base, the verifier's prompt); a test forbids a bare origin/$ in the judge job. auto-merge.mjs:359 has the same read: TRU-131."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:192 (Adversarial review round 1): the diff obeyed the branch's .gitattributes, so '* -diff' blinded the reviewers. Fixed: git diff --text --no-textconv --no-ext-diff; a test pins it."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:194 (Adversarial review round 1): a reviewer or judge with no usable answer produced a failing record that was committed and moved the ticket to Build. Fixed: reviews exits 1 naming the agents with no usable answer (the judge only when there are blocking findings), so the job fails and post records it uncommitted, as Verify does; tested, and run by hand with a fake claude."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:96 (Adversarial review round 1): the project check compares Linear project names, and agentic-sdlc and sdlc-board share 'SDLC board', so a sdlc-board ticket passes it on an agentic-sdlc branch (the branch must still name the ticket)."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:69 (Adversarial review round 2): unverified() matched only the Verify round number, so a branch could edit verify-2.json's inputs.commit to new code and check-review would pass verify_passed and same_code. Fixed: prepare reads the branch's verify-N.json at the head and requires it to equal the record block in the bot's latest passing Verify comment, at a full 40-hex commit; tests cover an edited copy and a short commit."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:211 (Adversarial review round 2): the review agents started in the branch checkout, so relative .sdlc/agents and CLAUDE.md paths read branch files. Fixed: they start in $CTX (the default branch's rules) with the checkout added read-only; a test pins it."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:93 (Adversarial review round 2): prepare read the config at ?ref=<default>, which a tag of that name could shadow. Fixed: ?ref=refs/heads/<default>."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:223 (Verify round 3): the short-commit case gave a branch file different from the posted record, so the equality check refused it first and deleting the 40-hex check at gate-run.mjs:73 left the test green. Fixed: the branch file equals the posted short-commit record; mutation-checked (the test fails without the 40-hex check). Also: ADD_DIR pinned to \"$GATE $PWD\", every script the review step runs pinned to $GATE, the bare-base guard catches BASE=origin/$, reviews' exit 1 tested through the CLI, and the scope test builds its required scopes inline (passes under agentic-sdlc's config too)."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:70 (Adversarial review round 3): a forged zero-padded verify-07.json beside the real verify-7.json passed prepare (Number() of the round, equality on verify-<round>.json only) while check-review's priorGate read the forged one first. Fixed: prepare refuses any verify-* record name the gate doesn't write (verify-<n>.json, no leading zero), so the judged head holds one Verify record per round; tested with verify-02.json."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:21 (Adversarial review round 3): a ticket verified locally stalled in Adversarial review, since CI review needs the bot's Verify. Fixed: the skill says to run the local steps when prepare refuses for that reason, and only the owner merges such a ticket."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:206 (Adversarial review round 3): starting in $CTX, Grep and Glob missed the branch's code, and the judge checked rule-file findings against the default branch's copy. Fixed: the prompt tells the agents to search $PWD and to read the diff for the branch's own changes to those rules."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:106 (Adversarial review round 4): the contents API lists at most 1,000 files, so filler hid a forged verify-99.json from prepare while check-review's priorGate picked it. Fixed at the root: prepare outputs the Verify record it checked against the bot's comment (verify_record), the judge passes it to check-review --verify-record and priorGate reads that file only, and post refuses a review record whose inputs.verify_record differs; prepare also refuses a records directory of 1,000 files or more. Tests cover each; mutation-checked."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:186 (Adversarial review round 4): git diff --name-only followed renames, so git mv src/x.js .sdlc/records/T/x.js read as only records changed (same_code passed); check-review's scope diff had the same blind spot. Fixed: --no-renames in both, so the source path counts; a git test moves code into the records and same_code fails."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:117 (Adversarial review round 5): prepare didn't check verify-N.json was a regular file and priorGate's readFileSync follows symlinks, so a linked verify record (verify-6.json -> a/b/../../x.json with a -> deep/dir) made the judge read a forged record. Fixed: review never reads the Verify record from the branch: prepare outputs the bot's posted record (verify_json), the judge passes it to check-review --verify-json and priorGate judges it; post still refuses another verify_record. The branch-record refusals (odd names, latest round, equality) are gone with the reads. A git test links the branch's verify-2.json to a forged record and the given one is judged; mutation-checked."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-verify.test.mjs:182 (Verify round 6): the canonical-name case couldn't fail and no test gave a named record that isn't a pass. Fixed with the rewrite: the test judges a given failing record and checks its detail. Still open: check-review's scope diff --no-renames (check-review.mjs:87) has no test of its own."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:192 (CI on PR #38): actionlint's shellcheck failed the review step: SC2046 on the unquoted CLAUDE.md list passed to git archive, SC2016 on node -e's template literal. The Build gate's actionlint had no shellcheck in the cloud, so it passed. Fixed: the list goes through mapfile and \"${md[@]}\"; SC2016 is disabled for that line with its reason. Checked with actionlint and shellcheck 0.12.0, which passes gate-run.yaml (it also flags SC2337 in rollout-watch.yaml:79, untouched here, which the CI's older shellcheck doesn't)."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
