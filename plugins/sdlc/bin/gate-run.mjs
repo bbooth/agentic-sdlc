@@ -60,24 +60,17 @@ export function nextRound({ comments, bot, records, stage }) {
   return Math.max(0, ...posted, ...kept) + 1;
 }
 
-// Review needs the gate bot's latest Verify to be a pass, at a full commit, and to be the
-// branch's latest Verify record, the one check-review reads, as the bot posted it; else why not.
 const botVerify = (comments, bot) => gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round)[0];
-// The Verify record review must read: the one prepare checked against the gate bot's comment.
+// The Verify record review must read: the one the gate bot posted, named as the branch would hold it.
 export const verifyRecordOf = (ticket, comments, bot) => `.sdlc/records/${ticket}/verify-${botVerify(comments, bot).round}.json`;
 
-export function unverified(comments, bot, records = [], read = () => null) {
-  const mine = [botVerify(comments, bot)].filter(Boolean);
-  if (!mine.length) return 'the gate bot has posted no Verify result: run Verify in CI first';
-  const [v] = mine;
+// Review needs the gate bot's latest Verify to be a pass at a full commit; else why not.
+// Review reads that record from the bot's comment, never the branch's copy.
+export function unverified(comments, bot) {
+  const v = botVerify(comments, bot);
+  if (!v) return 'the gate bot has posted no Verify result: run Verify in CI first';
   if (v.result !== 'pass') return `the gate bot's latest Verify (round ${v.round}) failed`;
-  // check-review reads whichever verify-N.json sorts first: only canonical names, one per round.
-  const odd = records.filter((f) => /^verify-/.test(f) && !/^verify-[1-9]\d*\.json$/.test(f));
-  if (odd.length) return `the branch has Verify records with names the gate doesn't write: ${odd.join(', ')}`;
-  const kept = Math.max(0, ...records.map((f) => Number(f.match(/^verify-(\d+)\.json$/)?.[1] ?? 0)));
-  if (kept !== v.round) return `the branch's latest Verify record is round ${kept}, not the gate bot's round ${v.round}`;
-  const file = read(`verify-${v.round}.json`);
-  if (!/^[0-9a-f]{40}$/.test(String(v.commit)) || !v.record || JSON.stringify(file) !== JSON.stringify(v.record)) return `the branch's verify-${v.round}.json isn't the record the gate bot posted`;
+  if (!/^[0-9a-f]{40}$/.test(String(v.commit)) || !v.record) return `the gate bot's Verify round ${v.round} doesn't name a full commit`;
   return null;
 }
 
@@ -112,17 +105,13 @@ async function prepare() {
   const records = listed.ok ? listed.json.map((f) => f.name) : [];
   // GitHub lists at most 1,000 files in a directory: past that, a record could hide.
   if (records.length >= 1000) throw new Error(`${ticket}'s records directory has ${records.length} files, more than the gate can list`);
-  const files = {};
-  if (stage === 'adversarial_review') {
-    for (const name of records.filter((f) => /^verify-\d+\.json$/.test(f))) {
-      const got = await gh(`/contents/.sdlc/records/${encodeURIComponent(ticket)}/${name}?ref=${head}`, { allowFail: true });
-      try { files[name] = JSON.parse(Buffer.from(got.json.content, 'base64').toString('utf8')); } catch { files[name] = null; }
-    }
-  }
-  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id, records, (f) => files[f] ?? null);
+  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id);
   if (why) throw new Error(`${ticket}: ${why}`);
   const round = nextRound({ comments: issue.comments, bot: viewer.id, records, stage });
-  if (stage === 'adversarial_review') output('verify_record', verifyRecordOf(ticket, issue.comments, viewer.id));
+  if (stage === 'adversarial_review') {
+    output('verify_record', verifyRecordOf(ticket, issue.comments, viewer.id));
+    output('verify_json', b64(JSON.stringify(botVerify(issue.comments, viewer.id).record)));
+  }
   for (const [k, v] of Object.entries({ head, round, criteria: criteria.join(','), default_branch: repo.default_branch, description: b64(issue.description ?? '') })) output(k, v);
   console.log(`${STAGE_TITLES[stage]} round ${round} of ${ticket} at ${head}${criteria.length ? ` (${criteria.join(', ')})` : ''}`);
   return 0;

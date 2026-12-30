@@ -217,14 +217,8 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
     [[], /TRU-9: the gate bot has posted no Verify result: run Verify in CI first/],
     [[by('pass', 2, 'owner')], /no Verify result/],
     [[by('pass', 1), by('fail', 2), by('pass', 3, 'owner')], /the gate bot's latest Verify \(round 2\) failed/],
-    // A Verify record the bot never posted, committed after its pass.
-    [[by('pass', 2)], /the branch's latest Verify record is round 3, not the gate bot's round 2/, ['verify-2.json', 'verify-3.json']],
-    [[by('pass', 2)], /latest Verify record is round 0/, []],
-    // A forged zero-padded copy that check-review would read first.
-    [[by('pass', 2, BOT, passed)], /names the gate doesn't write: verify-02\.json/, ['verify-02.json', 'verify-2.json'], { 'verify-2.json': passed }],
-    // The branch's copy edited after the bot posted it (e.g. its commit moved to new code), or at a short commit.
-    [[by('pass', 2, BOT, passed)], /verify-2\.json isn't the record the gate bot posted/, undefined, { 'verify-2.json': { ...passed, inputs: { ...passed.inputs, commit: OTHER } } }],
-    [[by('pass', 2, BOT, short)], /isn't the record the gate bot posted/, undefined, { 'verify-2.json': short }],
+    // A pass at a short commit, which a commit ground out for other code could match.
+    [[by('pass', 2, BOT, short)], /Verify round 2 doesn't name a full commit/],
     // Filler past GitHub's 1,000-file listing could hide a forged later round.
     [[by('pass', 2, BOT, passed)], /has 1001 files, more than the gate can list/, ['verify-2.json', ...Array.from({ length: 1000 }, (_, i) => `f${i}.txt`)]],
   ]) {
@@ -234,13 +228,15 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
     assert.equal(r.code, 2);
     assert.match(r.stderr, why);
   }
-  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2, BOT, passed)], description: 'no covers', records: ['verify-1.json', 'verify-2.json'], files: { 'verify-2.json': passed } });
+  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2, BOT, passed)], description: 'no covers', records: ['verify-1.json', 'verify-02.json', 'verify-9.json'], files: { 'verify-2.json': { ...passed, result: 'fail' } } });
   const r = await run('prepare', api, { STAGE: 'adversarial_review' });
   api.server.close();
   assert.equal(r.code, 0, r.stderr);
   assert.equal(r.outputs.round, '1');
   assert.equal(r.outputs.criteria, '');
   assert.equal(r.outputs.verify_record, '.sdlc/records/TRU-9/verify-2.json');
+  // The record review reads is the bot's, whatever the branch holds.
+  assert.deepEqual(JSON.parse(Buffer.from(r.outputs.verify_json, 'base64').toString()), passed);
 });
 
 test('every scope\'s reviews reach the checker, with the judge\'s word on each blocking finding', () => {
@@ -343,7 +339,8 @@ test('only the judge job runs the branch, and it holds no secret but the Claude 
   const review = jobs.judge.slice(jobs.judge.indexOf('- name: Reviewers'));
   assert.match(review, /export TOOLS=Read,Grep,Glob ADD_DIR="\$GATE \$PWD" /);
   // check-review reads the Verify record prepare checked, not one it picks itself.
-  assert.match(review, /check-review\.mjs" --ticket .*\n.* --verify-record "\$VERIFY_RECORD" > /);
+  assert.match(review, /check-review\.mjs" --ticket .*\n.* --verify-record "\$VERIFY_RECORD" --verify-json "\$WORK\/verify\.json" > /);
+  assert.match(review, /printf %s "\$VERIFY_JSON" \| base64 -d > "\$WORK\/verify\.json"/);
   assert.match(jobs.post, /VERIFY_RECORD: \$\{\{ needs\.prepare\.outputs\.verify-record \}\}/);
   // Every script it runs is agentic-sdlc's, never the branch's.
   for (const m of review.matchAll(/(?:node|bash) "?([^ "]+)/g)) assert.match(m[1], /^(\$GATE\/|-e$)/, m[0]);

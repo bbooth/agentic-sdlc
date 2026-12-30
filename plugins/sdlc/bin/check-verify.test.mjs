@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, renameSync, utimesSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, renameSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -160,31 +160,35 @@ test('only reports written during the run count', () => {
   assert.deepEqual(freshReports(join(dir, 'missing'), since), []);
 });
 
-test('the prior record read is the one named, and a file moved into the records is a code change', () => {
+test('the prior record given is the one judged, whatever the branch holds, and a file moved into the records is a code change', () => {
   const dir = mkdtempSync(join(tmpdir(), 'gate-run-prior-'));
   const g = (...a) => execFileSync('git', ['-C', dir, ...a], { encoding: 'utf8' }).trim();
   g('init', '-q'); g('config', 'user.email', 't@t'); g('config', 'user.name', 't');
   writeFileSync(join(dir, 'x.js'), 'code\n');
   g('add', '.'); g('commit', '-qm', 'code');
   const at = g('rev-parse', 'HEAD');
-  const rec = (result) => JSON.stringify({ result, inputs: { commit: at } });
-  mkdirSync(join(dir, '.sdlc/records/T-1'), { recursive: true });
-  writeFileSync(join(dir, '.sdlc/records/T-1/verify-2.json'), rec('pass'));
-  writeFileSync(join(dir, '.sdlc/records/T-1/verify-99.json'), rec('fail'));
+  const rec = (result, commit = at) => ({ result, inputs: { commit } });
+  // The branch's copy is forged: a link to another record.
+  mkdirSync(join(dir, '.sdlc/records/T-1/deep'), { recursive: true });
+  writeFileSync(join(dir, '.sdlc/records/T-1/deep/forged.json'), JSON.stringify(rec('fail')));
+  symlinkSync('deep/forged.json', join(dir, '.sdlc/records/T-1/verify-2.json'));
   g('add', '.'); g('commit', '-qm', 'records');
+  const file = '.sdlc/records/T-1/verify-2.json';
   const cwd = process.cwd();
   process.chdir(dir);
   try {
-    const named = priorGate(dir, 'T-1', 'verify', 'Verify', '.sdlc/records/T-1/verify-2.json');
-    assert.equal(named.file, '.sdlc/records/T-1/verify-2.json');
-    assert.deepEqual(named.checks.map((c) => c.pass), [true, true]);
-    assert.equal(priorGate(dir, 'T-1', 'verify', 'Verify').file, '.sdlc/records/T-1/verify-99.json');
-    for (const given of ['.sdlc/records/T-1/verify-3.json', '.sdlc/records/T-1/verify-02.json', 'x.js']) {
-      assert.deepEqual(priorGate(dir, 'T-1', 'verify', 'Verify', given).checks.map((c) => c.pass), [false], given);
-    }
+    const named = priorGate(dir, 'T-1', 'verify', 'Verify', { file, record: rec('pass') });
+    assert.equal(named.file, file);
+    assert.deepEqual(named.checks.map((c) => [c.name, c.pass]), [['verify_passed', true], ['same_code', true]]);
+    assert.match(named.checks[0].detail, new RegExp(`pass at ${at}`));
+    const failing = priorGate(dir, 'T-1', 'verify', 'Verify', { file, record: rec('fail') });
+    assert.equal(failing.checks[0].pass, false);
+    assert.match(failing.checks[0].detail, /says fail/);
+    // Locally, the branch's own latest record is read.
+    assert.match(priorGate(dir, 'T-1', 'verify', 'Verify').checks[0].detail, /says fail/);
     renameSync(join(dir, 'x.js'), join(dir, '.sdlc/records/T-1/x.js'));
     g('add', '-A'); g('commit', '-qm', 'move code into the records');
-    const moved = priorGate(dir, 'T-1', 'verify', 'Verify', '.sdlc/records/T-1/verify-2.json').checks.find((c) => c.name === 'same_code');
+    const moved = priorGate(dir, 'T-1', 'verify', 'Verify', { file, record: rec('pass', g('rev-parse', 'HEAD~1')) }).checks.find((c) => c.name === 'same_code');
     assert.equal(moved.pass, false);
     assert.match(moved.detail, /x\.js/);
   } finally {

@@ -72,6 +72,7 @@ jobs:
       result: ${{ steps.prepare.outputs.result }}
       reason: ${{ steps.prepare.outputs.reason }}
       verify-record: ${{ steps.prepare.outputs.verify_record }}
+      verify-json: ${{ steps.prepare.outputs.verify_json }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -187,6 +188,7 @@ jobs:
           DEFAULT: ${{ needs.prepare.outputs.default-branch }}
           DESCRIPTION: ${{ needs.prepare.outputs.description }}
           VERIFY_RECORD: ${{ needs.prepare.outputs.verify-record }}
+          VERIFY_JSON: ${{ needs.prepare.outputs.verify-json }}
         run: |
           # A full ref: a branch's tag named origin/<default> can't stand in for the base.
           CTX=$WORK/ctx BASE="refs/remotes/origin/$DEFAULT"
@@ -212,11 +214,13 @@ jobs:
             AGENT_NAME=finding-judge PROMPT="Judge these blocking findings; you can't run tests here, so refute only by reading: $(cat "$WORK/blocking.json"). $ABOUT" \
               bash "$GATE/bin/run-agent.sh" "$CTX" "$GATE/agents/finding-judge.md" "$WORK/judge.json"
           fi
+          # The Verify record as the gate bot posted it: the branch's copy could be forged or a link.
+          printf %s "$VERIFY_JSON" | base64 -d > "$WORK/verify.json"
           # An agent with no usable answer fails the job, as Verify's does: no record to commit.
           node "$GATE/bin/gate-run.mjs" reviews "$WORK" "$(git rev-parse HEAD)" > "$WORK/reviews.json"
           set +e
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --ticket "$TICKET" --reviews "$WORK/reviews.json" \
-            --base "$BASE" --branch "$BRANCH" --round "$ROUND" --verify-record "$VERIFY_RECORD" > "$WORK/record.json"
+            --base "$BASE" --branch "$BRANCH" --round "$ROUND" --verify-record "$VERIFY_RECORD" --verify-json "$WORK/verify.json" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Adversarial review gate exited $code."

@@ -269,9 +269,9 @@ branch, in the Actions tab or with
 tickets in the default branch config's `tracker.project`.
 `prepare` reads the branch's head, checks the Stage is Verify and takes
 the next round past the branch's records and the bot's results; review
-also needs the bot's latest Verify to be a pass, and the branch's copy of
-that record to match the bot's comment; `check-review.mjs` reads that record
-(`--verify-record`) and no other. `judge`,
+also needs the bot's latest Verify to be a pass at a full commit, and
+`check-review.mjs` reads that record from the bot's comment
+(`--verify-json`), never the branch's copy. `judge`,
 the only job that runs branch code, holding only the Claude token, runs
 the verifier and `check-verify.mjs` with the default branch's config. For
 review it runs each scope's reviewer and the finding judge with Read, Grep
