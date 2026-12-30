@@ -1,0 +1,105 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-136",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-30T19:11:18.760Z",
+  "inputs": {
+    "branch": "fix/tru-136-pass-secrets",
+    "commit": "1aba9af608cae0350ad3b16b8ceb44024229b120",
+    "build_record": ".sdlc/records/TRU-136/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-136/build-1.json says pass at f3fef71"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since f3fef71"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1aba9af608cae0350ad3b16b8ceb44024229b120"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 1aba9af608cae0350ad3b16b8ceb44024229b120"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "3 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:every secret a reusable workflow reads is declared, the keys required, and this repo\\'s callers pass each by name passed: node --test --test-name-pattern=every.secret.a.reusable.workflow.reads.is.declared plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:every secret a reusable workflow reads is declared, the keys required, and this repo\\'s callers pass each by name passed: node --test --test-name-pattern=every.secret.a.reusable.workflow.reads.is.declared plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "2 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:372: the test checks only that a caller passes every required key, not that it passes nothing undeclared. In a scratch worktree, adding 'SDLC_FOO: ${{ secrets.SDLC_FOO }}' to self-auto-merge.yaml still passed the test, though GitHub rejects an undeclared secret at startup. actionlint catches this only for the local ./ caller; the pinned remote caller (84c7fcc) was checked by hand alone."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:216: AC-2's README part (setup steps pass the keys by name) is checked by inspection only. No test reads the README, so a later edit could bring back the 'Don't pass it' wording without failing anything."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/gate-run.test.mjs:every secret a reusable workflow reads is declared, the keys required, and this repo\\'s callers pass each by name: pass 1 fail 0 at 1aba9af. With origin/main's .github/workflows and templates checked out in a scratch worktree it fails ('gate-run.yaml reads SDLC_GATE_LINEAR_CLIENT_ID without declaring it'). It also fails on each mutation: an undeclared read, required: true dropped or set to false",
+    "AC-1 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: pass 1 fail 0. Fails when MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }} is added to the judge job's Verifier env",
+    "AC-1 inspection .github/workflows/gate-run.yaml:53-59, .github/workflows/auto-merge.yaml:54-61: The secrets declared match grep secrets\\. under jobs:. The judge job (lines 106-236) reads only CLAUDE_CODE_OAUTH_TOKEN (lines 135 and 186)",
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:every secret a reusable workflow reads is declared, the keys required, and this repo\\'s callers pass each by name: pass 1 fail 0. Fails when a key is dropped from either self caller ('self-gate-run.yaml passes SDLC_GATE_LINEAR_CLIENT_SECRET', 'self-auto-merge.yaml passes CLAUDE_CODE_OAUTH_TOKEN'), when either caller uses secrets: inherit, and when a key is dropped from the template",
+    "AC-2 inspection git show 84c7fcc:.github/workflows/auto-merge.yaml (on.workflow_call.secrets): Declares SDLC_MERGE_APP_KEY, CLAUDE_CODE_OAUTH_TOKEN (required: false) and linear-api-key: every key self-auto-merge.yaml passes",
+    "AC-2 inspection README.md:216-219, 252-253, 305-306: The setup steps and the upgrade note say to pass the keys by name. No inherit anywhere in the README, the templates or .github/workflows"
+  ]
+}

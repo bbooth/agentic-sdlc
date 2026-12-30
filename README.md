@@ -213,7 +213,10 @@ To opt a repo in:
    the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
    App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
    Never make those two repository secrets: any branch's workflow can read
-   those. Private repos need a paid plan for this.
+   those. Private repos need a paid plan for this. The caller passes both by
+   name (`SDLC_MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}`), as the
+   template does: GitHub gives a reusable workflow an Environment's secret
+   only when its caller passes it, and the job's Environment supplies the value.
 3. Close the default branch to agents: a ruleset that needs the owner's
    review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
    agents merge. Make the merge App that ruleset's one bypass actor, or
@@ -246,6 +249,8 @@ A run cancelled after it asked the assessor leaves that change to you once it's 
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
+Callers moving their pin past required keys: pass `SDLC_MERGE_APP_KEY` and
+`CLAUDE_CODE_OAUTH_TOKEN` by name, or the run fails at the start.
 Callers of a repo that ships moving past `rollout-workflow`: add it, or nothing merges.
 Moving past the App-made records: grant the App step 1's permissions first.
 Moving past change and spec holds: an open PR held before then is decided
@@ -297,6 +302,8 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
    `CLAUDE_CODE_OAUTH_TOKEN` alone: the judge runs branch code, which can
    read every secret its job has. Never make any of these repository
    secrets, which any branch's workflow can read.
+3. The caller passes all four by name, as `self-gate-run.yaml` does; one
+   left out fails the run at the start.
 
 `prepare` and `post` run on GitHub's runners, never one the judge used;
 the judge runs on the caller's runner with what it has installed, and what
