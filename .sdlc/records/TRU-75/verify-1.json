@@ -1,0 +1,133 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-75",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-08T05:17:01.775Z",
+  "inputs": {
+    "branch": "feat/tru-75-ci-verify",
+    "commit": "ed7f82fe901b8fb75bb713481242677b89f9222c",
+    "build_record": ".sdlc/records/TRU-75/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-75/build-1.json says pass at c9c0cf2"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since c9c0cf2"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at ed7f82fe901b8fb75bb713481242677b89f9222c"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged ed7f82fe901b8fb75bb713481242677b89f9222c"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-2, AC-4, AC-5, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-2 is unverified (The tests cover the steps that run agentic-sdlc's code. prepare reads the head, picks the round and checks the Stage label. post commits the judge's record with the App token: one commit whose parent is the judged head, then a ref PATCH with force:false. It then posts comment(record) with the bot key and moves the Stage label, for both a pass and a fail. A failed or cancelled judge, or an off-run record, also gets a failing record posted. I did not see a real run: a dispatch on the default branch, the judge job running the verifier and check-verify on the pushed head, and a comment posted as the bot all need the owner's Environments, App and bot. I could not run the judge job here. I also did not exercise the judge step that turns the verifier's answer into verification.json. By inspection, a run that prepare refuses posts nothing; the README says so.); AC-4 is unverified (A static test shows the judge job references only secrets.CLAUDE_CODE_OAUTH_TOKEN and uses inputs.judge-environment, with no github.token or GH_TOKEN. prepare and post check out only bbooth/agentic-sdlc at sdlc-ref. The secrets block says not to pass the keys, and the README section 'Gates in CI' tells the owner how to set up two Environments limited to the default branch and to keep the keys out of repo secrets. Whether a branch's workflow or a branch-started run can read either key depends on the owner's Environment protection. That needs the live check, which I could not run. One limit: the test checks the YAML text, not runtime isolation. On a non-ephemeral self-hosted runner (runner: vars.CI_RUNNER), judge and post can land on the same machine, and the branch code in judge could leave something behind that post then runs with the keys (see findings).)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "9 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "6 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:prepare names the head, the next round past the bot\\'s and the branch\\'s, and the criteria passed: node --test --test-name-pattern=\"^prepare names the head\" plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:no record, or one for another run, posts a failing record and commits nothing passed: node --test --test-name-pattern=\"^no record, or one for another run\" plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=\"^only the judge job runs the branch\" plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a branch that moved before the post gets a failing record naming both commits, and nothing committed passed: node --test --test-name-pattern=\"^a branch that moved before the post\" plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it passed: node --test --test-name-pattern=\"the record exactly as the bot posted it$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:the log step prints one sdlc-gate-run line from whatever the jobs got to passed: node --test --test-name-pattern=\"^the log step prints one sdlc-gate-run line\" plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: .github/workflows/gate-run.yaml:168: the Verify gate step treats exit code 1 as a judgment. An uncaught throw also exits 1. If .sdlc/records/<ticket>/verify-<round>.json already exists when check-verify runs, its writeFileSync(..., {flag:'wx'}) throws EEXIST and node exits 1. The step then base64s the planted file into the 'record' output. post's judged() checks only stage, ticket, round, commit and that result is pass or fail, so the App commits the forged pass and the bot posts it. Anything in the judge job can create that file before the gate step: a test the verifier runs with Bash, or the verifier itself following text on the branch. Reproduced against a clone at ed7f82f with a planted pass for TRU-75 round 1: check-verify printed 'Error: EEXIST', exited 1, and the step logic output the planted record. The step should fail when the file exists before check-verify runs, or when check-verify exits with anything but its own 0 or 1 (for example, use emit's output instead of the file)."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:168: the Verify gate step treats exit code 1 as a judgment. An uncaught throw also exits 1. If .sdlc/records/<ticket>/verify-<round>.json already exists when check-verify runs, its writeFileSync(..., {flag:'wx'}) throws EEXIST and node exits 1. The step then base64s the planted file into the 'record' output. post's judged() checks only stage, ticket, round, commit and that result is pass or fail, so the App commits the forged pass and the bot posts it. Anything in the judge job can create that file before the gate step: a test the verifier runs with Bash, or the verifier itself following text on the branch. Reproduced against a clone at ed7f82f with a planted pass for TRU-75 round 1: check-verify printed 'Error: EEXIST', exited 1, and the step logic output the planted record. The step should fail when the file exists before check-verify runs, or when check-verify exits with anything but its own 0 or 1 (for example, use emit's output instead of the file)."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:146-169: apart from EEXIST, branch code in the judge job can still give post a pass of its choosing. Tests that check-verify re-runs inherit the step's GITHUB_OUTPUT, so they can append their own record= line. The agentic-sdlc checkout at $GITHUB_WORKSPACE/agentic-sdlc is writable during the Verifier step, so a test can replace check-verify.mjs before the gate step runs. post re-checks nothing in the record beyond its identity fields, so the bot vouches for whatever the judge job hands on. The ADR and README accept this and lean on Adversarial review. Coordinator lens: until Adversarial review is also bot-only and run in CI, this is a way to get a bot-signed Verify pass."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:103 and 174: judge and post both run on inputs.runner (vars.CI_RUNNER, the self-hosted ARC runners in the owner's repos). If those runners aren't ephemeral, or share a tool cache or workspace volume, branch code in judge can leave behind a trojaned file, such as the setup-node cached node in RUNNER_TOOL_CACHE, which post then runs with SDLC_GATE_LINEAR_KEY and SDLC_MERGE_APP_KEY. The README setup doesn't say the runners must be ephemeral or that post must not share a runner with judge."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:107: commitRecord treats every 422 from the ref PATCH as 'the branch moved'. A 422 for another reason gets a head_unmoved failing record whose text says the branch moved, even if 'later' equals the head. Narrow it to the non-fast-forward message, or compare later to head."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:prepare names the head, the next round past the bot\\'s and the branch\\'s, and the criteria: pass 1. head, round 4 (past the bot's round 3 and the branch's verify-1; the owner's forged round 9 is ignored), and AC-2,AC-4 from the Covers line",
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:no record, or one for another run, posts a failing record and commits nothing: pass 1. A failed or cancelled judge, the wrong round or commit, or non-JSON each posts a failing round-2 comment, with no ref update",
+    "AC-2 inspection .github/workflows/gate-run.yaml:67-220: prepare, judge (checks out needs.prepare.outputs.head and runs run-agent.sh verifier and check-verify --write), post (if: always() && prepare succeeded) and log. Not run live.",
+    "AC-4 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: pass 1. The judge's only secret is CLAUDE_CODE_OAUTH_TOKEN; prepare, post and log each have one checkout, agentic-sdlc at inputs.sdlc-ref",
+    "AC-4 inspection README.md 'Gates in CI' setup steps 1-3: Covers the sdlc-gates and sdlc-gate-judge Environments, deployment branches limited to the default branch, and keys kept out of repository secrets",
+    "AC-5 test plugins/sdlc/bin/gate-run.test.mjs:a branch that moved before the post gets a failing record naming both commits, and nothing committed: pass 1. Fails (0 pass, 1 fail) with the now !== run.head check disabled",
+    "AC-5 test plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it: pass 1",
+    "AC-8 test plugins/sdlc/bin/gate-run.test.mjs:the log step prints one sdlc-gate-run line from whatever the jobs got to: pass 1",
+    "AC-8 inspection .github/workflows/gate-run.yaml:203-233: log: needs [prepare, judge, post], if: always(), no secrets"
+  ]
+}

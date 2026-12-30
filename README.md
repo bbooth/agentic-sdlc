@@ -43,6 +43,9 @@ own settings.
   workflows for the PR review gate and the rollout watch, which projects
   call from their own CI.
 - `.github/workflows/auto-merge.yaml`: the reusable merge decision.
+- `.github/workflows/gate-run.yaml`: the Verify gate run in CI, posting
+  as the gate bot (`bin/gate-run.mjs`, the agents through
+  `bin/run-agent.sh`).
 
 ## Using it in a project
 
@@ -101,7 +104,21 @@ be deleted and any on a hold context holds, so removing the label or
 comments doesn't lift it. Records not under the ticket's identifier go to
 the owner, and so does a ticket with no parent, or whose parent changed
 after it was created (agents can edit Linear, so the spec it names can't be
-trusted). Each decision is a `merge` gate record on the PR and the ticket;
+trusted). Verify and Adversarial review judge the work, so their gate
+comments count only when the repo's gate bot user posted them (the
+variable `SDLC_GATE_BOT`): agents post to Linear as the owner, so a comment
+of the owner's could be an agent's own. Such a comment must be the gate's
+`--comment` output as it is, name the full commit, and carry the branch's
+record byte for byte; any other result the bot posted for that stage, at
+the same or a later round, must not be missing from the branch, and the
+Verify record must be for the same change as the review. Records that name
+a short commit, as gates before this one wrote, never count: run the gate
+again with the current plugin. Build comments still count from anyone, as
+Build runs in the author's session. Comments posted by the owner's user
+today, by agents or not, mean nothing merges. With no gate bot set, or
+before the bot has posted (Verify and Adversarial review in CI, TRU-68),
+nothing merges and every ticket PR is held for the owner: keep
+`SDLC_AUTO_MERGE` off until then. Each decision is a `merge` gate record on the PR and the ticket;
 one a re-run can change (a failed check, an unreadable ticket, an App that
 couldn't merge, GitHub answering a merge with 409 or 5xx, no usable answer
 from the assessor) asks no one and holds nothing, and fails the job. After
@@ -187,12 +204,19 @@ To opt a repo in:
    installation, not only Save).
    Its merges, unlike `GITHUB_TOKEN`'s, start push workflows such as the
    rollout watch.
-2. Add the variable `SDLC_MERGE_APP_ID` and the secret `LINEAR_API_KEY`.
+2. Add the variables `SDLC_MERGE_APP_ID` and `SDLC_GATE_BOT` (the Linear
+   user id of the gate bot, the app user of the Linear OAuth app set up in
+   "Gates in CI"; a failed Gate run names it. Pass it to the caller's
+   `gate-bot` input; a caller pinned before that input existed must move
+   its pin first) and the secret `LINEAR_API_KEY`.
    Create the Environment `sdlc-auto-merge`, its deployment branches set to
    the default branch alone, with the secrets `SDLC_MERGE_APP_KEY` (the
    App's private key) and `CLAUDE_CODE_OAUTH_TOKEN` (`claude setup-token`).
    Never make those two repository secrets: any branch's workflow can read
-   those. Private repos need a paid plan for this.
+   those. Private repos need a paid plan for this. The caller passes both by
+   name (`SDLC_MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}`), as the
+   template does: GitHub gives a reusable workflow an Environment's secret
+   only when its caller passes it, and the job's Environment supplies the value.
 3. Close the default branch to agents: a ruleset that needs the owner's
    review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
    agents merge. Make the merge App and the Repository admin role (you) that
@@ -226,6 +250,8 @@ A run cancelled after it asked the assessor leaves that change to you once it's 
 Callers from before the Environment: create step 2's Environment, then drop `merge-app-key` and
 `claude-token`, add `actions: read`, make `statuses: write`, and delete the repo secrets last.
 Callers moving their pin past `workflows`: add it, or nothing merges.
+Callers moving their pin past required keys: pass `SDLC_MERGE_APP_KEY` and
+`CLAUDE_CODE_OAUTH_TOKEN` by name, or the run fails at the start.
 Callers of a repo that ships moving past `rollout-workflow`: add it, or nothing merges.
 Moving past the App-made records: grant the App step 1's permissions first.
 Moving past change and spec holds: an open PR held before then is decided
@@ -236,6 +262,64 @@ PRs get decided and asked about again, and a change held only by such a
 comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
+
+## Gates in CI
+
+Verify and Adversarial review run in CI so that their records on the
+ticket are the gate bot's, which no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
+Start the caller (agentic-sdlc's is `self-gate-run.yaml`; other repos get
+a template with TRU-128) from the default branch with the ticket and its
+branch, in the Actions tab or with
+`gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`
+(add `-f inputs[stage]=adversarial_review` for the review). It judges only
+tickets in the default branch config's `tracker.project`.
+`prepare` reads the branch's head, checks the Stage is Verify and takes
+the next round past the branch's records and the bot's results; review
+also needs the bot's latest Verify to be a pass at a full commit, and
+`check-review.mjs` reads that record from the bot's comment
+(`--verify-json`), never the branch's copy. `judge`,
+the only job that runs branch code, holding only the Claude token, runs
+the verifier and `check-verify.mjs` with the default branch's config. For
+review it runs each scope's reviewer and the finding judge with Read, Grep
+and Glob alone, on the diff and the default branch's `.sdlc` rules, then
+`check-review.mjs`: no branch code runs.
+`post` runs no branch code: if the branch moved, it posts a failing record
+naming both commits; else the merge App commits the record on the judged
+head, the bot posts the comment and the Stage moves on or back to Build.
+A failed judge gets a failing record too: a round is never used twice.
+`log` prints one `sdlc-gate-run {json}` line however the run ended.
+
+Setup, once per repo (the variables `SDLC_GATE_BOT` and
+`SDLC_MERGE_APP_ID` as in "Auto-merge"):
+
+1. Create the gate bot: in Linear's settings, API, a new OAuth application
+   with client credentials turned on. It posts as its own app user, which
+   takes no seat, and nobody can sign in as it. Create the Environment
+   `sdlc-gates`, deployment branches the default branch alone, with the
+   secrets `SDLC_GATE_LINEAR_CLIENT_ID` and `SDLC_GATE_LINEAR_CLIENT_SECRET`
+   (the app's; the gate asks for scope `read,write`) and `SDLC_MERGE_APP_KEY`. Start a run: `prepare` names the
+   app's user id and refuses until `SDLC_GATE_BOT` is set to it.
+2. Create the Environment `sdlc-gate-judge`, the same branches, with
+   `CLAUDE_CODE_OAUTH_TOKEN` alone: the judge runs branch code, which can
+   read every secret its job has. Never make any of these repository
+   secrets, which any branch's workflow can read.
+3. The caller passes all four by name, as `self-gate-run.yaml` does; one
+   left out fails the run at the start.
+
+`prepare` and `post` run on GitHub's runners, never one the judge used;
+the judge runs on the caller's runner with what it has installed, and what
+it can't run the verifier marks unverified. Branch code can bend the judge
+job (ADR 0001). A run refused in `prepare` posts nothing; see its log.
+The branch must name the ticket (`feat/tru-75-...`). A run can take 80
+minutes and 300 turns of the Claude subscription.
+
+**Who can adopt it.** The judge runs branch code in a run on the default
+branch, in its Actions cache scope: only a repo whose default-branch
+workflows restore no Actions cache may add the caller (agentic-sdlc alone
+until TRU-128). A ticket needing browser evidence can't pass in CI: it's
+verified locally and the owner merges it. To switch the gate off, delete
+the caller: agents verify locally, Auto-merge merges nothing, and tickets
+in Verify carry on at the next round.
 
 ## Agent identity
 
@@ -273,8 +357,11 @@ account of their own:
    ruleset). Then check the other side: you can still merge that PR, and
    the merge App's next auto-merge goes through.
 
-Agents still post to Linear as you; only the gate bot's Verify and
-Adversarial review comments count for Auto-merge (step 2 there).
+Agents still post to Linear as you. The Verify and Adversarial review
+records that count come from the gate bot in CI ("Gates in CI"), which
+no agent can post as. With Write, the agent account can start the gate's
+caller but can't read or change its Environments or secrets, which need
+Admin.
 
 ## What a project keeps
 

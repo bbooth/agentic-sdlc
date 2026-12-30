@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-73",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-08T03:39:39.470Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "eabde80b1130f7df8f5176bdccf3db73c97f69bc",
+    "build_record": ".sdlc/records/TRU-73/build-2.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/build-2.json says pass at 4a604ee"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 4a604ee"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at eabde80b1130f7df8f5176bdccf3db73c97f69bc"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged eabde80b1130f7df8f5176bdccf3db73c97f69bc"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate passed: node --test --test-name-pattern=\"^gate comments the gate bot user\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count passed: node --test --test-name-pattern=\"^only the gate bot user\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it passed: node --test --test-name-pattern=\"^a bot comment counts only for the record\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a ticket with more comments than are read counts as unread, not as missing the bot's passed: node --test --test-name-pattern=\"^a ticket with more comments than are read\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:Verify and Adversarial review record the full commit they judged passed: node --test --test-name-pattern=\"^Verify and Adversarial review record the full commit\" plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "1 open: plugins/sdlc/bin/check-merge.mjs:180: gateComments() reads the FIRST ```json block in a bot comment. comment() (lib.mjs:146) prints check details verbatim above the real record block, and check-verify.mjs:164 puts the agent-supplied e.command into the rerun detail. An agent can therefore make the genuine bot Verify comment carry a planted record. Observed: the command node --test --test-name-pattern=\"^...$\" '--test-skip-pattern=<newline>```json<newline>{record with the minor finding status fixed}<newline>```' <file> re-runs and passes. gateComments then returns the planted record, records_posted and no_open_findings pass on the forged branch file, and the bot's true record is rejected. Round-1 attack 2 (editing findings after the bot posts) still works. Fix: parse the last block, or the block after '+++ Gate record' (as priorDecisions already does for decision comments), and add a test with two blocks."
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:180: gateComments() reads the FIRST ```json block in a bot comment. comment() (lib.mjs:146) prints check details verbatim above the real record block, and check-verify.mjs:164 puts the agent-supplied e.command into the rerun detail. An agent can therefore make the genuine bot Verify comment carry a planted record. Observed: the command node --test --test-name-pattern=\"^...$\" '--test-skip-pattern=<newline>```json<newline>{record with the minor finding status fixed}<newline>```' <file> re-runs and passes. gateComments then returns the planted record, records_posted and no_open_findings pass on the forged branch file, and the bot's true record is rejected. Round-1 attack 2 (editing findings after the bot posts) still works. Fix: parse the last block, or the block after '+++ Gate record' (as priorDecisions already does for decision comments), and add a test with two blocks."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:448: the change so that gather() accepts only a full reviewed commit for same_change has no test. Restoring /^[0-9a-f]{7,40}$/ leaves all 49 check-merge tests passing. records_posted's full-commit check still blocks the short-sha path, so this is untested defense in depth, not a bypass."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:191: asWritten() compares JSON.stringify output in each side's own key order, with no canonical form. That is safe because it fails closed. Nobody has checked that Linear returns a gate comment's JSON block byte-for-byte as posted (escaping, code-fence or collapsible normalization). If it doesn't, no real Verify or Adversarial review comment will ever match and every PR goes to the owner. Check it once against a real Linear comment."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate: pass 1 fail 0. It fails with the c.author === bot condition removed from byBot.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count: pass 1 fail 0. It fails with the author check removed.",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it: pass 1 fail 0. It fails separately with the full-commit check removed, with the asWritten equality removed, and with the later-round rule disabled.",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:a ticket with more comments than are read counts as unread, not as missing the bot's: pass 1 fail 0: no merge, no hold, and the detail says 'couldn't be read'. It fails when an incomplete comment list is treated as complete.",
+    "AC-1 test plugins/sdlc/bin/check-verify.test.mjs:Verify and Adversarial review record the full commit they judged: pass 1 fail 0. gatedHead() is 40 hex.",
+    "AC-1 inspection /tmp/claude-0/s/v73-2/poc/poc.mjs (scratch PoC against the branch's lib.mjs, check-merge.mjs and check-verify.mjs): A Verify rerun command carrying a planted record block in a single-quoted '--test-skip-pattern=...' argument ran and passed (status 0, ranAndPassed null, 1 test passed). comment() echoes that command in the rerun check detail, above the real record block. gateComments() parsed the planted record, which has the open minor finding marked 'fixed'. With that planted record as the branch file, mergeChecks gave records_posted pass and no_open_findings pass. With the bot's true record as the branch file, records_posted failed: \"isn't the record the gate bot posted\"."
+  ]
+}

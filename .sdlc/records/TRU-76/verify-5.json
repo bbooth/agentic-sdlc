@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-76",
+  "round": 5,
+  "result": "pass",
+  "recorded_at": "2026-12-29T07:50:48.430Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "07eddc9e95885dfb0e21c9a3011e04516221192b",
+    "build_record": ".sdlc/records/TRU-76/build-6.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/build-6.json says pass at 22800f5"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 22800f5"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 07eddc9e95885dfb0e21c9a3011e04516221192b"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 07eddc9e95885dfb0e21c9a3011e04516221192b"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "5 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "4 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line passed: node --test --test-name-pattern=review.needs.the.gate.bot.s.latest.Verify plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:every scope\\'s reviews reach the checker, with the judge\\'s word on each blocking finding passed: node --test --test-name-pattern=every.scope.s.reviews.reach.the.checker plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.pass.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:106: prepare lists the ticket's records with one call to GitHub's contents API and never pages or checks for truncation. GitHub's documentation says that endpoint returns at most 1,000 entries for a directory. If a branch commits 1,000 or more filler files that sort before verify-<n>.json and adds a forged verify-<n+1>.json, prepare would see only the real verify-<n>.json and pass. check-review's priorGate reads the full checkout and would take the forged higher round, whose commit can be the new head. nextRound (line 118) reads the same truncated listing. I took the limit from GitHub's docs and didn't run it against GitHub. A possible fix: list the directory with the git trees API (it reports truncated), or refuse when the listing has 1,000 entries."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line: # tests 1, pass 1, both with SDLC_CONFIG unset and set to /tmp/claude-0/s/config.json. Fails (# fail 1) with the odd-name guard removed, with the guard loosened to ^verify-\\d+\\.json$, with record equality removed, and with the 40-hex check removed.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: # tests 1, pass 1 under both configs. Fails with $CTX changed to $PWD for the judge or the reviewers, with ADD_DIR missing $PWD, with BASE not a refs/remotes ref, with --text dropped, and with check-review taken from the branch instead of $GATE.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:every scope\\'s reviews reach the checker, with the judge\\'s word on each blocking finding: # tests 1, pass 1 under both configs. Fails when the reviews command returns 0 instead of 1 on an unanswered agent.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1 under both configs. The record is committed as .sdlc/records/TRU-9/adversarial_review-2.json, posted with the bot token, and the Stage moves from Adversarial review to PR review.",
+    "AC-3 inspection names fed through prepare's filter and priorGate's regex (node script): No name both passes prepare and is matched by priorGate except canonical verify-<n>.json. The zero-padded names verify-07.json and verify-007.json match priorGate, and prepare refuses both."
+  ]
+}

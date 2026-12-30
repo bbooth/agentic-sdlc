@@ -1,0 +1,107 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-73",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-08T04:23:09.106Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "476791c1b704c72d6be9420d0ce0fca4b731b44b",
+    "verify_record": ".sdlc/records/TRU-73/verify-4.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/verify-4.json says pass at 9f327c17973a8fc386fdf0af8fa6356166d8809d"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 9f327c17973a8fc386fdf0af8fa6356166d8809d"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 476791c1b704c72d6be9420d0ce0fca4b731b44b"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 476791c1b704c72d6be9420d0ce0fca4b731b44b"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "7 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "1 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 blocking findings refuted, 6 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "README.md:204-210 (with plugins/sdlc/bin/check-merge.mjs:242): step 2 puts SDLC_GATE_BOT next to the repo secret LINEAR_API_KEY. Any branch's workflow can read that secret, and nothing says the two must be different Linear users. If the owner gives auto-merge the gate bot's key, which is the natural choice since it is the only Linear secret the README documents, an agent can push a branch workflow that posts Verify and Adversarial review comments as the bot with forged records, and records_posted accepts them. The check-merge comment says 'only the default branch's CI can post as' the bot, but the documented setup doesn't guarantee that. Fix: say in README step 2 that LINEAR_API_KEY must not be the gate bot's key, and that the bot's key goes only in an Environment limited to the default branch. This overlaps with who runs the bot (TRU-75/76), so it is minor here.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:466-476: same_change only compares change hashes taken from the merge base. Nothing checks whether the change was already merged, or whether the owner later reverted it. Sequence: ticket Y's change C is auto-merged; the owner reverts it by hand without a suspension issue; an agent re-pushes the old branch head H, which is based on B0 and carries Y's records, and opens a new PR. Then merge-base is B0, exactChange(H) equals exactChange(V), and the bot's comments on Y still match byte for byte (no hold, and the ticket's Done state isn't read). The squash's three-way merge from B0 puts C back on main with no owner. The bot did produce these results for this change, so this is a stale-result replay outside T-1's authorship scope (minor).",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:472-473: the new same_change details tell the reader to 'run the gate again with the current plugin', but that cannot fix the PR. isFinal() (auto-merge.mjs:177) treats a same_change or records_posted failure as final. So the first decision holds the ticket, the CHANGE and the SPEC (holdKeys, auto-merge.mjs:263/745), and leftToOwner (auto-merge.mjs:290) then says 'only a change to the code can be decided again'. Sequence, with the switch on: a ticket in flight still has a short-commit Verify record, or it was rebased or force-pushed after Verify (line 474), or Verify was re-run at a reused round (line 266). Auto-merge decides once and holds. The agent then does what the message says (new Verify and review rounds, record commits pushed), but the change hash is the same, so the PR stays held. Every other task under the same spec also goes to the owner until the owner releases each hold by hand. I checked this: isFinal() returns true for the short-commit same_change detail and for the reused-round records_posted detail, and leftToOwner returns the 'owner was asked' detail. Fix one of two ways. Either make these pipeline-fixable failures non-final, which isFinal already does for an unread ticket. Or reword the details and the README upgrade note: say the PR now goes to the owner, that re-running the gates won't free it, and that the spec's other tasks are held too, so the gates must be re-run before the PR is opened or the switch is turned on.",
+      "status": "dismissed",
+      "scope": "operability",
+      "reason": "The mechanics are accurate with the switch on, but the claim of a wrong remedy and an undocumented stuck state is not. (1) With SDLC_AUTO_MERGE off, as the README upgrade note says to keep it until the bot posts, a switched_on failure makes isFinal return false (auto-merge.mjs:180), and prepare() asks the owner and holds nothing (auto-merge.mjs:598-605), so no CHANGE or SPEC hold is posted. (2) The 'run the gate again' text appears only in the two short-commit details (check-merge.mjs:472-473). Those come only from records written before this plugin, and such records never have a full-commit gate bot comment, so records_posted fails for them anyway (byBot needs FULL commit, check-merge.mjs:245). The README note added in this diff already says that with no gate bot, or before the bot has posted, 'nothing merges and every ticket PR is held for the owner: keep SDLC_AUTO_MERGE off until then'. The hold is the documented outcome, not one the message hides. (3) The rebased/force-pushed detail ('The change differs from the one Verify passed') and the reused-round records_posted detail ('The gate bot posted a result the branch doesn't hold') don't tell anyone to re-run, so the finding's 'wrong remedy' doesn't apply to them. They are ordinary final failures, and the README holds section (lines ~95-156) says every final failure holds the ticket, change and spec until the owner runs holds.mjs release. This matches the TRU-72 ruling. (4) Re-running the gates is still a necessary step: a release alone would only be decided again into the same short-commit failure. And ownerAsk (auto-merge.mjs:302-305) tells the owner that every PR for the ticket, change and spec is theirs until they release the hold. So the message is incomplete (it doesn't mention the release as well), not misleading. At most that is a wording minor, not a blocker.",
+      "judged": "refuted"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/verify-ticket/SKILL.md:62-64: the skill still says an environment failure 'isn't a round: delete the uncommitted record ... and run the same round again'. The new records_posted rule (check-merge.mjs:258-266, README.md:107-110) fails permanently once the gate bot has posted any other result at that round. Under TRU-68 the bot posts from CI, so it posts the environment failure itself. A same-round re-run then produces a pass that can never count, and per-round record files (verify-N.json) can't hold both results. Nothing in the README, either skill, or the decision text says the way out is a new round higher than any round the bot posted. The skill rule should change to 'once the gate bot has posted a result, always use the next round'. Not blocking today only because nothing is bot-posted yet.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:266 and :474: two failure messages don't say what to do next. 'The gate bot posted a result the branch doesn't hold: Verify round N (fail)' doesn't say to run that gate at round N+1 or higher. 'The commit Verify passed, X, isn't in this repo's history' is the normal result of rebasing or force-pushing after Verify (CI fetches only the PR head and base, so the old SHA is gone even with fetch-depth 0). It doesn't say that both Verify and Adversarial review must run again on the current head. The nested ternary at 472-476 also reports only the first same_change failure. After a rebase, the Verify message hides the review's matching 'reviewed commit isn't in history' failure (line 420), which costs a second round trip. README.md:106-118 doesn't say that a rebase (unlike a merge of base) after Verify forces re-Verify and re-review.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/review-ticket/SKILL.md:67-68 (and the reviews-file template at :28, which still shows '<short HEAD>'): the skill maps a same_change failure to 'code changed after the review: the ticket goes back to Build'. That still holds for check-pr's same_change. The Auto-merge same_change now also fails when a record has a short commit (re-run the gates, no code change), when Verify's change differs from the review's (re-Verify), and when a rebase made the commit unreachable. Neither skill mentions the full-commit requirement or the gate-bot posting rules this change adds. The skills don't match the new rules, though none of these cases leaves the owner stuck.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:107-108 ('must be the gate's --comment output as it is'): the sessions that run Verify and Adversarial review don't post the output as it is. Every Verify and review comment on TRU-73 itself (rounds 1-4, read through Linear's API) replaces the JSON record block with a 'Record: <path>, commit <sha>' line, so gateComments() reads record: null and byBot never matches. Today this is masked because the owner's user posts the comments. If TRU-68's bot inherits the same condensing step, or a session posts as the bot, nothing will ever count, and the decision will only say 'carries no record block'. TRU-68 should state that the bot posts the --comment stdout verbatim, and test it end to end once. (I couldn't run actionlint offline: the module isn't cached and GOPROXY=off fails. Build round 4 ran it.)",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}

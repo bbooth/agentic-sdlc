@@ -1,0 +1,78 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-73",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-08T03:47:49.088Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "7d700eb"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-73-gate-bot"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "16 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "3 test files changed with 4 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "217 lines changed, counting 153 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 7d700eb"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "dismissed",
+      "reason": "Checked against Linear: list_comments on TRU-73 returns the Build round 2 comment (8bcffaec) with the '+++ Gate record' header, the ```json fence and the '\\n```\\n\\n+++' ending exactly as comment() wrote them, and gateComments() on that output parses a record equal to .sdlc/records/TRU-73/build-2.json. It also fails closed if Linear ever changes it.",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:183-188: the fix holds against the planted-block attack. comment() (plugins/sdlc/bin/lib.mjs:139-158) always ends with the record block. JSON.stringify escapes every newline inside a string, so no agent-chosen text (a check detail, a rerun command, a finding) can put the literal '\\n+++ Gate record\\n\\n```json\\n' marker, or anything else, after the real record or inside it unescaped. The new check-merge.test.mjs case at lines 336-345 fails under the old first-block parser. But the parser is now stricter: it needs the exact '+++ Gate record' header, the ```json fence and a body that ends in '\\n```\\n\\n+++'. That makes the open verify-2 minor more likely to bite. Nobody has checked that Linear's API returns a comment's body (its '+++' collapsible and code fence) byte-for-byte as posted. If Linear re-serializes either one, every real bot comment parses to record null, records_posted fails with \"isn't the record the gate bot posted\", and every PR goes to the owner. This fails closed, so it is not a bypass. Check it once against a real Linear comment before turning SDLC_AUTO_MERGE on."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

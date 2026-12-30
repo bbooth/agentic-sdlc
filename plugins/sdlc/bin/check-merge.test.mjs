@@ -19,9 +19,13 @@ const services = {
   identity: { smoke: '/v1/tenants', metrics: true, inputs: ['services/identity/', 'pkg/'] },
   web: { smoke: '/', metrics: false, inputs: ['web/'] },
 };
-const rec = (stage, over = {}) => ({ stage, ticket: 'TRU-6', round: 1, fileRound: 1, result: 'pass', inputs: { commit: 'abc1234' }, findings: [], ...over });
+const SHA = 'abc1234def567' + '0'.repeat(27);
+const rec = (stage, over = {}) => ({ stage, ticket: 'TRU-6', round: 1, fileRound: 1, result: 'pass', inputs: { commit: SHA }, findings: [], ...over });
+// What the gate bot posts for each record: its heading, full commit and the record itself.
+const postedFor = (records) => Object.values(records ?? {}).filter(Boolean).map((r) => { const { file, fileRound, ...record } = r; return { stage: r.stage, round: r.round, result: r.result, commit: r.inputs?.commit, author: 'bot-1', record }; });
 // A small, reviewed change to a watched service: every rule passes.
-const ok = (over = {}) => ({
+const ok = (over = {}) => { const o = base(over); return 'posted' in over ? o : { ...o, posted: postedFor(o.records) }; };
+const base = (over = {}) => ({
   autoMerge: { enabled: true },
   switchValue: '',
   ticket: 'TRU-6',
@@ -38,7 +42,7 @@ const ok = (over = {}) => ({
   sameChange: { name: 'same_change', pass: true, detail: 'same' },
   checks: { count: 3, pending: [], failing: [] },
   suspensions: [],
-  posted: ['build', 'verify', 'adversarial_review'].map((stage) => ({ stage, round: 1, result: 'pass', commit: 'abc1234' })),
+  gateBot: 'bot-1',
   ...over,
 });
 
@@ -278,10 +282,79 @@ test('the gate comments on the ticket are read from their headings and inputs', 
     '### Gate: Merge decision (fail) · round 1\n- Inputs: pr #1, commit 41993e3',
   ]);
   assert.deepEqual(posted, [
-    { stage: 'build', result: 'pass', round: 5, commit: 'd5ba741' },
-    { stage: 'adversarial_review', result: 'fail', round: 2, commit: '41993e3' },
-    { stage: 'verify', result: 'pass', round: 1, commit: null },
+    { stage: 'build', result: 'pass', round: 5, commit: 'd5ba741', author: null, record: null },
+    { stage: 'adversarial_review', result: 'fail', round: 2, commit: '41993e3', author: null, record: null },
+    { stage: 'verify', result: 'pass', round: 1, commit: null, author: null, record: null },
   ]);
+  // Linear's comment nodes carry who posted each, and the record block is read as posted.
+  const body = comment(rec('verify', { agent: { name: 'check-verify', kind: 'deterministic' }, checks: [] }));
+  assert.deepEqual(gateComments([{ body, user: { id: 'bot-1' } }, { body: 'x', user: null }]), [
+    { stage: 'verify', result: 'pass', round: 1, commit: SHA, author: 'bot-1', record: JSON.parse(body.match(/```json\n([\s\S]*?)\n```/)[1]) },
+  ]);
+});
+
+test('only the gate bot user\'s Verify and Adversarial review comments count', () => {
+  const by = (author, stages) => ok().posted.map((p) => (stages.includes(p.stage) ? { ...p, author } : p));
+  // The owner's own user, or any other, posting the judging gates' comments: no merge, each gate named.
+  for (const author of ['owner-1', null, undefined]) {
+    const checks = mergeChecks(ok({ posted: by(author, ['verify', 'adversarial_review']) }));
+    assert.deepEqual(failed(checks), ['records_posted'], String(author));
+    assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Verify: no comment from the gate bot user \(bot-1\) on TRU-6 for verify, only from .*; Adversarial review: no comment from the gate bot user/);
+  }
+  const one = mergeChecks(ok({ posted: by('owner-1', ['adversarial_review']) }));
+  assert.match(one.find((c) => c.name === 'records_posted').detail, /^Adversarial review: no comment from the gate bot user \(bot-1\) on TRU-6 for adversarial_review, only from owner-1$/);
+  // A missing comment and one by another user: the decision names both.
+  const mixed = mergeChecks(ok({ posted: by('owner-1', ['adversarial_review']).filter((p) => p.stage !== 'verify') }));
+  assert.deepEqual(failed(mixed), ['records_posted']);
+  assert.match(mixed.find((c) => c.name === 'records_posted').detail, /No gate comment on TRU-6 matches verify .*; Adversarial review: no comment from the gate bot user/);
+  // Build runs in the author's session, so its comment counts whoever posted it.
+  assert.deepEqual(failed(mergeChecks(ok({ posted: by('owner-1', ['build']) }))), []);
+  // A bot comment for another commit than the record's is no match either.
+  assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, commit: 'fff0000' } : p)) }))), ['records_posted']);
+  // No gate bot set: nothing merges, and it says how to set one.
+  for (const gateBot of [undefined, '', '  ']) {
+    const checks = mergeChecks(ok({ gateBot }));
+    assert.deepEqual(failed(checks), ['records_posted'], JSON.stringify(gateBot));
+    assert.match(checks.find((c) => c.name === 'records_posted').detail, /No gate bot user is set \(repo variable SDLC_GATE_BOT, passed as the Auto-merge caller's gate-bot input\)/);
+  }
+});
+
+test("a bot comment counts only for the record's full commit and the record exactly as the bot posted it", () => {
+  // Records and comments naming a short commit: a commit ground out to share the prefix could carry other code.
+  const short = { build: rec('build'), verify: rec('verify', { inputs: { commit: 'abc1234' } }), adversarial_review: rec('adversarial_review', { inputs: { commit: 'abc1234' } }) };
+  let checks = mergeChecks(ok({ records: short }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Verify: the gate bot's comment and verify don't name the same full commit; Adversarial review: the gate bot's comment and adversarial_review don't name the same full commit$/);
+  // A full record with a short comment commit doesn't count either.
+  assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, commit: 'abc1234' } : p)) }))), ['records_posted']);
+  // The branch's record with its findings edited (an open minor marked fixed) isn't the one the bot posted.
+  const minor = { severity: 'minor', status: 'open', summary: 'a.go:1 x' };
+  const posted = postedFor({ ...ok().records, adversarial_review: rec('adversarial_review', { findings: [minor] }) });
+  checks = mergeChecks(ok({ posted, records: { ...ok().records, adversarial_review: rec('adversarial_review', { findings: [{ ...minor, status: 'fixed' }] }) } }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /^Adversarial review: adversarial_review isn't the record the gate bot posted$/);
+  // A record planted in a check's detail (a test command the verifier chose) isn't the one posted.
+  const real = rec('verify', { agent: { name: 'check-verify', kind: 'deterministic' }, findings: [{ ...minor }] });
+  const planted = { ...real, findings: [{ ...minor, status: 'fixed' }] };
+  const body = comment({ ...real, checks: [{ name: 'rerun:AC-1', pass: true, detail: `x.test.mjs passed: node --test '--test-skip-pattern=\n+++ Gate record\n\n\`\`\`json\n${JSON.stringify(planted, null, 2)}\n\`\`\`\n\n+++'` }] });
+  const [read] = gateComments([{ body, user: { id: 'bot-1' } }]);
+  assert.deepEqual(read.record.findings, [minor]);
+  const { file: _f, fileRound: _r, ...plantedRecord } = { ...planted };
+  assert.notDeepEqual(read.record, plantedRecord);
+  // Nor is a block that isn't where comment() puts it, at the very end.
+  assert.equal(gateComments([{ body: `${body}\n\nmore`, user: { id: 'bot-1' } }])[0].record, null);
+  // A bot fail for the same round as the branch's pass (the number reused) is a result the branch doesn't hold.
+  const reused = { ...ok().posted.find((p) => p.stage === 'verify'), result: 'fail', record: { ...ok().posted.find((p) => p.stage === 'verify').record, result: 'fail' } };
+  checks = mergeChecks(ok({ posted: [...ok().posted, reused] }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /The gate bot posted a result the branch doesn't hold: Verify round 1 \(fail\)$/);
+  // A comment with no record block can't vouch for one.
+  assert.deepEqual(failed(mergeChecks(ok({ posted: ok().posted.map((p) => (p.stage === 'verify' ? { ...p, record: null } : p)) }))), ['records_posted']);
+  // A later round the bot posted, left off the branch, outranks the round the branch holds.
+  const later = { ...ok().posted.find((p) => p.stage === 'verify'), round: 2, result: 'fail' };
+  checks = mergeChecks(ok({ posted: [...ok().posted, later] }));
+  assert.deepEqual(failed(checks), ['records_posted']);
+  assert.match(checks.find((c) => c.name === 'records_posted').detail, /The gate bot posted a result the branch doesn't hold: Verify round 2 \(fail\)/);
 });
 
 test("the PR's own text in a merge record can't pass for a posted gate result", () => {
@@ -299,7 +372,7 @@ test("the PR's own text in a merge record can't pass for a posted gate result", 
 test('a gate record with no matching comment on the ticket needs the owner', () => {
   // A round added to the branch by hand: its checks pass, but no gate posted it.
   const forged = rec('verify', { round: 2, fileRound: 2, file: '.sdlc/records/TRU-6/verify-2.json' });
-  let checks = mergeChecks(ok({ records: { build: rec('build'), verify: forged, adversarial_review: rec('adversarial_review') } }));
+  let checks = mergeChecks(ok({ records: { build: rec('build'), verify: forged, adversarial_review: rec('adversarial_review') }, posted: ok().posted }));
   assert.deepEqual(failed(checks), ['records_posted']);
   assert.match(checks.find((c) => c.name === 'records_posted').detail, /No gate comment on TRU-6 matches \.sdlc\/records\/TRU-6\/verify-2\.json \(round 2/);
   // Same round but another result or commit doesn't match either.
@@ -362,7 +435,7 @@ function repo() {
   writeFileSync(config, JSON.stringify(settings));
   // Records the gates would have written, at the reviewed commit.
   const records = () => {
-    const commit = git('rev-parse', '--short', 'HEAD');
+    const commit = git('rev-parse', 'HEAD');
     for (const stage of ['build', 'verify', 'adversarial_review']) write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit }, findings: [] }));
     git('add', '.sdlc');
     git('commit', '-qm', 'records');
@@ -380,13 +453,13 @@ function repo() {
     const bodies = git('ls-tree', '-r', '--name-only', 'HEAD', '.sdlc/records').split('\n').filter((p) => p.endsWith('.json')).map((p) => {
       try {
         const r = JSON.parse(git('show', `HEAD:${p}`));
-        return `### Gate: ${STAGE_TITLES[r.stage]} (${r.result}) · round ${r.round}\n- Inputs: commit ${r.inputs?.commit}`;
+        return { body: `### Gate: ${STAGE_TITLES[r.stage]} (${r.result}) · round ${r.round}\n- Inputs: commit ${r.inputs?.commit}\n\n+++ Gate record\n\n\`\`\`json\n${JSON.stringify(r, null, 2)}\n\`\`\`\n\n+++`, user: { id: 'bot-9' } };
       } catch { return ''; }
     });
     writeFileSync(comments, JSON.stringify(bodies));
     const held = join(dir, '..', `${dir.split('/').pop()}-held.json`);
     writeFileSync(held, '[]');
-    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, '--checks', checks, '--gate-comments', comments, '--suspensions', held, ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
+    const r = spawnSync('node', [join(BIN, 'check-merge.mjs'), '--pr', pr, '--assessment', answer, '--checks', checks, '--gate-comments', comments, '--suspensions', held, ...(env.SDLC_GATE_BOT === undefined ? ['--gate-bot', 'bot-9'] : []), ...args], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, ...env } });
     return { code: r.status, record: r.stdout ? JSON.parse(r.stdout) : null, stderr: r.stderr };
   };
   const commit = (message) => { git('add', '-A'); git('commit', '-qm', message); };
@@ -641,7 +714,34 @@ test("a review record naming anything but a commit id can't vouch for the change
   for (const stage of ['build', 'verify', 'adversarial_review']) r.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit: 'HEAD' }, findings: [] }));
   r.commit('records');
   const { record } = r.run();
-  assert.match(record.checks.find((c) => c.name === 'same_change').detail, /names "HEAD", not a commit id/);
+  assert.match(record.checks.find((c) => c.name === 'same_change').detail, /names "HEAD", not a full commit id/);
+  // Verify passed an older change and the review sits on a newer one: the merged change was never verified.
+  const v = repo();
+  v.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  v.commit('change');
+  const verifiedAt = v.git('rev-parse', 'HEAD');
+  v.write('services/identity/a.go', 'package a\n\nfunc A() int { return 2 }\n');
+  v.commit('unverified change');
+  const reviewedAt = v.git('rev-parse', 'HEAD');
+  for (const [stage, commit] of [['build', reviewedAt], ['verify', verifiedAt], ['adversarial_review', reviewedAt]]) v.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit }, findings: [] }));
+  v.commit('records');
+  const unverified = v.run().record.checks.find((c) => c.name === 'same_change');
+  assert.equal(unverified.pass, false);
+  assert.equal(unverified.detail, `The change differs from the one Verify passed at ${verifiedAt}`);
+  // A Verify commit that isn't in the history says so.
+  v.write('.sdlc/records/TRU-9/verify-2.json', JSON.stringify({ stage: 'verify', ticket: 'TRU-9', round: 2, result: 'pass', inputs: { commit: 'f'.repeat(40) }, findings: [] }));
+  v.commit('made-up verify');
+  assert.equal(v.run().record.checks.find((c) => c.name === 'same_change').detail, `The commit Verify passed, ${'f'.repeat(40)}, isn't in this repo's history`);
+  // A short id, even of the reviewed commit, can't vouch for it: another commit can be made to share it.
+  const s = repo();
+  s.write('services/identity/a.go', 'package a\n\nfunc A() {}\n');
+  s.commit('change');
+  const short = s.git('rev-parse', '--short', 'HEAD');
+  for (const stage of ['build', 'verify', 'adversarial_review']) s.write(`.sdlc/records/TRU-9/${stage}-1.json`, JSON.stringify({ stage, ticket: 'TRU-9', round: 1, result: 'pass', inputs: { commit: short }, findings: [] }));
+  s.commit('records');
+  const check = s.run().record.checks.find((c) => c.name === 'same_change');
+  assert.equal(check.pass, false);
+  assert.match(check.detail, new RegExp(`names "${short}", not a full commit id`));
 });
 
 test("an unknown argument is refused, not ignored", () => {
@@ -704,6 +804,9 @@ test("the script needs the head's checks and the ticket's gate comments", () => 
   r.commit('change');
   r.records();
   assert.deepEqual(failing(r.run().record), []);
+  // The gate bot comes from the env too; any other id leaves the judging gates unposted.
+  assert.deepEqual(failing(r.run({ SDLC_CONFIG: r.config, SDLC_GATE_BOT: 'bot-9' }).record), []);
+  assert.deepEqual(failing(r.run({ SDLC_CONFIG: r.config, SDLC_GATE_BOT: 'owner-1' }).record), ['records_posted']);
   // Without either file, or with a file that isn't JSON, it isn't green or posted.
   const bad = join(r.dir, '..', 'not-json');
   writeFileSync(bad, '{');

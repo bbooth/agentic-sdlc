@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-75",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-08T05:33:36.392Z",
+  "inputs": {
+    "branch": "feat/tru-75-ci-verify",
+    "commit": "5197e5c"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-75-ci-verify"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "16 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "795 lines changed, counting 233 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 5197e5c"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "8 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:207-230: the log job runs node without a setup-node step; on a runner with no node on PATH (the ARC runners) the Outcome line step fails and the run logs no sdlc-gate-run line (AC-8). Fixed: the job has the same pinned setup-node step."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "docs/adr/0001-gates-post-from-ci.md:31: says branch code in the judge 'can bend what the verifier says', which understates it: it can also rewrite check-verify.mjs, the config it reads and the record handed to post. Fixed: the ADR and README say the whole judge job can be bent, and that Adversarial review reads the diff for that."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/skills/verify-ticket/SKILL.md:39: says a run that fails before it judges posts why, but prepare's refusals (bot key, Stage label, no Covers line, default branch) post nothing. Fixed: the skill and README say those reasons are only in the run's log and its sdlc-gate-run line."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:168 (Verify round 1): the gate step took exit 1 as a judgment and read the record from .sdlc/records/<T>/verify-<round>.json, so branch code that planted that file made check-verify's wx write throw (exit 1) and the planted pass was handed to post. Fixed: no --write; the record is check-verify's stdout, which must parse as JSON, and only exit 0 or 1 counts."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:146-169 (Verify round 1): tests check-verify re-runs inherited GITHUB_OUTPUT and could append record=. Fixed: check-verify runs with GITHUB_OUTPUT, GITHUB_ENV and GITHUB_PATH unset. The writable agentic-sdlc checkout during the Verifier step stays: branch code can bend the whole judge job, as the README and ADR say."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:103/174 (Verify round 1): judge and post shared inputs.runner, so on non-ephemeral self-hosted runners the judge could leave a trojaned tool for post. Fixed: prepare and post run on ubuntu-latest."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:107 (Verify round 1): every 422 on the ref update read as 'branch moved'. Fixed: a 422 with the head unchanged is an error and posts nothing."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:162 and plugins/sdlc/bin/gate-run.test.mjs:205 (Verify pre-check at e9965b2): said re-run tests 'can't set outputs', but a test can still find the output file under RUNNER_TEMP. Fixed: both now say only that GITHUB_OUTPUT isn't handed to them, and that branch code can bend the judge job."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

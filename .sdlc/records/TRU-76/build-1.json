@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-76",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-29T02:35:31.865Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "cfb9a2b"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-76-ci-review"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "9 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "1 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "216 lines changed, counting 83 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at cfb9a2b"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:64: unverified() checked only that the bot's latest Verify comment passed, not that it is the branch's latest Verify record, which check-review's priorGate reads, so a locally made verify-N.json committed after the bot's pass would be reviewed as verified. Fixed: the branch's highest verify-N.json round must equal the bot's latest passing round; tests cover a later unposted record and no record."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": ".github/workflows/gate-run.yaml:196: reviewers read the branch's CLAUDE.md files, which the branch can rewrite. Fixed: every CLAUDE.md from the default branch goes into $CTX with its .sdlc, and the prompt points the agents there."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:231: the scopes test calls blocking(), reviews() and reviewChecks() directly; the workflow's shell glue (scope loop, review-<scope>.json names, judge skipped on [], check-review call) has no test and shows only in a live dispatch. It was run once by hand with a fake claude (CLAUDE_BIN) and produced a record; the live dispatch is in the Outcome check."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-136",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-30T19:13:34.807Z",
+  "inputs": {
+    "branch": "fix/tru-136-pass-secrets",
+    "commit": "c0657cbd891edf63900f6b1ea5d6ea7fa026f81e",
+    "verify_record": ".sdlc/records/TRU-136/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-136/verify-1.json says pass at 1aba9af608cae0350ad3b16b8ceb44024229b120"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 1aba9af608cae0350ad3b16b8ceb44024229b120"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at c0657cbd891edf63900f6b1ea5d6ea7fa026f81e"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read c0657cbd891edf63900f6b1ea5d6ea7fa026f81e"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "3 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 3 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/self-gate-run.yaml:28: each `${{ secrets.X }}` here resolves in the caller's context. A caller job can't have an `environment:`, so the value comes from a repository or organization secret of the same name, and those have no branch rule. The reusable workflow then gets that value in every job's `secrets` context. Each job's Environment overrides it only where that Environment holds the same name. GitHub's 'Creating a reusable workflow' doc says: 'If you include environment in the reusable workflow at the job level, the environment secret will be used, and not the secret passed from the caller workflow' (https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows; found by search, page not fetched). The `judge` job (gate-run.yaml:106) runs branch code, and its sdlc-gate-judge Environment holds only CLAUDE_CODE_OAUTH_TOKEN. So if a stale repo or org secret SDLC_MERGE_APP_KEY, SDLC_GATE_LINEAR_CLIENT_ID or SDLC_GATE_LINEAR_CLIENT_SECRET still exists, the judge's `secrets` context now holds it. The same goes for `log` on the caller's runner. Before TRU-136 nothing from the caller reached gate-run.yaml at all. The judge's steps don't reference those names. Whether the runner is sent secrets a job never references is GitHub-internal and I can't verify it. If it is, a same-repo pull_request CI run already exposes repo secrets to branch code the same way, so the increase is conditional. The same applies to a `workflow_dispatch --ref <branch>`: the unmodified branch caller passes only repo or org values. The Environment-gated jobs (`prepare`, `post`) are refused by the default-branch deployment rule, and a branch-modified gate-run.yaml via `uses: ./` needs a workflow push, which could read repo secrets directly anyway. So nothing reaches branch code unless repo or org copies exist. The earlier memory note that the owner was told to delete repo secrets after moving them can't be checked from here. Before merge, confirm that no repository or organization secret uses any of the four names (`gh secret list`, `gh secret list --org`).",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:304: the gates setup ('Never make any of these repository secrets') and README.md:215 for Auto-merge warn only against repository secrets. Now that callers pass the keys by name, an organization secret of the same name visible to the repo is forwarded just the same, into the judge and into any branch's dispatch of the caller, with no branch rule. Say 'repository or organization secrets'. The README doesn't tell the owner to put any key in repo secrets, so this is a gap in a warning, not a wrong instruction. Background: the old rule against declaring secrets under workflow_call wasn't a security guard. TRU-76's squashed commit f6ca84a records it as functional: secrets declared and never passed read as empty even where the job's Environment holds them. The TRU-58 'Don't pass it' wording (fd80332) existed to keep the keys out of repo secrets, and this change keeps that ban. Passing by name doesn't expose the Environment values themselves, because the Environment still gates the jobs that read them.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:252: the upgrade note says a caller that moves its pin past required keys without passing SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN 'fails at the start'. That is correct: GitHub's reusable-workflow docs say `required: true` only checks that the caller passes the key, not its value. So a caller that passes `${{ secrets.X }}`, which is empty in the caller's own context because the caller job can't take `environment:`, still meets `required`, and the called job's Environment supplies the value. This was checked in docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows, which also says 'You can pass a secret by name even if it only exists in the environment', so the change does not break every run. The gap is that Auto-merge starts from workflow_run, and a run that fails at startup posts no status or comment on the PR. The owner sees it only as a startup failure in the Actions tab ('Secret … is required, but not provided while calling'), while PRs quietly stop merging. The note could say where that failure shows up. No sibling repo is affected today: booking, lab-notebook and sdlc-board call only pr-review.yaml and rollout-watch.yaml, not auto-merge.yaml or gate-run.yaml. self-auto-merge's pin, 84c7fcc, declares the keys optional, so passing them now is accepted. actionlint v1.7.7 is clean at c0657cb.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}

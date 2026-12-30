@@ -1,0 +1,88 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-73",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-08T03:04:41.389Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "fd8a27b"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-73-gate-bot"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "7 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "2 test files changed with 2 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "119 lines changed, counting 69 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at fd8a27b"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:229-234: `unbotted` leaves out every stage already in `unposted`, and the detail ternary prints only the `unposted` message whenever that list is non-empty. Example: the Verify record has no matching comment at all, and the Adversarial review comment was posted by the owner (author 'owner-1'). The decision then reads 'No gate comment on TRU-x matches <verify record>' and never names Adversarial review. AC-1 says the decision names each gate that has no matching comment from the gate bot user, so here it names one of the two. No test covers this mix; the cases in check-merge.test.mjs ('only the gate bot user's Verify and Adversarial review comments count') always have both judging comments present."
+    },
+    {
+      "severity": "minor",
+      "status": "dismissed",
+      "reason": "The reviewed-head link isn't new in this ticket: a comment must match its record's commit (unchanged), and same_change ties the Adversarial review record's commit to the PR head, with its own tests. The kept case documents that a bot comment can't stand in for another commit; the cases that fail before the change are the owner-authored and no-gate-bot ones.",
+      "summary": "plugins/sdlc/bin/check-merge.test.mjs (same test, 'A bot comment for another commit than the record's is no match either'): this case also passes on origin/main. The existing sameCommit match in `unposted` already rejected a comment whose commit differs from the record's, so it is not one of the 'cases that fail before the change' the ticket asks for. No test pins down the new 'reviewed head' requirement on its own (a gate bot comment matching an older record while the PR head moved on), so a regression there would go unnoticed."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:236 (`gateBot: flags['gate-bot'] ?? process.env.SDLC_GATE_BOT`): if the flag is given an empty value it overrides a set env var, and the run reports 'No gate bot user is set' even though SDLC_GATE_BOT is set. Only the by-hand CLI path is affected; auto-merge.mjs passes env.SDLC_GATE_BOT to judge() directly."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

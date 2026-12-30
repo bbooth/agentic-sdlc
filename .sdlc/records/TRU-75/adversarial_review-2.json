@@ -1,0 +1,147 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-75",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-28T23:18:32.994Z",
+  "inputs": {
+    "branch": "feat/tru-75-ci-verify",
+    "commit": "5c7c4f9eac4c78dd8d410b1ec91858eae6febcb7",
+    "verify_record": ".sdlc/records/TRU-75/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-75/verify-3.json says pass at 35ceb0e5cad4ae8ab7d5a30dd4fc4b12e122b594"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 35ceb0e5cad4ae8ab7d5a30dd4fc4b12e122b594"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 5c7c4f9eac4c78dd8d410b1ec91858eae6febcb7"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 5c7c4f9eac4c78dd8d410b1ec91858eae6febcb7"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security, operability"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "14 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 14 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:101: (moved to TRU-128) The judge still runs branch code in a workflow_dispatch run on main, in main's Actions cache scope, so with sudo on ubuntu-latest that code can take ACTIONS_RUNTIME_TOKEN and write caches under refs/heads/main. For agentic-sdlc the containment in README.md:300 and ADR 0001 holds today. On origin/main, ci.yaml uses setup-node v4.4.0 with no cache input (v4 has no automatic cache) and setup-go with cache: false. gate.yaml uses pr-review.yaml@b5ddc02, self-auto-merge.yaml uses auto-merge.yaml@84c7fcc, and both run only checkout plus setup-node v4.4.0 with no cache. No workflow uses actions/cache, buildx type=gha, or upload/download-artifact. The new gate-run/self-gate-run restore nothing either. The judge's GITHUB_TOKEN is contents:read and it has no id-token. Consumers can't be reached through this. Actions caches are per repo, and a reusable workflow called from booking, lab-notebook or sdlc-board runs in the caller's scope at a pinned SHA (a2cc340, 79f54ed, 46298f1). None of them calls gate-run.yaml or has an auto-merge caller. Their ci.yaml files do restore caches, so the hold-back is needed. Weak spot: the containment is a written rule, not a check. A later main PR that adds cache: npm or actions/cache, or a Dependabot bump to setup-node v5 (automatic cache once package.json gains packageManager), would quietly reopen the path until TRU-128 moves the judge into a branch-scoped run.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:71: Another way consumers can pick up the CI gate despite the template being held back: prepare accepts any ticket in the Linear workspace. It never checks the ticket against this repo's tracker project (.sdlc/config.json tracker.project). Every repo shares team TRU, and sdlc-board shares project \"SDLC board\" with agentic-sdlc. The sequence: an agent pushes a consumer PR's head commit X to an agentic-sdlc branch named feat/tru-N-x, where TRU-N is a booking, lab-notebook or sdlc-board ticket with the Verify label, and dispatches self-gate-run.yaml from main. The judge then runs the consumer's code under agentic-sdlc's config and toolchain. That code can bend the judge (ADR 0001). The merge App commits the record in agentic-sdlc, and the gate bot posts a Verify pass on TRU-N naming full commit X. README \"Auto-merge\" step 2 now points every repo's SDLC_GATE_BOT at the CI gate app's user. If a consumer sets that same id, check-merge's byBot check for verify passes there, and exactChange(X) holds because X is in that repo's history. No merge comes of it today: no consumer runs Auto-merge and nothing posts a bot Adversarial review yet. It becomes a full cross-repo forgery path once T-3 posts Adversarial review the same way. Fix: refuse a ticket outside config.tracker.project, or put the repo in the record and check it.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:76: Not fixed. The criteria still come from the live **Covers:** line of the ticket's Linear description, which agents can edit (they post to Linear as the owner). Before dispatching, an agent can cut the line down to the criteria it knows pass. prepare and check-verify then judge only those, and the bot posts a pass. Nothing ties the list to the spec the owner approved.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:45: The ticket–branch tie can still be dodged by naming two tickets in the branch (feat/tru-75-tru-80-x matches both). It doesn't matter: the bot's record names the full commit it judged, and check-merge requires the bot comment's commit, the branch record and exactChange(base, verified) to match the PR's change. So a record for ticket B made on ticket A's branch only counts for a PR whose diff is exactly the code that was judged.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:45: Records can no longer land on a long-lived non-ticket branch such as ux: the branch must name the ticket, the default branch is refused (line 64), and commitRecord only does a non-forced fast-forward of refs/heads/<branch>. The record token is scoped to this one repo with contents:write only, so it can't post statuses or comments in the merge App's name.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/verify-ticket/SKILL.md:30: The skill now says how to find the dispatched run and wait for it, and to read its sdlc-gate-run line when the run is refused.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:159: commentCreate now reads back comment.user.id and checks it against SDLC_GATE_BOT. A forged id can only come from Linear's own TLS response. LINEAR_API_URL and LINEAR_TOKEN_URL are code-level env overrides that a caller can't set in the reusable workflow's jobs. The bot's access token is masked; the App token is never printed. The App token minted in prepare (line 67) is only a check and is thrown away inside agentic-sdlc-only code on a GitHub runner, so nothing is exposed.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:147: The record is still committed before the Linear post, but a failed post now says the record is committed at <sha> with no comment. nextRound counts branch records, so that round is never reused. check-merge rejects a branch record the bot didn't post (unbotted), so an orphaned record grants nothing.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/self-gate-run.yaml:16: A dispatch with ref=<branch> runs the branch's own caller and gate-run.yaml, and sdlc-ref becomes that branch's github.sha, so the attacker controls it. Then the deployment-branch policies of sdlc-gates and sdlc-gate-judge are the only thing keeping the keys out. That holds only if both are set to \"Selected branches: main\". \"Protected branches only\", or adding a tag rule, would hand the keys to that run. Nothing checks this setting (prepare only checks that the keys work), so a misconfigured Environment fails open, with no run showing anything wrong.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/skills/verify-ticket/SKILL.md:30: The round-1 minor on watching runs is only partly fixed. The skill now says to list the last 5 workflow_dispatch runs and 'wait for it to finish'. But the dispatch call returns no run id, and self-gate-run.yaml:4 sets no `run-name`, so every run shows as 'Gate run' with no ticket or branch. An agent that dispatches TRU-75 while another session dispatches a different ticket can't tell from the list which run is its own. The skill also gives no watch or log command (`gh run watch <id> --exit-status`, `gh run view <id> --log | grep sdlc-gate-run`) for reading the refused-run line it points to. Adding a run-name with the ticket and branch, plus the two commands, would close it.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:141: The round-1 minor on cancelled runs or a missing token is improved but still vague. If CLAUDE_CODE_OAUTH_TOKEN is missing from sdlc-gate-judge, or the Claude Code install fails, the run uses up a round. The bot then posts a failing record that says only 'No judgment to record: the judge job ended failure'. That record names no run and has no run URL (failed() keeps only branch and commit). The real cause is only in the judge log (run-agent.sh:19), so whoever reads the ticket has to search the Actions list to find out why. prepare can't check the judge Environment's secret, so this is the first thing to go wrong when the owner sets SDLC_GATE_BOT before doing README step 2.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": ".github/workflows/gate-run.yaml:138: The round-1 minor on the judge's time budget is still open, though the cost is now documented (README.md:297, '80 minutes and 300 turns'). The verifier gets TIMEOUT=4800 (80 minutes) inside a 90-minute job, and that job also spends up to 300 s on `npm install` of Claude Code (run-agent.sh:25) plus two checkouts. That leaves check-verify roughly 5 to 9 minutes to re-run every test the verifier named. A verifier that uses its full budget makes the job time out. The job then ends as a failure, and post spends a round with the generic 'judge job ended failure' detail. This is fine for agentic-sdlc's fast `npm test`, but tight for any repo adopted later.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:306: The rollback note ('delete the caller … tickets in Verify carry on at the next round') and SKILL.md:72's local rule ('`--round` one higher') both work out the next round from the committed records. But CI rounds that failed in the judge, or because the branch moved, are posted only as bot comments and never committed (gate-run.mjs:141/144). So after a rollback, or for a browser-evidence ticket that the skill sends back to the local flow, the local verifier reuses a round number the bot already posted. That breaks the 'a round is never used twice' promise in README:274. Little harm, since the owner merges those tickets, but neither text tells the agent to count the bot's comments.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:286: The first live run is only partly described. Step 1 says a run refuses in prepare until SDLC_GATE_BOT matches, which covers getting the app user's id. post enforces Comment.user.id == SDLC_GATE_BOT. But nothing tells the owner how to check the outcome's other half: dispatch with `-f ref=<a branch>` and see prepare refused by the sdlc-gates Environment's branch rule. That is stated only in a comment at self-gate-run.yaml:2. The steps also don't warn that the first run after SDLC_GATE_BOT is set posts a real round on a real ticket in Verify, so step 2 must be done first.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}

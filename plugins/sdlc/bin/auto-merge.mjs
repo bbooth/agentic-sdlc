@@ -21,7 +21,9 @@
 // MERGE_APP_KEY (the owner's GitHub App: it records the ask, the decision
 // and the hold, which only it can make count, and merges),
 // LINEAR_API_KEY, LINEAR_API_URL (tests), PR or BRANCH (a PR or its
-// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch).
+// branch, for a run by hand), SDLC_AUTO_MERGE (the kill switch),
+// SDLC_GATE_BOT (the Linear user id whose Verify and Adversarial review
+// comments alone count).
 
 import { spawnSync } from 'node:child_process';
 import { createSign } from 'node:crypto';
@@ -89,7 +91,7 @@ async function http(url, { method = 'GET', token, body, auth = 'Bearer', accept 
 }
 
 const repoPath = (p) => `${env.GITHUB_API_URL}/repos/${env.GITHUB_REPOSITORY}${p}`;
-async function gh(path, opts = {}) {
+export async function gh(path, opts = {}) {
   let r = await http(repoPath(path), { token: env.GH_TOKEN, ...opts });
   // Any branch's workflow can use up GITHUB_TOKEN's hourly requests: the App's own quota reads on.
   if (!opts.token && appReads && [403, 429].includes(r.status) && /rate limit/i.test(r.text)) r = await http(repoPath(path), { ...opts, token: appReads });
@@ -108,7 +110,7 @@ async function pages(path, key, max = 20) {
   throw new Error(`Couldn't read all of ${path}`);
 }
 
-async function linear(query, variables) {
+export async function linear(query, variables) {
   if (!env.LINEAR_API_KEY) throw new Error('LINEAR_API_KEY isn\'t set');
   // Linear answers 406 to GitHub's media type.
   const r = await http(LINEAR, { method: 'POST', token: env.LINEAR_API_KEY, auth: '', accept: 'application/json', body: { query, variables } });
@@ -116,27 +118,30 @@ async function linear(query, variables) {
   return r.json.data;
 }
 
-// The ticket, its parent's spec and every comment body, or null.
+// The ticket, its parent's spec and every comment (`comments`, with its
+// author's id, and `bodies`), or null.
 export async function ticketFromLinear(id) {
-  const bodies = [];
+  const comments = [];
+  let complete = false;
   let issue = null;
   let after = null;
   for (let i = 0; i < 20; i++) {
     const data = await linear(`query($id: String!, $after: String) { issue(id: $id) {
-      id identifier previousIdentifiers title description url team { id } labels { nodes { name } }
+      id identifier previousIdentifiers title description url team { id } project { name } labels { nodes { id name } }
       parent { id identifier title description }
       history(first: 100) { nodes { fromParent { id } toParent { id } } pageInfo { hasNextPage } }
-      comments(first: 100, after: $after) { nodes { body } pageInfo { hasNextPage endCursor } } } }`, { id, after });
+      comments(first: 100, after: $after) { nodes { body user { id } } pageInfo { hasNextPage endCursor } } } }`, { id, after });
     if (!data.issue) return null;
     // A parent set after creation is a moved parent, so the spec can't be trusted; null: history unread.
     const h = data.issue.history;
     const moved = !h || h.pageInfo?.hasNextPage ? null : h.nodes.some((n) => n.fromParent || n.toParent);
     issue = { ...data.issue, parentMoved: moved };
-    bodies.push(...issue.comments.nodes.map((n) => n.body));
-    if (!issue.comments.pageInfo.hasNextPage) break;
+    comments.push(...issue.comments.nodes.map((n) => ({ body: n.body, user: n.user ? { id: n.user.id } : null })));
+    if (!issue.comments.pageInfo.hasNextPage) { complete = true; break; }
     after = issue.comments.pageInfo.endCursor;
   }
-  return { ...issue, bodies };
+  // Comments past the last page read are unread, not absent: null reads as "couldn't be read".
+  return { ...issue, comments: complete ? comments : null, bodies: comments.map((c) => c.body) };
 }
 
 // Earlier decisions on this PR from the merge App's comments, judged again by today's rules.
@@ -540,7 +545,8 @@ async function decide(ctxIn, answer) {
     suspensions: sus,
     repoOwner: pr.base?.repo?.owner?.type === 'User' ? pr.base.repo.owner.login : undefined,
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
-    posted: ticket ? gateComments(ticket.bodies) : undefined,
+    posted: ticket?.comments ? gateComments(ticket.comments) : undefined,
+    gateBot: env.SDLC_GATE_BOT,
   });
   record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), await releasesWatched(ctxIn, sus), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk', unanswered: !recorded && asked.mine && !assessment };

@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-86",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-12T02:22:47.697Z",
+  "inputs": {
+    "branch": "feat/tru-86-verify-pytest-gradle",
+    "commit": "4b81471a4f49eb8909e37cc5184801e172f18af0",
+    "verify_record": ".sdlc/records/TRU-86/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-86/verify-1.json says pass at 4f7b1de367501b34ba267f47dc41fef6fedfbceb"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 4f7b1de367501b34ba267f47dc41fef6fedfbceb"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 4b81471a4f49eb8909e37cc5184801e172f18af0"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 4b81471a4f49eb8909e37cc5184801e172f18af0"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Reviewed for security"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "2 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 2 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:35: GRADLE_FILTER (/^[\\w.*-]+$/) lets the filter start with '-', so accepted() takes `./gradlew :app:testDebugUnitTest --tests -Iinit.gradle` (also `--tests --offline` and `--tests -xtest`) and the gate passes a Gradle option where the filter should be. Gradle's parser can read `-I<file>` as an init script or `-x<task>` as a task to exclude. Either way the verification file chooses how the build runs, which AC-3 says must be refused. Requiring the filter to start with a word character (e.g. /^[\\w*][\\w.*-]*$/) closes this. I checked accepted() directly but did not run Gradle, so I haven't seen what Gradle actually does with these arguments.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:33: PYTEST_NODE accepts absolute paths and '..' segments, so `python3 -m pytest /tmp/x.py::t` and `python3 -m pytest ../../../tmp/x.py::t` both pass accepted(). The gate then re-runs a test file from outside the checkout and counts its pass as evidence for the branch. Refusing a leading '/' and any '..' segment keeps the node inside the repo. The older forms already let a command point outside the repo, and so does e.cwd through join(root, e.cwd), so this matches existing behaviour rather than being a new class of problem.",
+      "status": "open",
+      "scope": "security"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}

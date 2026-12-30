@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-86",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-09T04:56:33.020Z",
+  "inputs": {
+    "branch": "feat/tru-86-verify-pytest-gradle",
+    "commit": "a35837d"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "feat/tru-86-verify-pytest-gradle"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "3 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "1 test files changed with 1 code files"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "144 lines changed, counting 84 test lines at half; size M allows 800"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at a35837d"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:158: with -q, pytest's final counts line has no '=' banner and -rA's 'short test summary info' banner became the summary, so every passing -q run failed with 'no test reported a pass'. Fixed: the summary is now the last line reporting counts ('N passed ... in Xs' or 'no tests ran in Xs'), banner or not; check-verify.test.mjs covers -q output with -rA's banners, and a real -q, -v and plain run of vision-display's test_render_page_is_black_text_on_white each return a pass."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/bin/check-verify.mjs:31: a bare 'test' task in a multi-project build writes reports under each module, so the gate would count 0 and fail closed. Fixed in verifier.md: in a build with subprojects the verifier gives the task its module path. The gate still fails closed if it doesn't."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/fixtures/ does not exist: the Gradle re-run was checked against an uncommitted /tmp/gradle-probe project (PASS twice, 'matched no tests' for a non-matching filter, 'a test was skipped' for an @Ignore'd test), not a committed fixture. A committed fixture needs a Gradle wrapper jar and JUnit, which Maven Central rate-limited (HTTP 429) from this session; left for a follow-up."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

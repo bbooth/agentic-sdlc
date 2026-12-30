@@ -16,7 +16,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { branchName, priorGate } from './check-verify.mjs';
+import { branchName, gatedHead, priorGate } from './check-verify.mjs';
 import { config, emit, matchesAny, parseArgs, patterns, record, requireConfig } from './lib.mjs';
 
 // Nobody reviews generated code, lockfiles, records or prose.
@@ -83,22 +83,23 @@ const git = (...args) => {
 
 function main(argv) {
   requireConfig();
-  const { flags } = parseArgs(argv, ['--ticket', '--reviews', '--base', '--branch', '--round']);
-  const files = () => git('diff', '--name-only', git('merge-base', flags.base ?? 'origin/main', 'HEAD'), 'HEAD').split('\n').filter(Boolean);
+  const { flags } = parseArgs(argv, ['--ticket', '--reviews', '--base', '--branch', '--round', '--verify-record', '--verify-json']);
+  const files = () => git('diff', '--name-only', '--no-renames', git('merge-base', flags.base ?? 'origin/main', 'HEAD'), 'HEAD').split('\n').filter(Boolean);
   if (flags.scopes) {
     console.log(JSON.stringify(requiredScopes(files()).map(({ name, agent }) => ({ scope: name, agent })), null, 2));
     return 0;
   }
   if (!flags.ticket || !flags.reviews) {
-    console.error('usage: check-review.mjs --scopes | --ticket ID --reviews file.json [--base origin/main] [--branch name] [--round N] [--write] [--comment]');
+    console.error('usage: check-review.mjs --scopes | --ticket ID --reviews file.json [--base origin/main] [--branch name] [--round N] [--verify-record path --verify-json file] [--write] [--comment]');
     return 2;
   }
   const root = git('rev-parse', '--show-toplevel');
   const review = JSON.parse(readFileSync(flags.reviews, 'utf8'));
-  const head = git('rev-parse', '--short', 'HEAD');
+  const head = gatedHead();
   const dirty = git('status', '--porcelain') !== '';
 
-  const verify = priorGate(root, flags.ticket, 'verify', 'Verify');
+  const verify = priorGate(root, flags.ticket, 'verify', 'Verify',
+    flags['verify-json'] ? { file: flags['verify-record'], record: JSON.parse(readFileSync(flags['verify-json'], 'utf8')) } : null);
   const checks = [...verify.checks];
   checks.push({ name: 'committed', pass: !dirty, detail: dirty ? 'Uncommitted changes: the record must name the commit it judged' : `Clean at ${head}` });
   checks.push(...reviewChecks({ required: requiredScopes(files()), review, head }));

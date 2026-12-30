@@ -51,9 +51,14 @@ Rules:
   (you read the code) can support a verdict but not carry it.
 - A `test` entry names the test as `path/to/file:TestName` and gives the
   exact command and the directory it runs in; the gate runs it again.
-  Only `go test`, `npm test`, `npx vitest run`, `node --test` and
+  Only `go test`, `npm test`, `npx vitest run`, `node --test`,
   `cargo test` (for Rust, name one test: `cargo test -p <crate> --test
-  <file> <name> -- --exact`).
+  <file> <name> -- --exact`), `python3 -m pytest` with one test node and
+  at most `-q` or `-v` (`python3 -m pytest tests/test_eye.py::test_psf_sums_to_one`),
+  and `./gradlew` with one test task and `--tests` (`./gradlew
+  :app:testDebugUnitTest --tests com.example.SettingsTest`; in a build
+  with subprojects, give the task its module path). The gate
+  adds what forces a fresh run, so leave caching flags out.
 - A criterion that isn't met, a test that can't fail, and a broken rule
   from the constitution or a `CLAUDE.md` are **blocking** findings.
   Anything else worth fixing is **minor**.

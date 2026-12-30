@@ -1,0 +1,97 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-73",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-08T03:09:32.265Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "e92b5be",
+    "build_record": ".sdlc/records/TRU-73/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/build-1.json says pass at fd8a27b"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since fd8a27b"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at e92b5be"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged e92b5be"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "3 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "2 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count passed: node --test --test-name-pattern=\"Verify and Adversarial review comments count$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate passed: node --test --test-name-pattern=\"^gate comments the gate bot user didn't post\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "2 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/self-auto-merge.yaml:31: this repo's own caller has no `gate-bot: ${{ vars.SDLC_GATE_BOT }}` input. When it is re-pinned to a commit with this change, every self Auto-merge run will fail records_posted with 'No gate bot user is set'. This fails closed, but the input should be added together with the re-pin."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/auto-merge.mjs:127: ticketFromLinear stops after 20 pages of comments without reporting that it was cut off. A bot comment beyond 2,000 comments would be reported as 'No comment from the gate bot user' rather than as unread. This fails closed, but the decision's wording is misleading."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count: 1 pass / 0 fail. With the author check removed from check-merge.mjs:229, the result is 0 pass / 1 fail.",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate: 1 pass / 0 fail. The Linear query asks for `user { id }`. Owner-authored Verify and Adversarial review comments give a fail record whose detail names both gates, and no merge happens. With gate-bot unset there is also no merge. With the author check removed, the test fails.",
+    "AC-1 inspection plugins/sdlc/bin/check-merge.mjs:224-237, plugins/sdlc/bin/auto-merge.mjs:121-142,546-547, plugins/sdlc/templates/workflows/auto-merge.yaml: The bot id is trimmed and compared exactly to user.id, and a null user gives a null author. Only the ticket's own comments are read, with pagination capped at 20 pages. The template passes gate-bot from vars on a workflow_run caller."
+  ]
+}

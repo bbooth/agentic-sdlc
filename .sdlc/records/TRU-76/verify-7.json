@@ -1,0 +1,120 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-76",
+  "round": 7,
+  "result": "pass",
+  "recorded_at": "2026-12-30T06:07:28.742Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "0daf0becea6da3c014dd4c4c96825854d901d249",
+    "build_record": ".sdlc/records/TRU-76/build-8.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/build-8.json says pass at afeae55"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since afeae55"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 0daf0becea6da3c014dd4c4c96825854d901d249"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 0daf0becea6da3c014dd4c4c96825854d901d249"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:the prior record given is the one judged, whatever the branch holds, and a file moved into the records is a code change passed: node --test --test-name-pattern=the.prior.record.given.is.the.one.judged plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line passed: node --test --test-name-pattern=review.needs.the.gate.bot.s.latest.Verify.to.be.a.pass plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review record that read another Verify record than prepare checked is not committed passed: node --test --test-name-pattern=a.review.record.that.read.another.Verify.record plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=is.committed.and.posted.as.the.bot plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "3 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-review.mjs:102: no test covers check-review turning --verify-json into priorGate's given record. Mutation `flags['verify-json'] ? … : null` → `false ? … : null` makes CI read the branch's latest verify-N.json again, and check-review, check-verify and gate-run tests all still pass (0 failures). Running the round 5 symlink attack against that mutated script, same_code comes back true for the forged commit while inputs.verify_record still reads .sdlc/records/TRU-9/verify-2.json, so post's comparison doesn't catch it either. The round 6 fix's own glue has no regression test; a CLI test that runs check-review with --verify-json against a repo whose verify-2.json is a forged symlink would pin it."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:342: the workflow test pins the printf line and the argv, but not that VERIFY_JSON comes from needs.prepare.outputs.verify-json (gate-run.yaml:191) or that the prepare job maps verify-json (:75). It also wouldn't notice a later command that overwrites $WORK/verify.json with the branch's copy: each of those mutations passed every test. The source and mapping mutations fail closed in CI (empty JSON makes check-review throw); the overwrite mutation would not."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:73: no test covers the `|| !v.record` part of unverified() (dropping it passes every test). The message for a bot comment with no record block also says 'doesn't name a full commit', which is misleading. It still fails closed, because Buffer.from(undefined) throws in prepare."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/check-verify.test.mjs:the prior record given is the one judged, whatever the branch holds, and a file moved into the records is a code change: # tests 1, pass 1, both with SDLC_CONFIG unset and with SDLC_CONFIG=/tmp/claude-0/s/config.json. Each of these mutations makes it fail: priorGate reading the branch file instead of given.record, verify_passed forced true, same_code without --no-renames, same_code forced true.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line: # tests 1, pass 1, under both configs. prepare outputs verify_json equal to the bot's posted record while the branch holds verify-02, verify-9 and a failing verify-2. Each of these mutations makes it fail: verify_json taken from another source, the full-commit check dropped, the pass check dropped, the 1,000-file refusal dropped.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: # tests 1, pass 1, under both configs. It pins the printf/base64 -d into $WORK/verify.json and the --verify-json \"$WORK/verify.json\" argv. Pointing --verify-json at a checkout path makes it fail.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review record that read another Verify record than prepare checked is not committed: # tests 1, pass 1, under both configs. Dropping post's inputs.verify_record comparison makes it fail.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 2, pass 2, under both configs. The pass and the fail record are both committed and posted as the bot (Bearer bot-token), and the Stage moves to PR review or Build.",
+    "AC-3 inspection .github/workflows/gate-run.yaml:75,191,218,223 and plugins/sdlc/bin/gate-run.mjs:113: verify_json flows only prepare step → prepare job output → judge env → $WORK/verify.json, outside the project checkout → check-review --verify-json. It is the bot comment's parsed record block, the one byBot compares. The CLI attacks in the notes (round 5 symlink, round 4 filler plus verify-99, git mv into records, move into docs/x.md, new code after Verify, history rewrites) changed nothing that was judged, and each code change failed same_code."
+  ]
+}

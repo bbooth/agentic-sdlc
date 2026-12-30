@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-76",
+  "round": 8,
+  "result": "pass",
+  "recorded_at": "2026-12-30T06:41:39.487Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "f64e444ee4c4fcbdeb25e6d2cfec652d7d5a19f5",
+    "build_record": ".sdlc/records/TRU-76/build-9.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/build-9.json says pass at 803f749"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 803f749"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at f64e444ee4c4fcbdeb25e6d2cfec652d7d5a19f5"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged f64e444ee4c4fcbdeb25e6d2cfec652d7d5a19f5"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "8 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "7 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line passed: node --test --test-name-pattern=review.needs.the.gate.bot.s.latest.Verify plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-verify.test.mjs:the prior record given is the one judged, whatever the branch holds, and a file moved into the records is a code change passed: node --test --test-name-pattern=the.prior.record.given.is.the.one.judged plugins/sdlc/bin/check-verify.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review record that read another Verify record than prepare checked is not committed passed: node --test --test-name-pattern=a.review.record.that.read.another.Verify.record plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.pass.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.fail.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:every scope\\'s reviews reach the checker, with the judge\\'s word on each blocking finding passed: node --test --test-name-pattern=every.scope.s.reviews.reach.the.checker plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge.job.runs.the.branch plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "4 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-review.mjs:101-102: no test covers the --verify-json glue. Replacing `flags['verify-json'] ? {...} : null` with null (so priorGate reads the branch's own latest record) leaves check-review, check-verify and gate-run tests all green under npm test's SDLC_CONFIG. Carried from Verify round 7."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.test.mjs:343: the workflow test pins `printf %s \"$VERIFY_JSON\" | base64 -d` but not where VERIFY_JSON comes from. Setting gate-run.yaml:191 to needs.prepare.outputs.verify-record leaves the test green. Carried from Verify round 7."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/gate-run.mjs:73: the `|| !v.record` branch has no test. Dropping it leaves 'review needs the gate bot\\'s latest Verify…' green. Carried from Verify round 7."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": ".github/workflows/gate-run.yaml:199-200: no test pins the quoted \"${md[@]}\". Reverting to the unquoted list leaves the workflow test green, and local actionlint without shellcheck finds nothing. Only CI's actionlint, which has shellcheck (SC2046), would catch the revert. The quoted form is behaviour that matters: in a scratch repo the unquoted form fails the step on a CLAUDE.md path with a space."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line: PASS (1/1). Fails when unverified() skips the result check, when botVerify takes the latest passing round or any author's, when the 40-hex check is dropped, or when prepare outputs a verify_json that isn't the bot's record.",
+    "AC-3 test plugins/sdlc/bin/check-verify.test.mjs:the prior record given is the one judged, whatever the branch holds, and a file moved into the records is a code change: PASS (1/1). Fails when priorGate reads the branch's (symlinked) file instead of the given record, and when same_code loses --no-renames.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review record that read another Verify record than prepare checked is not committed: PASS (1/1). Fails when judged() drops the verify_record comparison.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: PASS (1/1): adversarial_review-2.json is committed and the comment is posted with the bot token; Stage moves from Adversarial review to PR review.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: PASS (1/1): the fail is committed and posted as the bot, exits 1, and moves the Stage to Build.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:every scope\\'s reviews reach the checker, with the judge\\'s word on each blocking finding: PASS (1/1)",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: PASS (1/1). Still passes when VERIFY_JSON is sourced from verify-record, or when the CLAUDE.md list is reverted to unquoted.",
+    "AC-3 inspection .github/workflows/gate-run.yaml:199-200: Old and new CLAUDE.md lines run side by side under bash -e and bash -eu (5.2): identical trees for root and nested lists and for an empty list; the new line also handles a path with a space, where the old one failed. CI actionlint check-run: failure at eebba92 (SC2046, SC2016), success at f64e444."
+  ]
+}

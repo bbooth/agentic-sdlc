@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-73",
+  "round": 3,
+  "result": "pass",
+  "recorded_at": "2026-12-08T03:55:15.359Z",
+  "inputs": {
+    "branch": "feat/tru-73-gate-bot",
+    "commit": "00bad4021a0c8628dbba02d41a803cbaa7ad5683",
+    "build_record": ".sdlc/records/TRU-73/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-73/build-3.json says pass at 7d700eb"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 7d700eb"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 00bad4021a0c8628dbba02d41a803cbaa7ad5683"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 00bad4021a0c8628dbba02d41a803cbaa7ad5683"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "5 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "3 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count passed: node --test --test-name-pattern=\"Verify and Adversarial review comments count$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it passed: node --test --test-name-pattern=\"exactly as the bot posted it$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate passed: node --test --test-name-pattern=\"merge nothing, and the decision names each gate$\" plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/check-merge.mjs:186: no test covers the text.endsWith('\\n```\\n\\n+++') guard. With it removed, check-merge.test.mjs still passes (pass 1 fail 0), because the trailing-text case at check-merge.test.mjs:345 also gives null when the slice fails to parse. It is not load-bearing for security: a block that isn't last still fails to parse. But the test doesn't pin what it claims to."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:only the gate bot user\\'s Verify and Adversarial review comments count: pass 1 fail 0; fails (pass 0 fail 1) with c.author === bot removed from byBot",
+    "AC-1 test plugins/sdlc/bin/check-merge.test.mjs:a bot comment counts only for the record's full commit and the record exactly as the bot posted it: pass 1 fail 0; fails separately with lastIndexOf reverted to indexOf (the Verify 2 planted block), with the asWritten equality removed, with the full-commit check removed, and with the later-round filter disabled",
+    "AC-1 test plugins/sdlc/bin/auto-merge.test.mjs:gate comments the gate bot user didn't post merge nothing, and the decision names each gate: pass 1 fail 0: owner-posted Verify and Adversarial review comments give no merge, and the detail names both gates; fails with the author check removed",
+    "AC-1 inspection /tmp/claude-0/s/v73-3/poc/poc.mjs (scratch PoC against the branch's lib.mjs and check-merge.mjs): 38 variants: a planted block in a check detail, a finding summary, the decision text, or evidence.observed (a tail plant inside the JSON), each with LF, CR, CRLF, U+2028, U+2029, NEL and zero-width newlines, plus ~~~ and 4-backtick fences. None parsed to the planted record. As posted, every one parsed the real record. With Linear normalization simulated, the U+2028, U+2029 and NEL tail plants gave null, because JSON.stringify escapes the plant's quotes. A whole body in CRLF gives null and fails closed.",
+    "AC-1 inspection Linear list_comments TRU-73, comment db7dc7cf (Build round 3): The body comes back with '\\n+++ Gate record\\n\\n```json\\n' and ends with '\\n```\\n\\n+++' exactly as comment() writes it"
+  ]
+}

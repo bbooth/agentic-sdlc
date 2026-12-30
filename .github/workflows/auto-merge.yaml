@@ -28,6 +28,10 @@ on:
         description: The caller's Rollout watch workflow file (e.g. "rollout-watch.yaml"). A repo with .sdlc/rollout.json merges nothing without it, nor while a release the merge App made has no successful push run of it
         type: string
         default: ''
+      gate-bot:
+        description: The Linear user id of the gate bot, the repo variable SDLC_GATE_BOT. Only its Verify and Adversarial review comments count; empty merges nothing
+        type: string
+        default: ''
       switch:
         description: The kill switch, the repo variable SDLC_AUTO_MERGE. Unset or "on" leaves auto-merge on; any other value turns it off
         type: string
@@ -47,11 +51,11 @@ on:
         description: The Environment holding SDLC_MERGE_APP_KEY and CLAUDE_CODE_OAUTH_TOKEN, limited to the default branch
         type: string
         default: sdlc-auto-merge
-    # Declared so the job can name them; the Environment, which only the
-    # default branch's runs can use, supplies the first two.
+    # The caller passes the first two by name; the Environment, which only the default
+    # branch's runs can use, supplies the value. Not passed, they read as empty: required.
     secrets:
-      SDLC_MERGE_APP_KEY: { description: "Don't pass it; it comes from the Environment", required: false }
-      CLAUDE_CODE_OAUTH_TOKEN: { description: "Don't pass it; it comes from the Environment", required: false }
+      SDLC_MERGE_APP_KEY: { description: "Pass it by name; the sdlc-auto-merge Environment holds it", required: true }
+      CLAUDE_CODE_OAUTH_TOKEN: { description: "Pass it by name; the sdlc-auto-merge Environment holds it", required: true }
       linear-api-key:
         description: A Linear API key that reads the ticket's gate comments and posts the record
         required: false
@@ -76,6 +80,7 @@ jobs:
       SDLC_AUTO_MERGE: ${{ inputs.switch }}
       SDLC_WORKFLOWS: ${{ inputs.workflows }}
       SDLC_ROLLOUT_WORKFLOW: ${{ inputs.rollout-workflow }}
+      SDLC_GATE_BOT: ${{ inputs.gate-bot }}
     defaults:
       run:
         working-directory: project

@@ -1,0 +1,104 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-76",
+  "round": 4,
+  "result": "pass",
+  "recorded_at": "2026-12-29T04:01:56.818Z",
+  "inputs": {
+    "branch": "feat/tru-76-ci-review",
+    "commit": "94caa0a64756031d4094856f30c4642fb0abea2f",
+    "build_record": ".sdlc/records/TRU-76/build-5.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-76/build-5.json says pass at 73abfdf"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 73abfdf"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 94caa0a64756031d4094856f30c4642fb0abea2f"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 94caa0a64756031d4094856f30c4642fb0abea2f"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-3"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "5 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line passed: node --test --test-name-pattern=review.needs plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:every scope\\'s reviews reach the checker, with the judge\\'s word on each blocking finding passed: node --test --test-name-pattern=every.scope plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token passed: node --test --test-name-pattern=only.the.judge plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.pass.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label} passed: node --test --test-name-pattern=a.review.fail.is.committed plugins/sdlc/bin/gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 findings, none blocking and open"
+    }
+  ],
+  "findings": [],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review needs the gate bot\\'s latest Verify to be a pass, and no Covers line: # tests 1, pass 1 (SDLC_CONFIG unset and =/tmp/claude-0/s/config.json). Fails with the 40-hex check removed (exit 0, not 2), with the record-equality check removed, with the config ref not refs/heads, and with the stage guard disabled.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:every scope\\'s reviews reach the checker, with the judge\\'s word on each blocking finding: # tests 1, pass 1 (SDLC_CONFIG unset, /tmp/claude-0/s/config.json and booking's config). Fails with reviews' exit 1 removed.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:only the judge job runs the branch, and it holds no secret but the Claude token: # tests 1, pass 1 (both configs). Fails with ADD_DIR=\"$GATE\", with BASE=origin/$DEFAULT quoted or unquoted, with check-review, gate-run reviews or run-agent taken from the branch's path, with agents run in $PWD instead of $CTX, without --text, and with Verify's base or BASE env back to origin/.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1 (both configs). Commits adversarial_review-2.json, posts as the bot and moves the Stage to PR review. Fails without the adversarial_review NEXT entry.",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:a review ${result} is committed and posted as the bot, and moves the Stage to ${label}: # tests 1, pass 1 (both configs). A fail record is still committed and posted, exit 1, and the Stage moves to Build. Fails without the adversarial_review NEXT entry.",
+    "AC-3 inspection .github/workflows/gate-run.yaml judge job, 'Reviewers, finding judge and gate' step, and .github/workflows/self-gate-run.yaml: The stage input reaches prepare, judge and post. The review step runs check-review --scopes, the scope reviewers, the finding judge only on blocking findings, gate-run reviews and check-review on the checked-out head, and passes its record to post through steps.review.outputs.record."
+  ]
+}
