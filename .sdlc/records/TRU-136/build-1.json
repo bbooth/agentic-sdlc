@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-136",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-30T18:55:23.442Z",
+  "inputs": {
+    "branch": "fix/tru-136-pass-secrets",
+    "commit": "f3fef71"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "fix/tru-136-pass-secrets"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "7 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "No code changed"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "55 lines changed, counting 25 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at f3fef71"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "commands:workflows",
+      "pass": true,
+      "detail": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.7"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 findings, none blocking and open"
+    }
+  ],
+  "findings": [],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
