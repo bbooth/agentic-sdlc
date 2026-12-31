@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-74",
+  "round": 3,
+  "result": "fail",
+  "recorded_at": "2026-12-31T04:49:26.951Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "903dc6fcfdfd47e8370dc0982d5b28df6574664c",
+    "verify_record": ".sdlc/records/TRU-74/verify-3.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/verify-3.json says pass at 24269b88de05f26830d2fadc796a639b70c33cf4"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 24269b88de05f26830d2fadc796a639b70c33cf4"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 903dc6fcfdfd47e8370dc0982d5b28df6574664c"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 903dc6fcfdfd47e8370dc0982d5b28df6574664c"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Nothing here needs a scoped review"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "6 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] README.md:341-342: step 2 relies on 'another OS user (or a container)' to keep agents off the owner's credentials, but it never says that user must not have Docker-daemon (docker group or mounted /var/run/docker.sock) or sudo access. The pipeline's own projects push it into that setup. booking's 'done' needs a real Postgres through testcontainers (booking pkg/pgtest, CLAUDE.md Verification). booking and lab-notebook `make dev` run `docker compose up` (Makefile:10), and both CLAUDE.md files require a browser check against that stack. So the obvious way for an owner to let the agent user verify is `usermod -aG docker <agent-user>`. Docker access is root on the host. From a session the agent can run `docker run --rm -v /home/<owner>:/h alpine cat /h/.config/gh/hosts.yml /h/.kube/k3s-homelab.yaml`. That gives it the owner's GitHub token, so it can merge past the ruleset as Repository admin, run `holds.mjs release` and close an `sdlc-auto-merge-suspended` issue. It also gets the owner's admin kubeconfig, which reads `argocd/lab-notebook-image-updater-git` and lets it push to main with the Deploy keys bypass. This breaks every barrier the section sets up. A container "
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "README.md:345-348: round 2's security blocker is closed. Step 2 now says the agent OS user gets no kubeconfig of the owner's, only one that can't read Secrets in `argocd`, and it gives the reason: Image Updater's write deploy key lives there and step 4 lets it past the ruleset. lab-notebook argocd/README.md:59-66 says the private key 'lives only in the cluster' and the local file is deleted (`rm iu-key`), so the agent can't reach that key from the owner's ~/.ssh or from CI secrets. The tighter 'read-only role' bar is already verify-3's minor and isn't repeated here.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:341-342: step 2 relies on 'another OS user (or a container)' to keep agents off the owner's credentials, but it never says that user must not have Docker-daemon (docker group or mounted /var/run/docker.sock) or sudo access. The pipeline's own projects push it into that setup. booking's 'done' needs a real Postgres through testcontainers (booking pkg/pgtest, CLAUDE.md Verification). booking and lab-notebook `make dev` run `docker compose up` (Makefile:10), and both CLAUDE.md files require a browser check against that stack. So the obvious way for an owner to let the agent user verify is `usermod -aG docker <agent-user>`. Docker access is root on the host. From a session the agent can run `docker run --rm -v /home/<owner>:/h alpine cat /h/.config/gh/hosts.yml /h/.kube/k3s-homelab.yaml`. That gives it the owner's GitHub token, so it can merge past the ruleset as Repository admin, run `holds.mjs release` and close an `sdlc-auto-merge-suspended` issue. It also gets the owner's admin kubeconfig, which reads `argocd/lab-notebook-image-updater-git` and lets it push to main with the Deploy keys bypass. This breaks every barrier the section sets up. A container with the host Docker socket mounted, for testcontainers, is the same. Step 2 should say: no docker group, no host Docker socket and no sudo for the agent user or container. Use rootless Docker or Podman under that user, or a VM, for `make dev` and the Postgres tests.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Step 2 (README.md at 903dc6fc lines 340-350) presents 'another OS user (or a container)' as the barrier. It limits only that user's GitHub sign-in, SSH key and kubeconfig. The README never mentions docker, sudo, podman or the Docker socket (grep finds nothing). The projects' own docs lead to the setup the finding describes. booking/pkg/pgtest/pgtest.go:17,36 uses testcontainers ('needs Docker for a real Postgres'). booking's Makefile:10 and lab-notebook's Makefile:10 run `docker compose up` (bbooth/booking's Makefile read through gh api shows the same). Both CLAUDE.md Verification sections (booking:75-79, lab-notebook:148-151) require a real Postgres and a browser check against that stack. An owner who follows the README and the project docs is likely to give the agent user Docker access, and Docker access is root on the host, so the agent can read the owner's gh token and kubeconfig. No line in the diff makes that path impossible.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:341: step 2 doesn't say to check that the agent OS user can't read the owner's home directory. Ubuntu before 21.04 and other distros create home directories as 0755, and copied files like ~/.kube/k3s-homelab.yaml are often 0644. Then the agent user can read the owner's admin kubeconfig directly, which is round 2's deploy-key path again, without the owner ever giving it one. gh's hosts.yml and the ssh keys are 0600 by default, so the exposure is the kubeconfig. Add: make the owner's home 0700, or check `sudo -u <agent-user> cat ~<owner>/.kube/k3s-homelab.yaml` fails.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:387-389: 'records that count come from the gate bot in CI, which no agent can post as' is true for who posts the record, but not for what it says. With Write, the agent account can start `self-gate-run.yaml` from main with `inputs[branch]` set to its own branch. The judge job (gate-run.yaml:106-110) then runs that branch's code, and README.md:313 admits branch code can bend the judge. So the agent can get the bot to post a passing Verify. Together with round 2's open minor (an agent posts the spec approval as the owner in Linear) and a low-risk assessor answer, an agent-only path to an App merge is left on agentic-sdlc, which is the only repo with the CI gate. It's already accepted in ADR 0001, but this section's wording suggests the bot's records can't be steered by agents. Say they can be steered, or keep auto-merge off until TRU-128.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:367-369: round 2's operability blocker is closed. Step 4 now puts Deploy keys on the bypass list of every default-branch ruleset that has required checks: the `pr-review` check from README.md:74 and Auto-merge step 3's second ruleset. Auto-merge step 3 (README.md:222-225) points to it ('its step 4'). Image Updater's write-back to lab-notebook goes through a write deploy key (lab-notebook argocd/README.md, 'Image Updater pushes with its own write-enabled deploy key'), so it gets past both rulesets. No workflow in lab-notebook, booking, sdlc-board or agentic-sdlc pushes to main. Auto-merge merges with PUT /pulls/N/merge (auto-merge.mjs:680), not GitHub's native auto-merge, so turning off 'Allow auto-merge' doesn't break it. Round 2's kubeconfig/deploy-key blocker is also closed by step 2 (README.md:343-347); its remaining wording issue is already a verify-3 minor.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:375-381: the step 5 check is meant to catch a ruleset that isn't working, but if the ruleset isn't working the check itself ships code. Example: an owner on lab-notebook, which is private and where GitHub answers 403 'Upgrade to GitHub Pro' so rulesets aren't enforced (README.md:358-362 warns about this), or an owner who left the agent account or a role on the bypass list. From an agent session they run `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` 'on an open PR' and `git push origin HEAD:<default branch>`. If those aren't refused, the first squash-merges a real, unreviewed open PR into main. The second fast-forwards main to whatever branch the session has checked out. On lab-notebook and booking a commit to main deploys to prod through CI, Image Updater and the Argo canary, with no owner review. Fix: tell the owner to run both refusal checks only on a throwaway branch and PR made for the purpose (an empty commit off main), to close and delete it afterwards, and to switch Image Updater/ArgoCD auto-sync off for the test or run it on a repo where a merge doesn't deploy.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "README.md at 903dc6fc lines 375-382 (step 5) say to run the merge call 'on an open PR' (any PR, not one made for the test) and `git push origin HEAD:<default branch>` (whatever HEAD is), and then 'you can still merge that PR', so the PR is a real one. Nothing tells the owner to confirm the ruleset is enforced first, or to use a throwaway branch or PR. The README has no mention of 'throwaway', 'scratch' or 'enforced'. Step 4 (lines 358-362) only says that free private repos don't enforce rulesets, and step 5 is the check that would catch that, so the path is reachable. Both bbooth/lab-notebook and bbooth/booking are still private (`gh api repos/... --jq .private` returns true for each). An owner on a free plan, or one with a wrong bypass entry, who follows step 5 merges a real PR or fast-forwards main from an agent session, and on those repos a commit to main deploys. The harm is somewhat smaller than claimed in one way: 'you can still merge that PR' suggests the owner picks a PR they mean to merge anyway. It would still merge without the owner's review or gate, so the finding stands.",
+      "judged": "confirmed"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
