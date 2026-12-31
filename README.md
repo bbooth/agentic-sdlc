@@ -348,8 +348,18 @@ account of their own:
    ruleset. Nor the `docker` group, your Docker socket or `sudo`: each is
    root on the machine, and with it your sign-ins; for containers (booking's
    tests, `make dev`) use rootless Docker or Podman as that user, or a VM.
+   Rootless needs a real login for that user: `loginctl enable-linger
+   <user>`, then `machinectl shell <user>@` (not `sudo -iu`), `DOCKER_HOST`
+   set to its socket, `TESTCONTAINERS_RYUK_DISABLED=true` under Podman, and
+   your own `make dev` stack stopped first, since both bind the same ports.
    Keep your home directory unreadable to it (`chmod 700 ~`). Remote Control
-   runs as you, with your sign-ins, so it isn't an agent session. Keep your own sign-in for what only you do:
+   runs as you, with your sign-ins, so it isn't an agent session. Nor may an
+   agent session have a browser or device signed in to GitHub as you:
+   Claude in Chrome drives your real Chrome, and computer use, the desktop
+   app's built-in browser and device tools reach your machine, so a Merge
+   clicked there is yours and passes the ruleset. Give agents those tools
+   only in a browser profile signed in as the agent account, or not at
+   all. Keep your own sign-in for what only you do:
    merging, `holds.mjs release`, closing a suspension issue.
 3. Hand merges back to you before closing the branch: in each repo's
    `CLAUDE.md` and docs, replace every instruction for agents to merge or
@@ -373,10 +383,22 @@ account of their own:
    account, with Write, then can't merge a PR into the default branch or
    push to it, while you, the merge App and the write-back can. This is
    the ruleset Auto-merge step 3 asks for; add the bypass entries if it
-   exists. In Settings, General, turn off **Allow auto-merge**: an agent
-   could set GitHub's own auto-merge on its PR.
-5. Check it from an agent session on a throwaway branch, so nothing real
-   can land if the ruleset isn't enforced: push an empty commit
+   exists. Give any other branch that deploys (lab-notebook's `ux`) a
+   ruleset with Restrict updates and a required PR, and the same bypass
+   list less Deploy keys. In Settings, General, turn off **Allow
+   auto-merge**: an agent could set GitHub's own auto-merge on its PR.
+5. Close the image route too. Where Image Updater deploys the newest
+   `:latest` (lab-notebook, booking), a workflow on any branch the agent
+   pushes can log in to GHCR with `GITHUB_TOKEN` and `packages: write`
+   and push `:latest`; Image Updater then deploys it and writes it back
+   past the ruleset, with no merge. Set each package's Actions access
+   (package settings, Manage Actions access) to Read, and push images with
+   a credential kept in an Environment whose deployment branch is the
+   default branch alone, or have Image Updater take only images attested
+   from the default branch.
+6. Check it from an agent session on a throwaway branch, so nothing real
+   can land if the ruleset isn't enforced: cut a new branch from an
+   up-to-date default branch, push an empty commit
    (`git commit --allow-empty -m identity-check`) to a new branch and open
    a PR from it. `gh api user --jq .login` names the agent account; a PR
    comment and a commit status
@@ -384,14 +406,18 @@ account of their own:
    show that login as their author; and both
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on that PR and
    `git push origin HEAD:<default branch>` from that branch are refused
-   (GitHub names the ruleset). Then check the other side: you can merge
-   a PR, and the merge App's next auto-merge goes through. Close the
-   throwaway PR and delete its branch.
+   (GitHub names the ruleset). A workflow on that branch can't push to
+   the GHCR package with `GITHUB_TOKEN` (push a scratch tag, not
+   `:latest`, so nothing deploys if it isn't refused), and the agent session
+   lists no browser or device tools signed in as you. Then check the
+   other side: you can merge a PR, and the merge App's next auto-merge
+   goes through. Close the throwaway PR and delete its branch.
 
 To undo it, remove the agent account as a collaborator and connect your
 own account again; the ruleset can stay.
 
-Agents still post to Linear as you. The Verify and Adversarial review
+The ruleset and step 5 together close the routes to prod; either alone
+doesn't. Agents still post to Linear as you. The Verify and Adversarial review
 records that count come from the gate bot in CI ("Gates in CI"), which
 no agent can post as, though branch code can still bend what Verify's
 judge job reports (ADR 0001). A spec approval is a comment by you, so an

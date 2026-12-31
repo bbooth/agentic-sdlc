@@ -138,7 +138,11 @@ owner merges the result. Everything goes in one PR.
     - README "Agent identity": invite the agent account with Write and
       add the default branch's ruleset, so agents can't merge or push
       there (with Deploy keys on the bypass list of every default-branch
-      ruleset if ArgoCD Image Updater writes back to it), and first
+      ruleset if ArgoCD Image Updater writes back to it), a ruleset on any
+      other branch that deploys, GHCR packages' Actions access set to Read
+      with images pushed from an Environment limited to the default branch,
+      no browser or device tools signed in as the owner in agent
+      sessions, and first
       replace any `CLAUDE.md` or docs instruction for agents to merge with
       the "Waiting on owner" hand-off;
     - add the repo to the board's App and merge the sdlc-board PR,
