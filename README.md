@@ -345,8 +345,11 @@ account of their own:
    that user no kubeconfig of yours: only one that can't read Secrets in
    `argocd` (a read-only role like the rollout watch's), since Image
    Updater's write deploy key lives there and step 4 lets it past the
-   ruleset. Remote Control runs as you, with your sign-ins, so it isn't an
-   agent session. Keep your own sign-in for what only you do:
+   ruleset. Nor the `docker` group, your Docker socket or `sudo`: each is
+   root on the machine, and with it your sign-ins; for containers (booking's
+   tests, `make dev`) use rootless Docker or Podman as that user, or a VM.
+   Keep your home directory unreadable to it (`chmod 700 ~`). Remote Control
+   runs as you, with your sign-ins, so it isn't an agent session. Keep your own sign-in for what only you do:
    merging, `holds.mjs release`, closing a suspension issue.
 3. Hand merges back to you before closing the branch: in each repo's
    `CLAUDE.md` and docs, replace every instruction for agents to merge or
@@ -372,21 +375,26 @@ account of their own:
    the ruleset Auto-merge step 3 asks for; add the bypass entries if it
    exists. In Settings, General, turn off **Allow auto-merge**: an agent
    could set GitHub's own auto-merge on its PR.
-5. Check it from an agent session: `gh api user --jq .login` names the
-   agent account; a PR comment and a commit status
+5. Check it from an agent session on a throwaway branch, so nothing real
+   can land if the ruleset isn't enforced: push an empty commit
+   (`git commit --allow-empty -m identity-check`) to a new branch and open
+   a PR from it. `gh api user --jq .login` names the agent account; a PR
+   comment and a commit status
    (`gh api repos/<owner>/<repo>/statuses/<sha> -f state=pending -f context=identity-check`)
    show that login as their author; and both
-   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on an open PR and
-   `git push origin HEAD:<default branch>` are refused (GitHub names the
-   ruleset). Then check the other side: you can still merge that PR, and
-   the merge App's next auto-merge goes through.
+   `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on that PR and
+   `git push origin HEAD:<default branch>` from that branch are refused
+   (GitHub names the ruleset). Then check the other side: you can merge
+   a PR, and the merge App's next auto-merge goes through. Close the
+   throwaway PR and delete its branch.
 
 To undo it, remove the agent account as a collaborator and connect your
 own account again; the ruleset can stay.
 
 Agents still post to Linear as you. The Verify and Adversarial review
 records that count come from the gate bot in CI ("Gates in CI"), which
-no agent can post as, but a spec approval is a comment by you, so an
+no agent can post as, though branch code can still bend what Verify's
+judge job reports (ADR 0001). A spec approval is a comment by you, so an
 agent could post one, and Auto-merge takes it as yours: read a ticket's
 approval before you merge its PRs, and keep auto-merge off where you
 don't.
