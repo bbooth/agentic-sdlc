@@ -1,0 +1,111 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-74",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2026-12-31T04:03:23.131Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "1902bb8e531762b19d6c6b402091a5bdbfca72b9",
+    "verify_record": ".sdlc/records/TRU-74/verify-1.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/verify-1.json says pass at d028aae4f440ec677e3f9ebab77a58234104c5f8"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since d028aae4f440ec677e3f9ebab77a58234104c5f8"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 1902bb8e531762b19d6c6b402091a5bdbfca72b9"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 1902bb8e531762b19d6c6b402091a5bdbfca72b9"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Nothing here needs a scoped review"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "7 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "3 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "3 stand: [security] README.md:367: the claim that the Write-role agent account \"can't read or change its Environments or secrets, which need Admin\" is wrong for repository secrets, and it gets wrong what protects Environment secrets. Auto-merge step 2 (README.md:211) makes `LINEAR_API_KEY` a repository secret, and self-auto-merge.yaml passes it as `secrets.LINEAR_API_KEY`. As agents-trulinc, an agent pushes a non-default branch carrying a workflow such as `on: push` that writes out `${{ secrets.LINEAR_API_KEY }}`, for example base64-encoded to dodge log masking. GitHub then runs that workflow with the repository's secrets, so the agent holds the Linear key (the owner's, if that is whose it is). It can then post to Linear outside any session and keeps that access after the owner moves agents off the owner's Linear account. Environment secrets are kept from the agent only by the Environments' deployment-branch rule (default branch alone) together with the new ruleset, not by Admin. The paragraph should say that any repository secret can be read by the agent account, and that Environment secrets stay safe only while the default branch is closed to it.; [operability] README.md:351: Ste"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "README.md:367: the claim that the Write-role agent account \"can't read or change its Environments or secrets, which need Admin\" is wrong for repository secrets, and it gets wrong what protects Environment secrets. Auto-merge step 2 (README.md:211) makes `LINEAR_API_KEY` a repository secret, and self-auto-merge.yaml passes it as `secrets.LINEAR_API_KEY`. As agents-trulinc, an agent pushes a non-default branch carrying a workflow such as `on: push` that writes out `${{ secrets.LINEAR_API_KEY }}`, for example base64-encoded to dodge log masking. GitHub then runs that workflow with the repository's secrets, so the agent holds the Linear key (the owner's, if that is whose it is). It can then post to Linear outside any session and keeps that access after the owner moves agents off the owner's Linear account. Environment secrets are kept from the agent only by the Environments' deployment-branch rule (default branch alone) together with the new ruleset, not by Admin. The paragraph should say that any repository secret can be read by the agent account, and that Environment secrets stay safe only while the default branch is closed to it.",
+      "status": "open",
+      "scope": "security",
+      "reason": "README.md:211 tells the owner to add `LINEAR_API_KEY` as a repository secret. The same section's README.md:214-215 itself says \"Never make those two repository secrets: any branch's workflow can read those\", which contradicts README.md:367-369 (\"can't read or change its Environments or secrets, which need Admin\"). A Write collaborator can push a branch whose push workflow runs with repository secrets. Admin is needed only to manage secrets through the settings or API, not to read them from a workflow. Environment secrets are protected by the deployment-branch rule (README.md:212-213) plus the ruleset that closes the default branch, as README.md:224-225 says (\"Whoever can land a workflow on the default branch can read the Environment\"), not by Admin. So the sentence is a wrong security claim in this diff.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:365: \"Agents still post to Linear as you\" is presented as harmless because only the gate bot's Verify and Review records count. But owner spec sign-off is also a Linear-side act, and Auto-merge never checks that the owner approved the spec. `leftToOwner` (auto-merge.mjs:282) only requires the ticket to have a parent created with it, and `approve.mjs` records the approval with whatever words the agent quotes. So an agent signed in to Linear as the owner can create a parent \"spec\" with child tasks and its own approval record. Once the gate bot passes Verify and Review and the assessor answers low risk, the merge App merges a task from a spec the owner never approved. The section should name this as a remaining owner-as-agent path, at least for docs-only or low-risk PRs.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:342: the \"Keep your own sign-in for what only you do: merging\" guidance doesn't warn the owner off GitHub's native auto-merge on agent PRs. If the owner clicks \"Enable auto-merge\" on an agents-trulinc PR, the agent, which has Write, can push new commits to the head branch, and GitHub keeps auto-merge on for pushes by users with write access. GitHub then merges the new code as the owner, who bypasses the ruleset as Repository admin, once checks pass. The owner never saw that code. The ruleset can't stop this, because the merge is the owner's. Advise merging by hand only after reviewing the final head, or keeping \"Allow auto-merge\" turned off in the repo settings.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:351: Step 3 says the default-branch ruleset's bypass list is the Repository admin role and the merge App, \"nothing else\", with Restrict updates on. lab-notebook and booking (argocd/application.yaml: write-back-method git) and sdlc-board use ArgoCD Image Updater, which commits each new digest straight to main with a write-enabled deploy key (lab-notebook argocd/README.md:51-63, booking argocd/README.md:24-32). Rulesets apply to deploy-key pushes unless the Deploy keys actor is on the bypass list. So on any enforced repo that follows this step, every write-back is refused: merges keep building images, but no Rollout ever starts. The only sign is an error in the Image Updater logs, and watch-rollout/check-rollout wait and then fail. Step 3 (and the onboard checklist at plugins/sdlc/skills/onboard-project/SKILL.md:138) should say to add Deploy keys to the bypass list where Image Updater writes back to git, or to point write-back at a branch the ruleset doesn't cover.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Checked in the other repos. lab-notebook, booking and sdlc-board each have argocd/application.yaml with write-back-method git:secret:argocd/<repo>-image-updater-git and git-branch: main. lab-notebook argocd/README.md:60-66 says Image Updater pushes with a write-enabled deploy key (\"Allow write access\"). Rulesets do apply to deploy keys: \"Deploy keys\" is its own bypass actor. README.md:351 (\"Its bypass list is the Repository admin role (you) and the merge App, nothing else\" with Restrict updates) leaves no exception for them. sdlc-board is already public, so a ruleset there is enforced as soon as this step is followed. lab-notebook and booking are private on a free plan (the rulesets API answers 403 \"Upgrade to GitHub Pro\"), so they're hit only once they go public or move to a paid plan. The step is wrong as written and nothing in the diff stops the described path.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:324: The Agent identity section never tells the owner to remove the standing self-merge rules. lab-notebook CLAUDE.md:93 says \"Merge your own PRs without asking … gh pr merge <n> --squash --delete-branch\" and booking CLAUDE.md:68 says the same, and constitution.md:5 says those CLAUDE.md files win over the plugin. review-ticket's \"Don't merge, ever\" therefore loses there. An agent on lab-notebook or booking runs gh pr merge and gets a repository-rule refusal ('base branch policy prohibits the merge'). gh then suggests --auto or --admin, and nothing in the repo tells it to stop and hand the PR to the owner. The result is retries, a stuck 'auto-merge enabled' PR armed under agents-trulinc (it would merge on its own if the ruleset is later disabled), or a session that reports the work as done when it isn't merged. Auto-merge step 3 (README.md:220) mentions 'no rule in CLAUDE.md letting agents merge' only for repos opting into auto-merge. This section and the onboard checklist (SKILL.md:138) should say to replace those rules with 'add Waiting on owner: merge PR #N', as review-ticket:69-73 does.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Checked in the other repos. lab-notebook CLAUDE.md (\"Merge your own PRs without asking … That includes main … don't ask the owner for permission to merge\") and booking CLAUDE.md (\"Merge your own PRs once CI is green … the owner gave standing permission\") both still say this. constitution.md:5 says project CLAUDE.md files win where they differ. The Agent identity section (README.md:324-370) and onboard-project SKILL.md:138-140 never say to remove those rules. Only Auto-merge step 3 (README.md:220) mentions it, and only for repos that opt into auto-merge. Nothing makes the path impossible. It is smaller than claimed, though: the ruleset still refuses the merge, so the harm is a misdirected agent and a possibly armed auto-merge, not an unreviewed merge. Also, lab-notebook and booking are free private repos, where the ruleset isn't enforced at all today.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:324: There is no rollback path. Nothing says how to undo the change: reconnect the owner's own account at claude.ai/connect-github (or sign the local agent user out), set the ruleset's Enforcement to Disabled rather than deleting it, and remove the collaborator. It also doesn't say what to do first with auto-merges that agents-trulinc armed while the ruleset blocked them, which merge as soon as enforcement goes off. Nor does it warn that switching a repo back to private on a free plan silently turns the ruleset off, with no signal.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "plugins/sdlc/bin/holds.mjs:80: The comment 'A guard, not a lock: agents' calls can run as the owner's account (TRU-68)' and README.md:159-162 still treat the agent token as the owner's. The plugin's owner checks (holds.mjs:65/89, auto-merge.mjs:228/484/497, check-merge.mjs:225) compare against the repo owner's login, so they now correctly reject agents-trulinc and nothing in the code breaks. But the docs give no signal for an agent session that is still connected as the owner: Step 4's `gh api user` check is the only detection, and it runs once at setup. Optional: have agent-side skills or a hook warn when `gh api user` equals the repo owner.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}
