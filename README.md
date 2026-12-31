@@ -157,9 +157,9 @@ fails the job without counting toward the two re-asks: fix it and re-run.
 Holds can only be released on a repo a user owns: on an organization's
 repo every hold, a spec's included, is permanent, so don't opt one in.
 Agents never release holds (the constitution says so, and `release`
-refuses inside Claude Code), but their GitHub calls run as your account
-until they have one of their own: set up "Agent identity" below before
-switching auto-merge on.
+refuses inside Claude Code), and once "Agent identity" below is set up
+their GitHub calls run as their own account, which `release` doesn't
+accept: set it up before switching auto-merge on.
 The merge App posts the records, holds and asks, and reads with its own
 quota when `GITHUB_TOKEN`'s runs out, so a branch workflow can't drop them by
 draining it; only its bot user's records and asks count. Before the assessor
@@ -349,10 +349,13 @@ account of their own:
    into the default branch. The ruleset needs **Restrict updates**,
    **Restrict deletions**, **Block force pushes** and **Require a pull
    request before merging**. Its bypass list is the **Repository admin**
-   role (you) and the merge App, nothing else. The agent account, with
-   Write, then can't merge a PR into the default branch or push to it,
-   while you and the merge App can. This is the ruleset Auto-merge step 3
-   asks for; add the bypass entries if it exists.
+   role (you), the merge App and, in a repo whose ArgoCD Image Updater
+   writes image tags back to the default branch, **Deploy keys**; nothing
+   else. The agent account, with Write, then can't merge a PR into the
+   default branch or push to it, while you, the merge App and the
+   write-back can. This is the ruleset Auto-merge step 3 asks for; add the
+   bypass entries if it exists. In Settings, General, turn off **Allow
+   auto-merge**: an agent could set GitHub's own auto-merge on its PR.
 4. Check it from an agent session: `gh api user --jq .login` names the
    agent account; a PR comment and a commit status
    (`gh api repos/<owner>/<repo>/statuses/<sha> -f state=pending -f context=identity-check`)
@@ -361,12 +364,24 @@ account of their own:
    `git push origin HEAD:<default branch>` are refused (GitHub names the
    ruleset). Then check the other side: you can still merge that PR, and
    the merge App's next auto-merge goes through.
+5. Hand merges back to you: a repo whose `CLAUDE.md` lets agents merge
+   their own PRs (booking and lab-notebook did) loses that rule, replaced
+   by review-ticket's hand-off: the `Waiting on owner` label and a comment
+   "Waiting on owner: merge PR #N". Otherwise agents keep trying merges
+   the ruleset refuses.
+
+To undo it, remove the agent account as a collaborator and connect your
+own account again; the ruleset can stay.
 
 Agents still post to Linear as you. The Verify and Adversarial review
 records that count come from the gate bot in CI ("Gates in CI"), which
-no agent can post as. With Write, the agent account can start the gate's
-caller but can't read or change its Environments or secrets, which need
-Admin.
+no agent can post as, but a spec approval is a comment by you, so an
+agent could post one: read a ticket's approval before you merge its PRs.
+With Write, the agent account can't change settings, Environments or
+secrets, but a workflow it pushes to a branch reads every repository
+secret (such as `LINEAR_API_KEY`). The keys that matter live in
+Environments whose deployment branch is the default branch alone, which
+the ruleset closes to it; keep them out of repository secrets.
 
 ## What a project keeps
 
