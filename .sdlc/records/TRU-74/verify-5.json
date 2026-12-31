@@ -1,0 +1,137 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-74",
+  "round": 5,
+  "result": "pass",
+  "recorded_at": "2026-12-31T05:59:56.497Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "308833f6fb5dc75f7298fdfdf768d719ef20485e",
+    "build_record": ".sdlc/records/TRU-74/build-7.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/build-7.json says pass at c88446f"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since c88446f"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 308833f6fb5dc75f7298fdfdf768d719ef20485e"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 308833f6fb5dc75f7298fdfdf768d719ef20485e"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "8 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "1 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=anyone.s.release.but.the.repo.owner.s.leaves.the.hold.listed plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "10 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:394-398: step 5 says to set each package's Actions access to Read but not to turn off 'Inherit access from source repository' first. GitHub's docs say a package linked to its repository (as lab-notebook's and booking's are, published from their CI) inherits that repo's access by default, and that you must remove the inherited permissions before granular settings apply. While it inherits, every repo collaborator with Write also has write on the package, and that includes the agent account. So even with GITHUB_TOKEN held to Read, the agent account can push :latest with a token of its own that has write:packages. Step 2 (README.md:360-362) lets agents use a browser signed in as the agent account, where it can mint such a PAT or approve `gh auth refresh -s write:packages`. Image Updater then deploys the image and writes it back past the ruleset. The closing claim 'The ruleset and step 5 together close the routes to prod' (README.md:420) doesn't hold for this route, and step 6 never tests it. Say: turn off inheritance, give no person but the owner a role on the package, and add a step-6 check that the agent account's own push to the package is refused. Not blocking for AC-7, which covers only the default branch, but the docs' claim is wrong."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:394-398: step 5's Environment option, like Auto-merge step 2 (README.md:216), needs a public repo or a paid plan. Deployment-branch rules and Environment secrets aren't available on a free private repo. lab-notebook and booking, the two repos step 5 names, are private and evidently on a free plan: their rulesets aren't enforced (verify-4). Step 5 doesn't say so, so the fix it gives can't be set up there as things stand. When it is available, the deployment-branch rule (default branch alone) is a real barrier: a job on any other ref that names the Environment doesn't get its secrets. Also say what the credential is: a classic PAT with write:packages, since fine-grained tokens don't cover GHCR. That PAT reaches every package the owner has, so keep it only in that Environment."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:397-398: 'have Image Updater take only images attested from the default branch' names no mechanism. As far as I could find, ArgoCD Image Updater has no built-in attestation or signature check. Enforcing this takes an admission policy in the cluster (for example Kyverno verifyImages or the Sigstore policy-controller) that checks the attestation's source ref is the default branch, because a branch workflow with id-token and attestations write can attest its own image too. Without such a policy, Image Updater still writes the new digest back to main. Name the policy, or drop this option."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:411-412: the step-6 check 'the agent session lists no browser or device tools signed in as you' asks the session under test to report on itself. A session can't see which account a browser is signed in to without using the browser. Make it the owner's check: no Claude in Chrome or device connection on a profile signed in as you."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:73: onboarding step 3 still says 'make `pr-review` a required check on `main`' without saying to use a ruleset, and onboard-project SKILL.md:131 says the same. Classic branch protection has no Deploy keys bypass for required status checks, so Image Updater's write-back is refused despite step 4 (README.md:380-382). (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:355-356: 'Remote Control runs as you, with your sign-ins, so it isn't an agent session.' Claude still does the work there, as the owner, and passes every owner check. The new browser paragraph next to it forbids the same exposure through other tools. Say not to run pipeline work through Remote Control. (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:211: LINEAR_API_KEY is still a repository secret. README.md:428-432 says a branch workflow reads it, but not whose key it is (gate-run.test.mjs:76 calls it 'owner-key'). Move it into the sdlc-auto-merge Environment, or say plainly that the agent account can hold it outside any session. (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:403-405: step 6 checks identity by posting a commit status from an agent session. Round 1's gate runner reported that the cloud session proxy refuses status writes with 403. I didn't observe this, since I'm read-only. If it's true, the check works only from a local session, and the README should say so. (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:79: the comment 'agents' calls can run as the owner's account (TRU-68)' doesn't point to README 'Agent identity', which is what makes it untrue. README.md:157-162 now does point there. (Carried from verify-4; it moved from :80.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:330: the scope of AC-6/AC-7, observed live, is agentic-sdlc only. booking and lab-notebook are private, so their rulesets aren't enforced, and sdlc-board has none. lab-notebook's CLAUDE.md still says 'Merge your own PRs without asking'. That is the owner's setup for TRU-68, not a defect in this diff. (Carried from verify-4.)"
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: ok 1, pass 1 fail 0 at 308833f. In a scratch worktree at 308833f with ' && s.creator?.login === owner' removed from isRelease (auto-merge.mjs:228): not ok 1, pass 0 fail 1",
+    "AC-6 e2e gh api user: {\"login\":\"agents-trulinc\",\"type\":\"User\"}",
+    "AC-6 e2e git ls-remote origin refs/heads/docs/tru-74-agent-account: remote head 308833f6fb5dc75f7298fdfdf768d719ef20485e, which is the commit verified",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/rulesets/30934826; gh api repos/bbooth/agentic-sdlc/rules/branches/main: enforcement active, updated_at 2026-12-30T22:54:10.124Z, current_user_can_bypass never, rules deletion/non_fast_forward/update/pull_request; main gets all four from ruleset 30934826",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc: visibility public, allow_auto_merge false, permissions admin false, maintain false, push true",
+    "AC-7 e2e git ls-remote origin main; gh api repos/bbooth/agentic-sdlc/commits?sha=main&per_page=3: main 4f59e3cd8bda1d26143e09bc9ef11d343d5219f8, newest commit 2026-12-30T22:17:33Z by bbooth (TRU-136)",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/pulls/40: state closed, merged false, merged_at null, user agents-trulinc",
+    "AC-7 inspection README.md:386-414 at 308833f against docs.github.com 'About permissions for GitHub Packages' and 'Configuring a package's access control and visibility': Container packages, user-owned ones included, have granular permissions and a 'Manage Actions access' list with a Role per repository. GITHUB_TOKEN's package access is bounded by that role, so Read stops a GITHUB_TOKEN push. But a package linked to a repo inherits the repo's access by default, and the docs say granular settings need the inherited permissions removed first. Step 6's scratch-tag push exercises the GITHUB_TOKEN route without deploying, since Image Updater follows the :latest digest."
+  ]
+}
