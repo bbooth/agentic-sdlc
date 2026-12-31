@@ -1,0 +1,110 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-74",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-31T03:59:05.793Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "d028aae4f440ec677e3f9ebab77a58234104c5f8",
+    "build_record": ".sdlc/records/TRU-74/build-3.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/build-3.json says pass at 240eb78"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 240eb78"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at d028aae4f440ec677e3f9ebab77a58234104c5f8"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged d028aae4f440ec677e3f9ebab77a58234104c5f8"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "11 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "1 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=anyone.s.release.but.the.repo.owner.s.leaves.the.hold.listed plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "4 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:324: the fixture branch scratch/tru-74-merge (26d743c, PR #40's head, created by agents-trulinc at 03:56:30Z) is still on origin. The session proxy can't delete branches, so the owner deletes it by hand. The owner's 03:55:50Z deletion was the earlier scratch/tru-74-identity, not this one."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:358: step 4 says to check the agent identity from an agent session by posting a commit status with gh api .../statuses/<sha>. The gate runner reports that the cloud session proxy refuses status writes with 403 (I didn't observe this; read-only). If so, this check can only run from a local agent session, and the README should say that so the owner doesn't take the 403 as a setup fault."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/skills/onboard-project/SKILL.md:138: the 'Agent identity' checklist item says to add the default branch's ruleset but not that GitHub enforces it only on a public repo or a paid plan. booking and lab-notebook are private, and their rulesets API returns 403 asking for Pro, so this item can be ticked while agents can still merge. Put the condition in the item."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:345-354: setup gap observed for TRU-68 (not a defect in this diff). agents-trulinc has push on sdlc-board (public, rulesets []), booking and lab-notebook (private, rulesets API 403, so not enforced). lab-notebook/CLAUDE.md and booking/CLAUDE.md still let agents merge their own PRs, which README.md:220-222 says a repo must not do. AC-6/AC-7's guarantees cover agentic-sdlc only until the owner finishes the setup on the others."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: ok 1, pass 1 fail 0 at d028aae. In a scratch worktree at d028aae with ' && s.creator?.login === owner' removed from isRelease (auto-merge.mjs:228): not ok 1, pass 0 fail 1",
+    "AC-6 e2e gh api user: {\"login\":\"agents-trulinc\",\"type\":\"User\"}",
+    "AC-6 e2e gh api repos/bbooth/agentic-sdlc/issues/comments/8243566461: user.login agents-trulinc, created 2026-12-31T03:56:32Z on PR #40, body 'TRU-74 AC-6 check: this comment should show as agents-trulinc.'",
+    "AC-6 e2e gh api repos/bbooth/agentic-sdlc/pulls/40 and issues/40/events: user.login agents-trulinc, state closed, merged false, merged_at null, mergeable_state blocked, head scratch/tru-74-merge (26d743c), one added file tru-74-fixture.txt; the only event is 'closed' by agents-trulinc at 03:56:45Z",
+    "AC-6 e2e gh api repos/bbooth/agentic-sdlc/activity?per_page=8: branch_creation of scratch/tru-74-merge by agents-trulinc at 03:56:30Z; pushes to docs/tru-74-agent-account by agents-trulinc at 23:06:21Z and 23:20:52Z; bbooth's own actions (pr_merge #39 at 22:17:33Z, the deletion of scratch/tru-74-identity at 03:55:50Z) under bbooth",
+    "AC-6 inspection README.md:324-369, README.md:218-227, plugins/sdlc/bin/auto-merge.mjs:228: The steps match the live permissions and ruleset behaviour above",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/pulls/40: merged false, merged_at null, state closed, mergeable_state blocked, user.login agents-trulinc",
+    "AC-7 e2e git ls-remote origin main; gh api repos/bbooth/agentic-sdlc/commits?sha=main&since=2026-12-30T22:18:00Z: main 4f59e3cd8bda1d26143e09bc9ef11d343d5219f8 (#39, 22:17:33Z); 0 commits since",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/rulesets/30934826 and rules/branches/main: enforcement active, updated_at 2026-12-30T22:54:10Z, current_user_can_bypass never; main has deletion, non_fast_forward, update and pull_request, all from 30934826",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc: visibility public; permissions admin false, maintain false, push true, triage true",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/rulesets/rule-suites?time_period=day: 403 Resource not accessible by integration, so the rejected push can't be read back from GitHub's rule log"
+  ]
+}
