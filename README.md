@@ -221,7 +221,7 @@ To opt a repo in:
    review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
    agents merge. Make the merge App and the Repository admin role (you) that
    ruleset's only bypass actors, or GitHub refuses the App's merges (405);
-   "Agent identity" below has the ruleset in full. Put required checks in a second ruleset
+   "Agent identity" below has the ruleset in full (its step 4). Put required checks in a second ruleset
    the App can't bypass. Any branch can post a check or status under the
    same name, so the job counts every failed one not re-run by its own job. Whoever can
    land a workflow on the default branch can read the Environment.
@@ -335,13 +335,26 @@ account of their own:
    to pick: its collaborators always get write access.
 2. Sign the agents in as it. For cloud sessions, sign in to GitHub as
    that account and connect it at https://claude.ai/connect-github in
-   place of your own; the Claude GitHub App stays installed on the repos. For sessions on your own
+   place of your own; the Claude GitHub App stays installed on the repos.
+   That swap covers every repo your cloud sessions work on, pipeline or
+   not, so invite the account to each one they need. For sessions on your own
    machine, run them as another OS user (or a container) whose only
    GitHub sign-in is the agent account: `gh auth login`, then
    `gh auth setup-git` so `git push` uses it too, with an HTTPS remote and
-   no SSH key of yours, and its own git `user.name` and `user.email`. Keep your own sign-in for what only you do:
+   no SSH key of yours, and its own git `user.name` and `user.email`. Give
+   that user no kubeconfig of yours: only one that can't read Secrets in
+   `argocd` (a read-only role like the rollout watch's), since Image
+   Updater's write deploy key lives there and step 4 lets it past the
+   ruleset. Remote Control runs as you, with your sign-ins, so it isn't an
+   agent session. Keep your own sign-in for what only you do:
    merging, `holds.mjs release`, closing a suspension issue.
-3. Close the default branch to it with a ruleset (Settings, Rules,
+3. Hand merges back to you before closing the branch: in each repo's
+   `CLAUDE.md` and docs, replace every instruction for agents to merge or
+   to follow a merge (lab-notebook has them in `CLAUDE.md`'s Workflow,
+   its runbook and its post-merge watch) with review-ticket's hand-off:
+   the `Waiting on owner` label and a comment "Waiting on owner: merge
+   PR #N". Otherwise agents keep trying merges the ruleset refuses.
+4. Close the default branch to it with a ruleset (Settings, Rules,
    Rulesets) targeting the default branch. GitHub enforces rulesets and
    branch protection on a public repo, or on a private one only with a
    paid plan (GitHub Pro for a personal account); on a free private repo
@@ -351,12 +364,15 @@ account of their own:
    request before merging**. Its bypass list is the **Repository admin**
    role (you), the merge App and, in a repo whose ArgoCD Image Updater
    writes image tags back to the default branch, **Deploy keys**; nothing
-   else. The agent account, with Write, then can't merge a PR into the
-   default branch or push to it, while you, the merge App and the
-   write-back can. This is the ruleset Auto-merge step 3 asks for; add the
-   bypass entries if it exists. In Settings, General, turn off **Allow
-   auto-merge**: an agent could set GitHub's own auto-merge on its PR.
-4. Check it from an agent session: `gh api user --jq .login` names the
+   else. Image Updater's commits must pass every default-branch ruleset,
+   so add Deploy keys to the bypass list of any with required checks too
+   (the `pr-review` check, Auto-merge step 3's second ruleset). The agent
+   account, with Write, then can't merge a PR into the default branch or
+   push to it, while you, the merge App and the write-back can. This is
+   the ruleset Auto-merge step 3 asks for; add the bypass entries if it
+   exists. In Settings, General, turn off **Allow auto-merge**: an agent
+   could set GitHub's own auto-merge on its PR.
+5. Check it from an agent session: `gh api user --jq .login` names the
    agent account; a PR comment and a commit status
    (`gh api repos/<owner>/<repo>/statuses/<sha> -f state=pending -f context=identity-check`)
    show that login as their author; and both
@@ -364,11 +380,6 @@ account of their own:
    `git push origin HEAD:<default branch>` are refused (GitHub names the
    ruleset). Then check the other side: you can still merge that PR, and
    the merge App's next auto-merge goes through.
-5. Hand merges back to you: a repo whose `CLAUDE.md` lets agents merge
-   their own PRs (booking and lab-notebook did) loses that rule, replaced
-   by review-ticket's hand-off: the `Waiting on owner` label and a comment
-   "Waiting on owner: merge PR #N". Otherwise agents keep trying merges
-   the ruleset refuses.
 
 To undo it, remove the agent account as a collaborator and connect your
 own account again; the ruleset can stay.
@@ -376,7 +387,9 @@ own account again; the ruleset can stay.
 Agents still post to Linear as you. The Verify and Adversarial review
 records that count come from the gate bot in CI ("Gates in CI"), which
 no agent can post as, but a spec approval is a comment by you, so an
-agent could post one: read a ticket's approval before you merge its PRs.
+agent could post one, and Auto-merge takes it as yours: read a ticket's
+approval before you merge its PRs, and keep auto-merge off where you
+don't.
 With Write, the agent account can't change settings, Environments or
 secrets, but a workflow it pushes to a branch reads every repository
 secret (such as `LINEAR_API_KEY`). The keys that matter live in

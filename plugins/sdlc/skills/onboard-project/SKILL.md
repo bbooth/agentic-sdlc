@@ -137,9 +137,10 @@ owner merges the result. Everything goes in one PR.
       the secrets and Environment, and the two rulesets;
     - README "Agent identity": invite the agent account with Write and
       add the default branch's ruleset, so agents can't merge or push
-      there (with Deploy keys on its bypass list if ArgoCD Image Updater
-      writes back to the default branch), and replace any `CLAUDE.md`
-      rule letting agents merge with the "Waiting on owner" hand-off;
+      there (with Deploy keys on the bypass list of every default-branch
+      ruleset if ArgoCD Image Updater writes back to it), and first
+      replace any `CLAUDE.md` or docs instruction for agents to merge with
+      the "Waiting on owner" hand-off;
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
     Don't merge it: the owner does.
