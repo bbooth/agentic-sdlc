@@ -136,7 +136,8 @@ owner merges the result. Everything goes in one PR.
     - for auto-merge, README "Auto-merge" steps 1 to 3 and 5: the merge App,
       the secrets and Environment, and the two rulesets;
     - README "Agent identity": invite the agent account with Write and
-      add the default branch's ruleset, so agents can't merge or push
+      add the default branch's ruleset (enforced only on a public repo or
+      a paid plan), so agents can't merge or push
       there (with Deploy keys on the bypass list of every default-branch
       ruleset if ArgoCD Image Updater writes back to it), a ruleset on any
       other branch that deploys, GHCR packages' Actions access set to Read

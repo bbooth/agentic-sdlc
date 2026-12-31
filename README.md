@@ -219,8 +219,8 @@ To opt a repo in:
    only when its caller passes it, and the job's Environment supplies the value.
 3. Close the default branch to agents: a ruleset that needs the owner's
    review, no bypass for agents' accounts, no rule in `CLAUDE.md` letting
-   agents merge. Make the merge App and the Repository admin role (you) that
-   ruleset's only bypass actors, or GitHub refuses the App's merges (405);
+   agents merge. Put the merge App and the Repository admin role (you) on that
+   ruleset's bypass list, or GitHub refuses the App's merges (405);
    "Agent identity" below has the ruleset in full (its step 4). Put required checks in a second ruleset
    the App can't bypass. Any branch can post a check or status under the
    same name, so the job counts every failed one not re-run by its own job. Whoever can
@@ -342,8 +342,8 @@ account of their own:
    GitHub sign-in is the agent account: `gh auth login`, then
    `gh auth setup-git` so `git push` uses it too, with an HTTPS remote and
    no SSH key of yours, and its own git `user.name` and `user.email`. Give
-   that user no kubeconfig of yours: only one that can't read Secrets in
-   `argocd` (a read-only role like the rollout watch's), since Image
+   that user no kubeconfig of yours: only a read-only role like the
+   rollout watch's, with no Secrets, pods or exec in `argocd`, since Image
    Updater's write deploy key lives there and step 4 lets it past the
    ruleset. Nor the `docker` group, your Docker socket or `sudo`: each is
    root on the machine, and with it your sign-ins; for containers (booking's
@@ -413,8 +413,9 @@ account of their own:
    other side: you can merge a PR, and the merge App's next auto-merge
    goes through. Close the throwaway PR and delete its branch.
 
-To undo it, remove the agent account as a collaborator and connect your
-own account again; the ruleset can stay.
+To undo it, switch auto-merge off first, then remove the agent account as
+a collaborator and connect your own account again (for local sessions, sign
+the agent OS user out); the ruleset can stay.
 
 The ruleset and step 5 together close the routes to prod; either alone
 doesn't. Agents still post to Linear as you. The Verify and Adversarial review
