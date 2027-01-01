@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-74",
+  "round": 6,
+  "result": "pass",
+  "recorded_at": "2027-01-01T21:11:12.518Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "de3eed5529f0d223dc128e391771fa64bb6047a9",
+    "verify_record": ".sdlc/records/TRU-74/verify-6.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/verify-6.json says pass at 0d34496d5eb1cc2a7ca79d9c6c8eff923d74211a"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 0d34496d5eb1cc2a7ca79d9c6c8eff923d74211a"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at de3eed5529f0d223dc128e391771fa64bb6047a9"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read de3eed5529f0d223dc128e391771fa64bb6047a9"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Nothing here needs a scoped review"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "6 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "0 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 blocking findings refuted, 6 minor carried to the PR"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "summary": "README.md:401-402: 'no image or build cache shared with branch jobs' doesn't name the in-cluster Docker Hub pull-through cache. Both image jobs point BuildKit at it through DOCKERHUB_MIRROR, over plain http (lab-notebook ci.yaml:608-617, booking ci.yaml:369-377). Branch jobs on the same ARC pool read it too, and it serves tag-pinned base images (rust:1.97.0-bookworm, node:22-alpine, golang:1.26-alpine, distroless). So an owner who follows the step exactly can still keep it. If that mirror takes a push, or a branch-job pod can reach its storage or stand in for it on the network, a branch job can plant a base image. Main's image job would then build agent code into :latest with the Environment credential, and Image Updater would deploy it. The same runner pool also raises the question of whether runner pods can read the ARC controller's GitHub credential in k3s-ci. I couldn't read homelab-infra, and pull-through registries refuse pushes by default, so this is minor. Say that the image job runs without DOCKERHUB_MIRROR, or that the mirror refuses pushes and can't be reached from runner pods except through its API. Alternatively, pin base images by digest.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:397-399: the Environment's credential is a classic `write:packages` token, so it writes every package the owner has, not just the branch's own. Putting `ux` in that Environment lets ux's ci.yaml, which is its own file and differs from main's, push `lab-notebook-web:latest` (prod) by dropping the `-preview` suffix in 'Decide tags'. ux merges need the owner, and GITHUB_TOKEN already allowed the same thing before step 5, so this isn't new and isn't blocking. But ADR 0014 leads the owner to review ux PRs as preview-only. Say that a workflow change on any branch in the Environment is a prod change and should be reviewed as one.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:403-406: 'give no one but you a role' covers people only. The step doesn't say to remove write-level Actions access that the package grants to repos other than its source. Step 2 invites the agent account to every repo cloud sessions need. If such a repo has Write on a tracked package (for example, one that once built or retagged it), a branch workflow there with `packages: write` pushes `:latest`. Step 6 tests only the source repo's GITHUB_TOKEN, so it would miss this. Say to leave only the source repo in Actions access, at Read, and no Codespaces access.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:397-399: step 5.1 makes a classic PAT of the owner's the only credential that can push images, and says nothing about expiry. GitHub's token form defaults to a 30-day expiry. An owner who accepts the default has main's (and ux's) image job fail its ghcr.io login about a month later, and deploys stop until someone rotates the Environment secret. The failure shows as red CI, so it isn't silent, but the docs should say to pick an expiry you will track (or none) and to rotate the Environment secret before it lapses.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:400-406: the order is now right (Environment, then the CI change, then inheritance off and Read), which closes round 5's blocker. But 5.2 says only 'land a CI change', and 5.3 can follow straight away. 5.3 is safe only after main's image job (and ux's, per verify-6's minor) has actually pushed `:latest` through the Environment token and Image Updater has deployed it. If the secret name, the deployment-branch list or the login step is wrong, the image job may have failed quietly or skipped its push (it is gated on path filters), and 5.3 then takes away the only route that was still working. Add: before 5.3, confirm one image push per deploying branch went through the Environment (a dispatch run on main rebuilds all images) and the rollout went Healthy.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:401-402: the rule 'ephemeral runner with no image or build cache shared with branch jobs' doesn't say how to judge lab-notebook's and booking's actual setup: ARC `vars.CI_RUNNER` pods with a dind sidecar, a capped Docker store (lab-notebook ci.yaml:476-478), the shared in-cluster Docker Hub mirror, and `type=gha` caches (ci.yaml:637-640). GHA caches are ref-scoped, so main doesn't read a branch's cache, and the mirror is a read-only proxy. Owners could therefore keep ARC and the gha cache, but an owner reading this sentence literally may move image jobs to GitHub-hosted runners or drop the cache, which costs paid minutes or slows builds. Say which of these counts as shared. This matters once those repos can do step 5; today they are free-private and skip it.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Open the PR and advance to PR review",
+  "evidence": []
+}
