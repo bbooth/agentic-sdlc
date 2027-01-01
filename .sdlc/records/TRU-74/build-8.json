@@ -1,0 +1,386 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-74",
+  "round": 8,
+  "result": "pass",
+  "recorded_at": "2027-01-01T21:01:03.408Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "e3f6226"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "docs/tru-74-agent-account"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "19 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "No code changed"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "172 lines changed, counting 0 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at e3f6226"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "59 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "dismissed",
+      "summary": "README.md:239-271 (no test): nothing in the diff shows AC-6 or AC-7 checked, and there is no automated test of either. The ticket's own tests are the live checks: `gh api user` returns the agent login; a comment and a commit status show that login; the agent's merge call and its direct push to main on agentic-sdlc are refused; the merge App's merge of a fixture PR succeeds. None of them has run. The holds.test.mjs:61 test the author cites (\"anyone's release but the repo owner's leaves the hold listed\") already exists and passes without this change, so it covers neither criterion. Until the owner's setup is done and the live checks are run and recorded, both criteria are unverified. Under the constitution's Gates rule, the owner's setup is an ask: the ticket needs the `Waiting on owner` label and a \"Waiting on owner:\" comment."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:203-206 (Auto-merge step 3) still says to make the merge App \"that ruleset's one bypass actor\". The new README.md:264-266 adds the Repository admin role to the same ruleset's bypass list. An owner who follows step 3 as written leaves out the admin entry, and then Restrict updates refuses the owner's own merges and pushes, which breaks AC-7's \"the owner can still merge\". Step 3 should match the new section."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:142-145 still says agents' GitHub calls \"may run as your account, so until they have their own identity (TRU-68) leave auto-merge off\". plugins/sdlc/bin/holds.mjs:80 has the same TRU-68 note. Neither points to the new \"Agent identity\" section, so a reader isn't told that completing that setup is what makes auto-merge safe to turn on."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:254-257: for sessions on the owner's machine, only `gh` is moved to the agent account (`GH_CONFIG_DIR=~/.config/gh-agent`). Git itself is not. With an SSH remote, or any credential helper other than `gh auth git-credential`, pushes still authenticate as the owner. Commits also carry the owner's git `user.name` and `user.email`. So AC-6's \"pushes are recorded as the agent account\" fails for local sessions, and nothing in the steps would show it."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:267-270: the step 4 self-check covers `gh api user`, a comment and a refused merge. It leaves out three things the ticket's tests and AC-6/AC-7 name: a commit status showing the agent login, a refused direct push to the default branch, and the merge App still merging. An owner who completes step 4 has not confirmed the push half of AC-7 or the App half of the criterion."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:367: the claim that the Write-role agent account \"can't read or change its Environments or secrets, which need Admin\" is wrong for repository secrets, and it gets wrong what protects Environment secrets. Auto-merge step 2 (README.md:211) makes `LINEAR_API_KEY` a repository secret, and self-auto-merge.yaml passes it as `secrets.LINEAR_API_KEY`. As agents-trulinc, an agent pushes a non-default branch carrying a workflow such as `on: push` that writes out `${{ secrets.LINEAR_API_KEY }}`, for example base64-encoded to dodge log masking. GitHub then runs that workflow with the repository's secrets, so the agent holds the Linear key (the owner's, if that is whose it is). It can then post to Linear outside any session and keeps that access after the owner moves agents off the owner's Linear account. Environment secrets are kept from the agent only by the Environments' deployment-branch rule (default branch alone) together with the new ruleset, not by Admin. The paragraph should say that any repository secret can be read by the agent account, and that Environment secrets stay safe only while the default branch is closed to it."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:365: \"Agents still post to Linear as you\" is presented as harmless because only the gate bot's Verify and Review records count. But owner spec sign-off is also a Linear-side act, and Auto-merge never checks that the owner approved the spec. `leftToOwner` (auto-merge.mjs:282) only requires the ticket to have a parent created with it, and `approve.mjs` records the approval with whatever words the agent quotes. So an agent signed in to Linear as the owner can create a parent \"spec\" with child tasks and its own approval record. Once the gate bot passes Verify and Review and the assessor answers low risk, the merge App merges a task from a spec the owner never approved. The section should name this as a remaining owner-as-agent path, at least for docs-only or low-risk PRs."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:342: the \"Keep your own sign-in for what only you do: merging\" guidance doesn't warn the owner off GitHub's native auto-merge on agent PRs. If the owner clicks \"Enable auto-merge\" on an agents-trulinc PR, the agent, which has Write, can push new commits to the head branch, and GitHub keeps auto-merge on for pushes by users with write access. GitHub then merges the new code as the owner, who bypasses the ruleset as Repository admin, once checks pass. The owner never saw that code. The ruleset can't stop this, because the merge is the owner's. Advise merging by hand only after reviewing the final head, or keeping \"Allow auto-merge\" turned off in the repo settings."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:351: Step 3 says the default-branch ruleset's bypass list is the Repository admin role and the merge App, \"nothing else\", with Restrict updates on. lab-notebook and booking (argocd/application.yaml: write-back-method git) and sdlc-board use ArgoCD Image Updater, which commits each new digest straight to main with a write-enabled deploy key (lab-notebook argocd/README.md:51-63, booking argocd/README.md:24-32). Rulesets apply to deploy-key pushes unless the Deploy keys actor is on the bypass list. So on any enforced repo that follows this step, every write-back is refused: merges keep building images, but no Rollout ever starts. The only sign is an error in the Image Updater logs, and watch-rollout/check-rollout wait and then fail. Step 3 (and the onboard checklist at plugins/sdlc/skills/onboard-project/SKILL.md:138) should say to add Deploy keys to the bypass list where Image Updater writes back to git, or to point write-back at a branch the ruleset doesn't cover."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:324: The Agent identity section never tells the owner to remove the standing self-merge rules. lab-notebook CLAUDE.md:93 says \"Merge your own PRs without asking … gh pr merge <n> --squash --delete-branch\" and booking CLAUDE.md:68 says the same, and constitution.md:5 says those CLAUDE.md files win over the plugin. review-ticket's \"Don't merge, ever\" therefore loses there. An agent on lab-notebook or booking runs gh pr merge and gets a repository-rule refusal ('base branch policy prohibits the merge'). gh then suggests --auto or --admin, and nothing in the repo tells it to stop and hand the PR to the owner. The result is retries, a stuck 'auto-merge enabled' PR armed under agents-trulinc (it would merge on its own if the ruleset is later disabled), or a session that reports the work as done when it isn't merged. Auto-merge step 3 (README.md:220) mentions 'no rule in CLAUDE.md letting agents merge' only for repos opting into auto-merge. This section and the onboard checklist (SKILL.md:138) should say to replace those rules with 'add Waiting on owner: merge PR #N', as review-ticket:69-73 does."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:324: There is no rollback path. Nothing says how to undo the change: reconnect the owner's own account at claude.ai/connect-github (or sign the local agent user out), set the ruleset's Enforcement to Disabled rather than deleting it, and remove the collaborator. It also doesn't say what to do first with auto-merges that agents-trulinc armed while the ruleset blocked them, which merge as soon as enforcement goes off. Nor does it warn that switching a repo back to private on a free plan silently turns the ruleset off, with no signal."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:80: The comment 'A guard, not a lock: agents' calls can run as the owner's account (TRU-68)' and README.md:159-162 still treat the agent token as the owner's. The plugin's owner checks (holds.mjs:65/89, auto-merge.mjs:228/484/497, check-merge.mjs:225) compare against the repo owner's login, so they now correctly reject agents-trulinc and nothing in the code breaks. But the docs give no signal for an agent session that is still connected as the owner: Step 4's `gh api user` check is the only detection, and it runs once at setup. Optional: have agent-side skills or a hook warn when `gh api user` equals the repo owner."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:352-356: putting **Deploy keys** on the bypass list lets a local agent session push to the default branch, and README.md:339-343 never takes away the cluster credential that makes this possible. The agent account itself can't add a deploy key: on a personal repo, adding or listing deploy keys needs admin, and live it has admin=false. But in lab-notebook, Image Updater's write-enabled deploy key sits in the cluster as Secret argocd/lab-notebook-image-updater-git (lab-notebook argocd/README.md:59-66, application.yaml:17). The same CLAUDE.md that tells agents to run `kubectl get` and `argo rollouts get` points them at KUBECONFIG=~/.kube/k3s-homelab.yaml. That is the owner's own kubeconfig: runbook.md:7-11 uses it to create these secrets, and nothing makes it read-only. So once the owner copies it to the agent OS user so the post-merge rollout checks keep working, the session goes like this. The agent runs `kubectl -n argocd get secret lab-notebook-image-updater-git -o jsonpath={.data.sshPrivateKey}`, which is a plain 'get' its CLAUDE.md allows. It then runs `GIT_SSH_COMMAND='ssh -i key' git push git@github.com:bbooth/lab-notebook HEAD:main`. Because Deploy keys bypass the ruleset, the push lands on main with no PR, no gate and no auto-merge decision, and ArgoCD deploys it. The same holds for booking and sdlc-board, whose Image Updater also writes back. Step 2 should say the agent user gets no kubeconfig that can read Secrets in argocd (only a namespaced, secrets-free one like rollout-watch-rbac.yaml's). Otherwise step 3 must not offer Deploy keys as a bypass, and write-back should go to a branch other than the default."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:376-379: the new warning's fix for a faked spec approval, 'read a ticket's approval before you merge its PRs', doesn't cover PRs the merge App merges. leftToOwner (plugins/sdlc/bin/auto-merge.mjs:267-282) asks only that the ticket has a parent. Nothing checks who approved the spec, and approve.mjs writes `The owner said: \"<said>\"` for whatever the caller passes. So an agent that posts the approval as the owner in Linear (agents still post to Linear as the owner) gets its low-risk task PRs merged with no owner merge, and the owner never reads the approval. The sentence should say this, or say the check applies only while auto-merge is off."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:352: The Deploy keys bypass only fixes round 1's write-back blocker for this one ruleset. The same failure still comes through the required-check rules the README asks for elsewhere. README.md:74 says to make `pr-review` a required check on `main` in every onboarded repo, and Auto-merge step 3 (README.md:224) says to put required checks in a second ruleset 'the App can't bypass', with no bypass actors named. Once that rule is enforced, GitHub refuses a direct push of a commit that has no passing required checks. I checked that lab-notebook, booking and sdlc-board all have Image Updater push a brand-new commit straight to `main` with a write deploy key (argocd/application.yaml write-back-method git:secret:argocd/<repo>-image-updater-git, git-branch main; lab-notebook argocd/README.md:60-66, booking argocd/README.md:24-32, sdlc-board argocd/README.md:15-17). Today nothing on those repos' `main` enforces this: the branch API shows required_status_checks off, and the rules API gives 403 on the private repos and [] on sdlc-board. That changes once the owner does what this section says: lab-notebook or booking goes public or paid so the ruleset is enforced (README.md:345-349), and pr-review becomes required as README.md:74 already says, or the Auto-merge checks ruleset is added. From then on every write-back to deploy/.argocd-source-<repo>.yaml is refused. Images get built but no Rollout starts, the only sign is in Image Updater's logs, and rollout-watch or check-rollout just waits and fails. Step 3 says Deploy keys and 'nothing else' are enough. It should say to add Deploy keys to the bypass list of every ruleset on the default branch that has required checks, the checks ruleset included."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:367: Step 5 comes after the ruleset (step 3) and the check (step 4). On lab-notebook or booking that leaves a gap between steps 3 and 5. In that gap agents still follow CLAUDE.md's 'Merge your own PRs … gh pr merge <n> --squash' (lab-notebook CLAUDE.md:93-98, booking CLAUDE.md:68-70) and run into the ruleset's refusals. That is round 1's blocker, now only for that gap. The same order is in onboard-project SKILL.md:138-142. Moving the CLAUDE.md hand-off before step 2, or before step 3, closes the gap."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:368: Step 5 says the repo 'loses that rule', as if there were one. lab-notebook has others. CLAUDE.md:148 says 'Merge anyway, and say in the PR that the iPhone app wasn't compiled' when the iOS runner is down. docs/runbook.md:298 has agents ship `ux` by merging a PR to `main`. CLAUDE.md:111-118 'After a merge: watch main's CI … watch the rollout' now has nobody to do it in the agent's session, which ends at 'Waiting on owner'. Unless these are rewritten too, an agent following CLAUDE.md:148 or the runbook still tries a merge the ruleset refuses. Step 5 should say to replace every agent-merge instruction, and say who watches main's CI after the owner merges. The Rollout gate is covered by rollout-watch.yaml or watch-rollout."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:337: Step 2 swaps the claude.ai/connect-github account, and that applies to every repo the owner's cloud sessions use. Step 1 invites the agent account only to 'each pipeline repo'. So cloud sessions on any other private repo of the owner's, such as homelab-infra, which lab-notebook CLAUDE.md points sessions to for runner setup, lose clone and push access once step 2 is done. I didn't observe this: this session can't reach homelab-infra. Step 1 should say to invite the account, with Write, to every private repo that cloud sessions work in, or warn that sessions on other repos will fail."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:345-348: round 2's security blocker is closed. Step 2 now says the agent OS user gets no kubeconfig of the owner's, only one that can't read Secrets in `argocd`, and it gives the reason: Image Updater's write deploy key lives there and step 4 lets it past the ruleset. lab-notebook argocd/README.md:59-66 says the private key 'lives only in the cluster' and the local file is deleted (`rm iu-key`), so the agent can't reach that key from the owner's ~/.ssh or from CI secrets. The tighter 'read-only role' bar is already verify-3's minor and isn't repeated here."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:341-342: step 2 relies on 'another OS user (or a container)' to keep agents off the owner's credentials, but it never says that user must not have Docker-daemon (docker group or mounted /var/run/docker.sock) or sudo access. The pipeline's own projects push it into that setup. booking's 'done' needs a real Postgres through testcontainers (booking pkg/pgtest, CLAUDE.md Verification). booking and lab-notebook `make dev` run `docker compose up` (Makefile:10), and both CLAUDE.md files require a browser check against that stack. So the obvious way for an owner to let the agent user verify is `usermod -aG docker <agent-user>`. Docker access is root on the host. From a session the agent can run `docker run --rm -v /home/<owner>:/h alpine cat /h/.config/gh/hosts.yml /h/.kube/k3s-homelab.yaml`. That gives it the owner's GitHub token, so it can merge past the ruleset as Repository admin, run `holds.mjs release` and close an `sdlc-auto-merge-suspended` issue. It also gets the owner's admin kubeconfig, which reads `argocd/lab-notebook-image-updater-git` and lets it push to main with the Deploy keys bypass. This breaks every barrier the section sets up. A container with the host Docker socket mounted, for testcontainers, is the same. Step 2 should say: no docker group, no host Docker socket and no sudo for the agent user or container. Use rootless Docker or Podman under that user, or a VM, for `make dev` and the Postgres tests."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:341: step 2 doesn't say to check that the agent OS user can't read the owner's home directory. Ubuntu before 21.04 and other distros create home directories as 0755, and copied files like ~/.kube/k3s-homelab.yaml are often 0644. Then the agent user can read the owner's admin kubeconfig directly, which is round 2's deploy-key path again, without the owner ever giving it one. gh's hosts.yml and the ssh keys are 0600 by default, so the exposure is the kubeconfig. Add: make the owner's home 0700, or check `sudo -u <agent-user> cat ~<owner>/.kube/k3s-homelab.yaml` fails."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:387-389: 'records that count come from the gate bot in CI, which no agent can post as' is true for who posts the record, but not for what it says. With Write, the agent account can start `self-gate-run.yaml` from main with `inputs[branch]` set to its own branch. The judge job (gate-run.yaml:106-110) then runs that branch's code, and README.md:313 admits branch code can bend the judge. So the agent can get the bot to post a passing Verify. Together with round 2's open minor (an agent posts the spec approval as the owner in Linear) and a low-risk assessor answer, an agent-only path to an App merge is left on agentic-sdlc, which is the only repo with the CI gate. It's already accepted in ADR 0001, but this section's wording suggests the bot's records can't be steered by agents. Say they can be steered, or keep auto-merge off until TRU-128."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:367-369: round 2's operability blocker is closed. Step 4 now puts Deploy keys on the bypass list of every default-branch ruleset that has required checks: the `pr-review` check from README.md:74 and Auto-merge step 3's second ruleset. Auto-merge step 3 (README.md:222-225) points to it ('its step 4'). Image Updater's write-back to lab-notebook goes through a write deploy key (lab-notebook argocd/README.md, 'Image Updater pushes with its own write-enabled deploy key'), so it gets past both rulesets. No workflow in lab-notebook, booking, sdlc-board or agentic-sdlc pushes to main. Auto-merge merges with PUT /pulls/N/merge (auto-merge.mjs:680), not GitHub's native auto-merge, so turning off 'Allow auto-merge' doesn't break it. Round 2's kubeconfig/deploy-key blocker is also closed by step 2 (README.md:343-347); its remaining wording issue is already a verify-3 minor."
+    },
+    {
+      "severity": "blocking",
+      "status": "fixed",
+      "summary": "README.md:375-381: the step 5 check is meant to catch a ruleset that isn't working, but if the ruleset isn't working the check itself ships code. Example: an owner on lab-notebook, which is private and where GitHub answers 403 'Upgrade to GitHub Pro' so rulesets aren't enforced (README.md:358-362 warns about this), or an owner who left the agent account or a role on the bypass list. From an agent session they run `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` 'on an open PR' and `git push origin HEAD:<default branch>`. If those aren't refused, the first squash-merges a real, unreviewed open PR into main. The second fast-forwards main to whatever branch the session has checked out. On lab-notebook and booking a commit to main deploys to prod through CI, Image Updater and the Argo canary, with no owner review. Fix: tell the owner to run both refusal checks only on a throwaway branch and PR made for the purpose (an empty commit off main), to close and delete it afterwards, and to switch Image Updater/ArgoCD auto-sync off for the test or run it on a repo where a merge doesn't deploy."
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:401-405 (and step 4, README.md:360-376): the docs treat the default-branch ruleset as the only route to prod, but on lab-notebook and booking a deploy never needs the default branch. ArgoCD Image Updater follows the `:latest` digest of the GHCR packages (lab-notebook argocd/application.yaml:19-36, booking argocd/application.yaml:14-21, both `update-strategy: digest`). The images are pushed with the repo's `GITHUB_TOKEN` and `packages: write` (lab-notebook .github/workflows/ci.yaml:575-577, booking ci.yaml:331). How the agent account uses this, with only Write: it pushes a branch, or opens a same-repo PR, whose workflow declares `permissions: packages: write`, logs in to ghcr.io with `GITHUB_TOKEN`, then builds and pushes `ghcr.io/bbooth/lab-notebook-<svc>:latest` (or booking-<svc>) from unreviewed code. Image Updater picks up the new digest and commits the write-back to main through the Deploy keys bypass that step 4 itself adds. ArgoCD then rolls it to prod. The ruleset, the owner's review and Auto-merge are never consulted. The README already says a branch workflow reads repository secrets but doesn't mention `GITHUB_TOKEN`'s package write. Fix: take package write away from the repo's Actions (set each package's Actions access to Read) and push images with a credential kept in an Environment whose deployment branch is the default branch alone. Or have Image Updater/ArgoCD accept only images attested as built from the default branch. Then add a step-5 check that a branch workflow can't push `:latest`.",
+      "status": "fixed",
+      "scope": "security",
+      "reason": "Confirmed, not refuted. lab-notebook argocd/application.yaml:17-38 and booking argocd/application.yaml:12-23 track ghcr.io/bbooth/<repo>-<svc>:latest with update-strategy digest and write back to main through the deploy-key Secret. Both ci.yaml image jobs push those images with docker/login-action using secrets.GITHUB_TOKEN under `permissions: packages: write` (lab-notebook ci.yaml:577/584, booking ci.yaml:331/365). Both repos are private, and the agent account has push:true. A workflow file pushed on any branch runs from that branch and can request packages: write for a same-repo event. Nothing the README sets up (the ruleset, Environments, Write role) stops that, and Actions access on each package defaults to the publishing repo with write. I couldn't read the package or Actions permission settings (the proxy blocks those API paths), so 'Actions access already set to Read' can't be ruled out. That doesn't refute it. In scope: it is a gap in the docs this ticket writes. The README's closing paragraph assures the owner that 'the keys that matter live in Environments ... which the ruleset closes to it', and step 5 calls the barrier done. GITHUB_TOKEN's package write is a key that matters and is outside both. The README has to name it and the fix (package Actions access to Read, push images with an Environment-scoped credential, or deploy only images attested to the default branch) and add a step-5 check. Changing lab-notebook's and booking's CI and package settings is infra work for a follow-up ticket in those repos. The docs gap blocks this one.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:336-353: step 2 says the cloud-session swap at claude.ai/connect-github plus a separate OS user keeps agents off the owner's sign-ins, and carves out only Remote Control. It doesn't cover tools that let an agent session drive the owner's own browser or machine: Claude in Chrome (it acts in the owner's real Chrome with the owner's sign-ins), computer use, the desktop app's built-in browser, or a connected device's folder/run tools. A cloud session set up exactly as step 2 says can have these. Sequence: the session is signed in to GitHub as the agent account. It opens the PR in the owner's Chrome, where github.com is signed in as the owner, and clicks Squash and merge, or releases a hold or closes a suspension issue there. The owner is Repository admin and on the bypass list (step 4), so GitHub accepts it, and every owner check reads it as the owner. This is wider than verify-4's Remote Control minor, because here the owner never chose to run pipeline work as themselves. Fix: say an agent session must not have browser or computer-use tools, or device access, where the owner is signed in to GitHub. Use a browser profile signed in as the agent account, or none. Add this to the step-5 check and the onboard-project checklist.",
+      "status": "fixed",
+      "scope": "security",
+      "reason": "Confirmed, not refuted; merged with operability's Claude in Chrome finding, the same gap seen from another side. README.md:336-353 (step 2) separates the agent from the owner's sign-ins only through claude.ai/connect-github, a separate OS user and Remote Control. It says nothing about Claude in Chrome, computer use, the desktop app's built-in browser or connected-device tools. Those tools are offered to cloud sessions: this judge session has mcp__claude-in-chrome__* and computer-use tools listed. The projects send agents to a browser for 'done': lab-notebook web/CLAUDE.md 'Checking a UI change in the browser' (it mentions Chrome automation) and booking web/CLAUDE.md 'Before a PR'. A merge, hold release or suspension close clicked in the owner's signed-in Chrome is recorded as the owner, who is Repository admin and on the bypass list. That defeats AC-6's Then ('a hold release, a suspension close or a merge it makes doesn't count as the owner's') and gets past AC-7's ruleset. Step 5's checks (gh api user, comment, status, API merge and push) never exercise this route. In scope: it is a gap in the README step 2/5 and onboard-project checklist this ticket writes.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:360-376: the ruleset closes only the default branch, so the agent account can push straight to lab-notebook's long-lived `ux` branch. lab-notebook ci.yaml:7 builds on push to `ux` and pushes `lab-notebook-web-preview:latest`, which Image Updater deploys to notebook-preview.trulinc.com. Per lab-notebook ADR 0014, that host calls the prod APIs with the owner's real data and is an allowed Auth0 origin. So unreviewed agent JavaScript runs in the owner's signed-in browser against prod, with no merge involved. Say to give a ruleset to any branch that deploys (here `ux`): Restrict updates, PR required, the same bypass list. The Image Updater write-back for the preview package goes to the default branch, so Deploy keys don't need to be on it.",
+      "status": "fixed",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:375-387: round 3's step 5 blocker is closed. The refusal checks now run on a throwaway branch and PR that hold only an empty commit, and the throwaway PR is closed and its branch deleted afterwards. If the ruleset isn't enforced, the worst that lands is an empty commit; on lab-notebook or booking that commit still starts a no-op image build and canary. verify-4 already has the minor about cutting the branch from an up-to-date default branch, so it isn't repeated here. The commands work the same in fish.",
+      "status": "fixed",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:348-351: round 3's Docker and sudo blocker is closed as a rule: no docker group, no Docker socket, no sudo, rootless Docker or Podman or a VM, and `chmod 700 ~`. On Omarchy, though, the rootless path gives the owner no first step, and its failures are loud enough to push them back to `usermod -aG docker`. A session started with `sudo -iu <agent-user>` has no systemd user session or XDG_RUNTIME_DIR, so `dockerd-rootless-setuptool.sh` and `systemctl --user enable podman.socket` fail. The user needs `loginctl enable-linger <agent-user>` plus `machinectl shell <agent-user>@` (or an ssh login), and `DOCKER_HOST` set to that user's socket. Under Podman, testcontainers' Ryuk also needs `TESTCONTAINERS_RYUK_DISABLED=true` or a privileged Ryuk before booking's pgtest works (pgtest.go reports this as t.Fatal 'start postgres container'). The agent's `make dev` uses the same fixed 127.0.0.1 ports as the owner's (lab-notebook 55432/18080, booking 55433/18081), so the two stacks can't run at the same time. A one-line pointer would save that trip: linger, DOCKER_HOST, Ryuk under Podman, and stopping your own stack first.",
+      "status": "fixed",
+      "scope": "operability"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:336-353: step 2 takes away every route agents have to the owner's GitHub sign-in except the browser. The projects send agents there: lab-notebook web/CLAUDE.md:85-106 ('Checking a UI change in the browser', 'Chrome automation') and booking web/CLAUDE.md:62 make a browser check against `make dev` part of 'done'. Claude in Chrome drives the owner's real Chrome with the owner's sign-ins, and it is offered to cloud sessions: this review session has the mcp__claude-in-chrome__* tools. Swapping the account at claude.ai/connect-github doesn't touch them. So a cloud agent session, after the owner follows steps 1-5, can call navigate on github.com/<owner>/<repo>/pull/N and click Merge as the owner. The owner is Repository admin and bypasses the ruleset, and the same session can close a suspension issue or re-run a workflow as the owner. Step 5's checks (gh api user, a PR comment, a commit status) all pass and never test this, so the owner believes the barrier holds. A local agent OS user faces the opposite problem: step 2 gives it no browser, so it either can't do the required UI checks or the owner wires it to their own signed-in Chrome. Step 2 should say agents get a browser profile that isn't signed in to GitHub as the owner (or is signed in as the agent account): don't connect Claude in Chrome on a Chrome where you're signed in to GitHub, and use a separate Chrome profile or the agent user's own browser for UI checks. Step 5 should check it. This sits between operability and security, so the security reviewer or the judge should weigh it.",
+      "status": "fixed",
+      "scope": "operability",
+      "reason": "Duplicate of the security finding on browser and computer-use tools (README.md:336-353), merged there with the same verdict and reason: Claude in Chrome is offered to cloud sessions (present in this session), both projects' web/CLAUDE.md require browser checks, and step 2/5 never keep those tools off a browser signed in to GitHub as the owner. In scope for this ticket.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:379-381: step 5 says to push an empty commit 'to a new branch' but doesn't say to cut that branch from the up-to-date default branch. `git commit --allow-empty` commits on whatever the session has checked out. In an agent session that's usually a feature branch, so the throwaway branch then carries unreviewed commits too. If the ruleset isn't enforced, `git push origin HEAD:<default branch>` fast-forwards them into main, and so does the PR merge. On lab-notebook or booking they then deploy, which defeats 'so nothing real can land'. If the branch is behind main, plain git refuses the push as a non-fast-forward. That refusal could be mistaken for the ruleset's, though '(GitHub names the ruleset)' partly guards against it. Say: `git switch -c identity-check origin/<default branch>` after a fetch, then the empty commit. Adversarial review round 3 asked for 'an empty commit off main'."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:222-224: Auto-merge step 3 still makes the merge App and the Repository admin role 'that ruleset's only bypass actors'. Agent identity step 4 (README.md:367-372) adds Deploy keys to that ruleset where Image Updater writes back, and to the second ruleset with required checks. The word 'only' contradicts the '(its step 4)' pointer."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:74: onboarding step 3 says 'make `pr-review` a required check on `main`' without saying to do it with a ruleset; onboard-project SKILL.md:131 says the same. Classic branch protection has no Deploy keys bypass for required status checks, so Image Updater's write-back is refused anyway, despite step 4's fix (README.md:370-372). Say to require it through a ruleset."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:351-352: 'Remote Control runs as you, with your sign-ins, so it isn't an agent session.' Claude still does the work there, as the owner. Every owner check passes, and the ruleset doesn't apply, because the owner is Repository admin. Say not to run pipeline work through Remote Control, rather than defining it out of scope."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:345-347: the requirement is worded as 'only one that can't read Secrets in `argocd`', but a kubeconfig that can create pods or exec in argocd still reaches the deploy key. The parenthetical, 'a read-only role like the rollout watch's', is the real bar, so make it the requirement. That role (lab-notebook argocd/rollout-watch-rbac.yaml) also lacks pods/log, which lab-notebook CLAUDE.md:117-119 lets agents use."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:391-392: the undo path still doesn't say to switch auto-merge off first. README.md:157-162 makes Agent identity the precondition for auto-merge. It also doesn't say that, for local sessions, 'connect your own account again' means signing the agent OS user out."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:211: LINEAR_API_KEY is still set up as a repository secret. README.md:401-405 now says plainly that a branch workflow can read it, but not whose key it is: gate-run.test.mjs:76 calls it 'owner-key'. So the agent account can hold the owner's Linear key outside any session. Either move it into the sdlc-auto-merge Environment, or say so."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:382-384: step 5 checks identity by posting a commit status from an agent session. Round 1's gate runner reported that the cloud session proxy refuses status writes with 403. I didn't observe this, since I'm read-only. If it's true, the check works only from a local session, and the README should say so."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "plugins/sdlc/skills/onboard-project/SKILL.md:138-142: the Agent identity checklist item still doesn't say that GitHub enforces the ruleset only on a public repo or a paid plan (README.md:361-365 says it). The item can be ticked on a free private repo while agents can still merge."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:80: the comment 'agents' calls can run as the owner's account (TRU-68)' doesn't point to the README's Agent identity setup, which is what makes it untrue. This is adversarial review round 1's minor, and it still applies."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:330: the scope of AC-6/AC-7, observed live, is agentic-sdlc only. booking and lab-notebook are private, so their rulesets aren't enforced, and sdlc-board has none. lab-notebook's CLAUDE.md on main still says 'Merge your own PRs without asking'. That is the owner's setup for TRU-68, not a defect in this diff."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:394-398: step 5 says to set each package's Actions access to Read but not to turn off 'Inherit access from source repository' first. GitHub's docs say a package linked to its repository (as lab-notebook's and booking's are, published from their CI) inherits that repo's access by default, and that you must remove the inherited permissions before granular settings apply. While it inherits, every repo collaborator with Write also has write on the package, and that includes the agent account. So even with GITHUB_TOKEN held to Read, the agent account can push :latest with a token of its own that has write:packages. Step 2 (README.md:360-362) lets agents use a browser signed in as the agent account, where it can mint such a PAT or approve `gh auth refresh -s write:packages`. Image Updater then deploys the image and writes it back past the ruleset. The closing claim 'The ruleset and step 5 together close the routes to prod' (README.md:420) doesn't hold for this route, and step 6 never tests it. Say: turn off inheritance, give no person but the owner a role on the package, and add a step-6 check that the agent account's own push to the package is refused. Not blocking for AC-7, which covers only the default branch, but the docs' claim is wrong."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:394-398: step 5's Environment option, like Auto-merge step 2 (README.md:216), needs a public repo or a paid plan. Deployment-branch rules and Environment secrets aren't available on a free private repo. lab-notebook and booking, the two repos step 5 names, are private and evidently on a free plan: their rulesets aren't enforced (verify-4). Step 5 doesn't say so, so the fix it gives can't be set up there as things stand. When it is available, the deployment-branch rule (default branch alone) is a real barrier: a job on any other ref that names the Environment doesn't get its secrets. Also say what the credential is: a classic PAT with write:packages, since fine-grained tokens don't cover GHCR. That PAT reaches every package the owner has, so keep it only in that Environment."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:397-398: 'have Image Updater take only images attested from the default branch' names no mechanism. As far as I could find, ArgoCD Image Updater has no built-in attestation or signature check. Enforcing this takes an admission policy in the cluster (for example Kyverno verifyImages or the Sigstore policy-controller) that checks the attestation's source ref is the default branch, because a branch workflow with id-token and attestations write can attest its own image too. Without such a policy, Image Updater still writes the new digest back to main. Name the policy, or drop this option."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:411-412: the step-6 check 'the agent session lists no browser or device tools signed in as you' asks the session under test to report on itself. A session can't see which account a browser is signed in to without using the browser. Make it the owner's check: no Claude in Chrome or device connection on a profile signed in as you."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:73: onboarding step 3 still says 'make `pr-review` a required check on `main`' without saying to use a ruleset, and onboard-project SKILL.md:131 says the same. Classic branch protection has no Deploy keys bypass for required status checks, so Image Updater's write-back is refused despite step 4 (README.md:380-382). (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:355-356: 'Remote Control runs as you, with your sign-ins, so it isn't an agent session.' Claude still does the work there, as the owner, and passes every owner check. The new browser paragraph next to it forbids the same exposure through other tools. Say not to run pipeline work through Remote Control. (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:211: LINEAR_API_KEY is still a repository secret. README.md:428-432 says a branch workflow reads it, but not whose key it is (gate-run.test.mjs:76 calls it 'owner-key'). Move it into the sdlc-auto-merge Environment, or say plainly that the agent account can hold it outside any session. (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:403-405: step 6 checks identity by posting a commit status from an agent session. Round 1's gate runner reported that the cloud session proxy refuses status writes with 403. I didn't observe this, since I'm read-only. If it's true, the check works only from a local session, and the README should say so. (Carried from verify-4.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:79: the comment 'agents' calls can run as the owner's account (TRU-68)' doesn't point to README 'Agent identity', which is what makes it untrue. README.md:157-162 now does point there. (Carried from verify-4; it moved from :80.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:330: the scope of AC-6/AC-7, observed live, is agentic-sdlc only. booking and lab-notebook are private, so their rulesets aren't enforced, and sdlc-board has none. lab-notebook's CLAUDE.md still says 'Merge your own PRs without asking'. That is the owner's setup for TRU-68, not a defect in this diff. (Carried from verify-4.)"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:390-398 (and :420, and onboard-project SKILL.md:143-144): I'm raising verify-5's first minor as blocking. A GHCR package published from a repo's CI is linked to that repo and by default has 'Inherit access from source repository' on. While that's on, everyone with Write on the repo has write on the package, and that includes the agent account. Step 5 doesn't say to turn inheritance off, so the agent account can still push `:latest` with a token of its own. Here is a sequence that works after the owner follows the docs exactly. (1) Step 2 lets agents have a browser profile signed in as the agent account. (2) In that profile the agent runs `gh auth refresh -s write:packages` and approves the device code at github.com/login/device, or it creates a classic PAT with write:packages. (3) Under the rootless Docker or Podman that step 2 tells the owner to set up, it runs `docker login ghcr.io -u agents-trulinc`, then builds and pushes `ghcr.io/bbooth/lab-notebook-web:latest` (or booking-*) from unreviewed code. (4) Image Updater (lab-notebook argocd/application.yaml:17-38, update-strategy digest, git-branch main) sees the new digest and writes it back to main through the Deploy keys bypass from step 4. ArgoCD then rolls it to prod. No merge, ruleset, Environment, Actions-access setting or owner is involved. This is the same deploy route as round 4's blocker with another credential, so the round-4 standard applies: the docs gap blocks. Step 6 tests only a GITHUB_TOKEN push, so the check passes, and line 420 tells the owner that the ruleset and step 5 'close the routes to prod'. While inheritance is on, the Actions access row for the source repo is also set by inheritance, so the 'Set Actions access to Read' instruction may not be possible to carry out. Fix: in step 5, say to turn off inheritance on every package that Image Updater tracks (including lab-notebook-web-preview), give no person but the owner a role on it, and set the source repo's Actions access to Read. In step 6, add a check that a push from the agent account's own token to a scratch tag is refused. Put the same in the onboard-project checklist.",
+      "status": "fixed",
+      "scope": "security",
+      "reason": "Not refuted. GitHub's docs ('Configuring a package's access control and visibility' and 'About permissions for GitHub Packages') say that a package linked to a repository inherits that repository's access permissions by default, and that workflows in the linked repo get access automatically. Images pushed with GITHUB_TOKEN from a repo's workflow are linked to that repo. lab-notebook ci.yaml:575-600 and booking ci.yaml:329-365 push ghcr.io/bbooth/lab-notebook-* and booking-* that way, so both are linked and inheriting unless the owner changed them. A Write collaborator such as the agent account therefore gets write on the package through its own PAT or a gh token with write:packages. Step 5 (README.md:400-407 at c88446f) only changes Actions access and the credential. It never says to turn off 'Inherit access from source repository', and step 6 tests only a GITHUB_TOKEN push. The docs also say granular settings such as the Actions role can be edited only after inherited permissions are removed, so the 'set Actions access to Read' instruction may not be possible to carry out as written. Limits: I couldn't read the live package settings (the session's gh can't reach /users/.../packages), and the docs state read inheritance explicitly, while write inheritance follows from 'inherits the access permissions' without its own example. Uncertainty counts as confirmed. In scope: step 5 is new text in this branch's README diff, and the agent account pushing a prod image breaks AC 'can't merge or push the default branch' in effect, since Image Updater writes the digest back to main.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:357-362: the round-4 browser blocker is closed for Claude in Chrome. A separate Chrome profile signed in as the agent account confines the extension to that profile. The sentence 'Give agents those tools only in a browser profile signed in as the agent account' also covers computer use and device tools, and a browser profile can't confine those. Computer use drives the whole desktop of the owner's OS user, so it can open a terminal where `gh` is signed in as the owner and run `gh pr merge --admin`. Device run/folder tools run as that OS user and can read ~/.config/gh/hosts.yml. The earlier clause 'a ... device signed in to GitHub as you' does forbid this if read strictly, which is why this is minor. Say it plainly: computer use and device tools only on a machine or OS user (step 2's agent user, or a VM) where nothing is signed in as you, never on your own desktop.",
+      "status": "fixed",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:386-388: the ruleset for another branch that deploys (lab-notebook's `ux`) lists only Restrict updates and a required PR. It doesn't list Restrict deletions, Block force pushes or Restrict creations. With Write, the agent can run `git push origin :ux`, then `git push origin <its commit>:ux`. A delete followed by a create isn't an update, so the ruleset doesn't stop it, and lab-notebook ci.yaml:7 builds the preview image on push to ux. Under step 5's 'default branch alone' Environment that build can't push. An owner who adds `ux` to the Environment's deployment branches to keep the preview working reopens round 4's ux route (agent JS on notebook-preview against prod APIs). Give such branches the same four rules as the default branch plus Restrict creations. If a branch other than the default one needs the image credential, say to add it to the Environment.",
+      "status": "fixed",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:428-432: LINEAR_API_KEY is the only example of a repository secret that a branch workflow can read. Other keys that matter sit in repository secrets as well. One is the Play upload key: ANDROID_KEYSTORE_BASE64 and its passwords, used in lab-notebook .github/workflows/android.yaml:59-69 and sdlc-board ci.yaml:63-64 with no `environment:`. Another is ROLLOUT_WATCH_KUBECONFIG, which onboarding step 4 (README.md:80-81) and onboard-project SKILL.md:132 put in a repository secret described only as 'read-only'. Any workflow the agent pushes to a branch can exfiltrate both. If the rollout-watch role can read Secrets in `argocd`, which 'read-only' doesn't rule out, the agent gets Image Updater's write deploy key and can push to main past the ruleset. That undoes the restriction step 2 puts on the agent user's own kubeconfig. Play upload itself is gated by Workload Identity, which android.yaml:88-90 says only main's runs can use (in homelab-infra, which I couldn't read). Say that the rollout-watch role must have no Secrets, Pods or exec, the same rule as step 2, and name signing keys and kubeconfigs as secrets to move into a default-branch-only Environment.",
+      "status": "fixed",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:394-397: step 5 trusts a credential kept in an Environment limited to the default branch. On lab-notebook, booking and sdlc-board, though, every job runs on the self-hosted `vars.CI_RUNNER` pool (lab-notebook CLAUDE.md 'CI runners'). That pool is shared by branch jobs the agent writes and main's image job that uses the credential. If a runner, its dockerd or its build cache outlives a job (a non-ephemeral ARC runner, or a dind or buildkit cache on a persistent volume), a branch job can plant a local image under a base tag that main's Dockerfile pulls. The image main pushes then carries agent code. I couldn't read homelab-infra platform/arc to check, so this is only a doubt. Say that the runner that holds the image credential must be ephemeral, with no build or image cache shared with branch jobs, or that the image job runs on GitHub-hosted runners.",
+      "status": "fixed",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:390-398 (and onboard-project SKILL.md:142-144): following step 5 as written breaks the deploys it is protecting. Step 5 says to set each package's Actions access to Read, and push images with an Environment credential. It never says the second half comes first, or that it is a code change in each project. Today both image jobs log in with `secrets.GITHUB_TOKEN` under `packages: write` (lab-notebook .github/workflows/ci.yaml:575-584, booking ci.yaml:329-365). Here is the sequence. The owner sets lab-notebook-<svc> and booking-<svc> to Read in step 5. The next merge to main fails its image job with a 403 from ghcr.io, :latest doesn't move, and prod gets nothing new until someone lands a ci.yaml PR. That PR needs the job to name the Environment and log in with the stored credential, and it goes through the pipeline and the owner's merge. Two cases have no working path at all. (a) lab-notebook also builds and pushes `lab-notebook-web-preview:latest` from `ux` (ci.yaml:7 and the 'Decide tags' step, `[ \"$branch\" = main ] || repo=\"$repo-preview\"`). An Environment 'whose deployment branch is the default branch alone' refuses that job its secret, so the notebook-preview deploy (ADR 0014) stops for good, even when the owner gets the order right. (b) On a free private repo, which both projects are, there is no deployment-branch Environment (verify-5 minor #1). The other option, attestation, names no mechanism (verify-5 minor #2). So step 5 leaves the owner with broken deploys or no fix. Step 6 (README.md:409-414) checks only that a branch can't push. Its 'other side' checks a merge and an auto-merge, but not that main's next image job still pushes :latest or that Image Updater's write-back still lands on main through the Deploy keys bypass. Both of those fail with nothing on the owner's dashboard but a red main run or a stale rollout. Fix: order step 5. First add the Environment (default branch, plus `ux` where it deploys, since step 4 now gives `ux` a ruleset) and its classic `write:packages` PAT. Then land the ci.yaml change that moves the login to that credential, and only then set Actions access to Read. Say that without a paid plan the step can't be done yet, and that Read must stay unset until it can. Add to step 6's other side: main's next image push tagged :latest, and the Image Updater write-back commit on main followed by a Healthy rollout.",
+      "status": "fixed",
+      "scope": "operability",
+      "reason": "Not refuted. Both image jobs log in to ghcr.io with secrets.GITHUB_TOKEN under packages: write (lab-notebook .github/workflows/ci.yaml:577-584, booking .github/workflows/ci.yaml:331-365). For the Container registry, a GITHUB_TOKEN's access to a package is set by that package's Actions access role for the repo (docs: 'you must give GitHub Actions access to the repositories where your workflow is run'). Setting the repo's role to Read before ci.yaml moves to another credential therefore makes main's push fail, and step 5 gives no order and never mentions the ci.yaml change. lab-notebook ci.yaml:5-7 and :599-600 build and push lab-notebook-web-preview on pushes to ux. An Environment limited to 'the default branch alone' withholds its secret from that job, so the preview deploy breaks even when the steps are done in the right order. gh api shows both repos are private, and Environments with deployment-branch rules aren't available on a free plan's private repos, so the owner may be unable to carry out the step at all. Step 6 doesn't check that main's next image push or Image Updater's write-back still works. One caveat: if inheritance is left on (see the security finding), the Read setting may not be possible to make, in which case nothing breaks, but nothing is protected either. That makes the step contradictory rather than safe, so the finding stands. In scope: step 5 is new text in this branch, and following TRU-74's own instructions shouldn't break prod deploys.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:399-411: the step-6 GHCR check can't be run as written, and its result is easy to misread. Step 6 says the throwaway branch holds only an empty commit, but the GHCR check needs a workflow file on that branch that asks for `packages: write`, logs in with `GITHUB_TOKEN` and pushes a scratch tag. Neither lab-notebook's ci.yaml (runs on push to main and ux only) nor booking's (it tags only on main) does that on a throwaway branch, and the README gives no workflow. Pushing a workflow file also needs the `workflow` OAuth scope, or the App's Workflows permission, on the agent's credential. If git refuses the push, nothing runs, and that can be mistaken for the GHCR refusal the step expects. Give the few lines of the workflow, and say the check passes only when the job runs and its push step fails with denied. Also say what to do if it isn't refused: the package still inherits or grants write, so fix that before going on, and delete the scratch tag.",
+      "status": "fixed",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:416-418: the undo path reverses only the GitHub sign-in and the collaborator role. Removing the agent as a collaborator 'of each pipeline repo' misses the non-pipeline repos that step 2 (README.md:339-340) has the owner invite it to. It leaves the agent OS user with lingering enabled and a rootless Docker or Podman daemon running (`loginctl disable-linger <user>`). The read-only kube role from step 2 stays in the cluster, and so does any browser profile signed in as the agent account. Nor does the undo say what happens to steps 3 and 5. It's fine to leave them, but say so: the 'Waiting on owner' hand-off and the Environment-based image push stay in place and keep working. If step 5 was only half done (Read set, CI not moved), undo must set Actions access back to Write or deploys stay broken. One line per item would let the owner undo it fully.",
+      "status": "fixed",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
