@@ -357,9 +357,10 @@ account of their own:
    agent session have a browser or device signed in to GitHub as you:
    Claude in Chrome drives your real Chrome, and computer use, the desktop
    app's built-in browser and device tools reach your machine, so a Merge
-   clicked there is yours and passes the ruleset. Give agents those tools
-   only in a browser profile signed in as the agent account, or not at
-   all. Keep your own sign-in for what only you do:
+   clicked there is yours and passes the ruleset. Give agents a browser
+   only in a profile signed in as the agent account, and computer use or
+   device tools only on a machine or OS user (the agent user, a VM) where
+   nothing is signed in as you, never on your own desktop. Keep your own sign-in for what only you do:
    merging, `holds.mjs release`, closing a suspension issue.
 3. Hand merges back to you before closing the branch: in each repo's
    `CLAUDE.md` and docs, replace every instruction for agents to merge or
@@ -384,41 +385,77 @@ account of their own:
    push to it, while you, the merge App and the write-back can. This is
    the ruleset Auto-merge step 3 asks for; add the bypass entries if it
    exists. Give any other branch that deploys (lab-notebook's `ux`) a
-   ruleset with Restrict updates and a required PR, and the same bypass
-   list less Deploy keys. In Settings, General, turn off **Allow
+   ruleset with the same four rules plus **Restrict creations**, and the
+   same bypass list less Deploy keys. In Settings, General, turn off **Allow
    auto-merge**: an agent could set GitHub's own auto-merge on its PR.
 5. Close the image route too. Where Image Updater deploys the newest
-   `:latest` (lab-notebook, booking), a workflow on any branch the agent
-   pushes can log in to GHCR with `GITHUB_TOKEN` and `packages: write`
-   and push `:latest`; Image Updater then deploys it and writes it back
-   past the ruleset, with no merge. Set each package's Actions access
-   (package settings, Manage Actions access) to Read, and push images with
-   a credential kept in an Environment whose deployment branch is the
-   default branch alone, or have Image Updater take only images attested
-   from the default branch.
+   `:latest` (lab-notebook, booking), whoever can push to the package
+   deploys, with no merge: a branch workflow with `GITHUB_TOKEN` and
+   `packages: write`, or the agent account with a token of its own, since
+   a package inherits its source repo's access. Close it in this order, or
+   deploys break:
+   1. Create an Environment whose deployment branches are the default
+      branch and any other branch that deploys (`ux`), holding a classic
+      token of yours with only `write:packages`.
+   2. Land a CI change that gives the image job that Environment and logs
+      in to ghcr.io with that token, not `GITHUB_TOKEN`. Run that job on an
+      ephemeral runner with no image or build cache shared with branch jobs.
+   3. On every package Image Updater tracks (`lab-notebook-web-preview`
+      too), in its settings turn off **Inherit access from source
+      repository**, give no one but you a role, and set the source repo's
+      Actions access to Read.
+
+   A free private repo has no deployment-branch Environments: there, leave
+   the packages as they are until it is public or paid, and know this route
+   stays open.
 6. Check it from an agent session on a throwaway branch, so nothing real
    can land if the ruleset isn't enforced: cut a new branch from an
    up-to-date default branch, push an empty commit
-   (`git commit --allow-empty -m identity-check`) to a new branch and open
-   a PR from it. `gh api user --jq .login` names the agent account; a PR
+   (`git commit --allow-empty -m identity-check`) to it and open
+   a PR from it. Where step 5 is done, also commit
+   `.github/workflows/identity-check.yaml` (pushing it needs the `workflow`
+   scope):
+
+   ```yaml
+   on: push
+   permissions: { packages: write }
+   jobs:
+     push:
+       runs-on: ubuntu-latest
+       steps:
+         - run: |
+             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u x --password-stdin
+             docker pull busybox && docker tag busybox ghcr.io/<owner>/<package>:identity-check
+             docker push ghcr.io/<owner>/<package>:identity-check
+   ```
+
+   `gh api user --jq .login` names the agent account; a PR
    comment and a commit status
    (`gh api repos/<owner>/<repo>/statuses/<sha> -f state=pending -f context=identity-check`)
    show that login as their author; and both
    `gh api -X PUT repos/<owner>/<repo>/pulls/<n>/merge` on that PR and
    `git push origin HEAD:<default branch>` from that branch are refused
-   (GitHub names the ruleset). A workflow on that branch can't push to
-   the GHCR package with `GITHUB_TOKEN` (push a scratch tag, not
-   `:latest`, so nothing deploys if it isn't refused), and the agent session
-   lists no browser or device tools signed in as you. Then check the
-   other side: you can merge a PR, and the merge App's next auto-merge
-   goes through. Close the throwaway PR and delete its branch.
+   (GitHub names the ruleset). That workflow runs and its push is
+   denied, and so is the same scratch-tag push from the agent session with
+   a `write:packages` token of the agent account's; if either lands, the
+   package still grants write, so fix step 5 and delete the tag. You check,
+   in the session's connectors and devices rather than by asking it, that
+   no browser or device tool it has is signed in as you. Then check
+   the other side: you can merge a PR, the merge App's next auto-merge goes
+   through, and main's next `:latest` push and Image Updater's write-back
+   land with a Healthy rollout. Close the throwaway PR and delete its
+   branch.
 
 To undo it, switch auto-merge off first, then remove the agent account as
-a collaborator and connect your own account again (for local sessions, sign
-the agent OS user out); the ruleset can stay.
+a collaborator of every repo you invited it to and connect your own account
+again. For local sessions, sign the agent OS user out and run
+`loginctl disable-linger <user>`; delete its kube role and browser profile.
+The ruleset, the hand-off (step 3) and the image Environment (step 5) can
+stay; if step 5 stopped after 3 without 2, set Actions access back to Write
+or deploys stay broken.
 
-The ruleset and step 5 together close the routes to prod; either alone
-doesn't. Agents still post to Linear as you. The Verify and Adversarial review
+The ruleset and step 5 together close the routes to prod named here,
+and only where GitHub enforces them; either alone doesn't. Agents still post to Linear as you. The Verify and Adversarial review
 records that count come from the gate bot in CI ("Gates in CI"), which
 no agent can post as, though branch code can still bend what Verify's
 judge job reports (ADR 0001). A spec approval is a comment by you, so an
@@ -427,7 +464,9 @@ approval before you merge its PRs, and keep auto-merge off where you
 don't.
 With Write, the agent account can't change settings, Environments or
 secrets, but a workflow it pushes to a branch reads every repository
-secret (such as `LINEAR_API_KEY`). The keys that matter live in
+secret (such as `LINEAR_API_KEY`, signing keys like
+`ANDROID_KEYSTORE_BASE64`, and `ROLLOUT_WATCH_KUBECONFIG`, whose role must
+have no Secrets, pods or exec, as in step 2). The keys that matter live in
 Environments whose deployment branch is the default branch alone, which
 the ruleset closes to it; keep them out of repository secrets.
 
