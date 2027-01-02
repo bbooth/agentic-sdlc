@@ -1,0 +1,15 @@
+name: Cache probe
+on:
+  push:
+    branches: [claude/project-thread-p86q0y]
+permissions:
+  contents: read
+jobs:
+  default:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: ./.github/cache-probe
+  called:
+    needs: default
+    uses: ./.github/workflows/cache-probe-called.yaml
