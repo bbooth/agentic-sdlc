@@ -267,7 +267,7 @@ test('review counts only a Verify the gate bot posted for this repo', async () =
   assert.equal(r.outputs.verify_record, '.sdlc/records/TRU-9/verify-2.json');
 });
 
-test('review refuses a branch with a later Verify than the gate bot\'s, and changes nothing', async () => {
+test("review refuses a branch with a later Verify than the gate bot's, and changes nothing", async () => {
   // The same when the bot's latest is a fail: the later record is what the log must name.
   for (const [later, result] of [['verify-3.json', 'pass'], ['verify-03.json', 'pass'], ['verify-10.json', 'pass'], ['verify-3.json', 'fail']]) {
     const bot = { body: comment(verifyRecord(result, { round: 2 })), user: { id: BOT } };
@@ -430,7 +430,7 @@ test('the judge job has no Actions cache access, and nothing in the workflow gra
   for (const gate of ['check-verify', 'check-review']) assert.match(judge, new RegExp(`${gate}\\.mjs" --ticket [^>]*--repo "\\$GITHUB_REPOSITORY"`), gate);
 });
 
-test('the caller template passes all that gate-run.yaml needs, and differs from this repo\'s caller only in its pin', () => {
+test("the caller template passes all that gate-run.yaml needs, and differs from this repo's caller only in its pin", () => {
   const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   const called = read('.github/workflows/gate-run.yaml');
   const template = read('plugins/sdlc/templates/workflows/gate-run.yaml');
@@ -454,7 +454,7 @@ test('the caller template passes all that gate-run.yaml needs, and differs from 
   assert.equal(shape(template), shape(read('.github/workflows/self-gate-run.yaml')));
 });
 
-test('the README says a free private repo can\'t adopt the CI gate, and a repo with Actions caches can', () => {
+test("the README says a free private repo can't adopt the CI gate, and a repo with Actions caches can", () => {
   const text = readFileSync(join(ROOT, 'README.md'), 'utf8');
   const section = text.slice(text.indexOf('\n## Gates in CI\n'), text.indexOf('\n## Agent identity\n')).replace(/\s+/g, ' ');
   assert.match(section, /A private repo on GitHub's free plan can't: it has no Environments, so the gate's secrets can't be limited to the default branch/);
@@ -462,7 +462,7 @@ test('the README says a free private repo can\'t adopt the CI gate, and a repo w
   assert.doesNotMatch(section, /restore no Actions cache/);
 });
 
-test('the two judging gates write the repo they\'re given into their record, and none when run in a session', () => {
+test("the two judging gates write the repo they're given into their record, and none when run in a session", () => {
   const dir = mkdtempSync(join(tmpdir(), 'gate-run-repo-'));
   const git = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
   git('init', '-q');
