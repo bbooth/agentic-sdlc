@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-62",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-04T04:25:36.831Z",
+  "inputs": {
+    "branch": "docs/tru-62-readme-skills",
+    "commit": "8f6cc67"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "docs/tru-62-readme-skills"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "1 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "No code changed"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "3 lines changed, counting 0 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 8f6cc67"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 findings, none blocking and open"
+    }
+  ],
+  "findings": [],
+  "decision": "Advance to Verify",
+  "evidence": []
+}

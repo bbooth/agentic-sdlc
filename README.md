@@ -17,7 +17,8 @@ own settings.
 - `plugins/sdlc/`: the Claude Code plugin.
   - `skills/`: one skill per stage: `spec-ticket`, `plan-ticket`,
     `approve-gate`, `build-ticket`, `verify-ticket`, `review-ticket`,
-    `watch-rollout` and `measure-outcome`.
+    `watch-rollout` and `measure-outcome`, and `onboard-project`, which
+    sets a repo up for the pipeline.
   - `agents/`: the agents the skills start, each read-only. They are
     named `sdlc:<name>`: `sdlc:task-reviewer`, `sdlc:verifier`, a
     reviewer per scope (`sdlc:review-security`, `-api`, `-data`,
