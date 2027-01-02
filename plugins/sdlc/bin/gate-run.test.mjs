@@ -268,8 +268,9 @@ test('review counts only a Verify the gate bot posted for this repo', async () =
 });
 
 test('review refuses a branch with a later Verify than the gate bot\'s, and changes nothing', async () => {
-  const bot = { body: comment(verifyRecord('pass', { round: 2 })), user: { id: BOT } };
-  for (const later of ['verify-3.json', 'verify-03.json', 'verify-10.json']) {
+  // The same when the bot's latest is a fail: the later record is what the log must name.
+  for (const [later, result] of [['verify-3.json', 'pass'], ['verify-03.json', 'pass'], ['verify-10.json', 'pass'], ['verify-3.json', 'fail']]) {
+    const bot = { body: comment(verifyRecord(result, { round: 2 })), user: { id: BOT } };
     const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }], comments: [bot], records: ['build-7.json', 'verify-2.json', later] });
     const r = await run('prepare', api, { STAGE: 'adversarial_review' });
     api.server.close();
@@ -459,4 +460,23 @@ test('the README says a free private repo can\'t adopt the CI gate, and a repo w
   assert.match(section, /A private repo on GitHub's free plan can't: it has no Environments, so the gate's secrets can't be limited to the default branch/);
   assert.match(section, /Repos whose builds restore Actions caches can/);
   assert.doesNotMatch(section, /restore no Actions cache/);
+});
+
+test('the two judging gates write the repo they\'re given into their record, and none when run in a session', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'gate-run-repo-'));
+  const git = (...a) => spawnSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { encoding: 'utf8' });
+  git('init', '-q');
+  git('commit', '-q', '--allow-empty', '-m', 'base');
+  const head = git('rev-parse', 'HEAD').stdout.trim();
+  const answers = join(mkdtempSync(join(tmpdir(), 'gate-run-answers-')), 'a.json');
+  writeFileSync(answers, JSON.stringify({ commit: head, criteria: [], reviews: [] }));
+  for (const [gate, answer] of [['check-verify.mjs', '--verification'], ['check-review.mjs', '--reviews']]) {
+    for (const [args, repo] of [[['--repo', 'o/r'], 'o/r'], [[], undefined]]) {
+      const r = spawnSync('node', [join(BIN, gate), '--ticket', 'TRU-9', answer, answers, '--base', 'HEAD', ...args], {
+        cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_REPOSITORY: 'o/env', SDLC_CONFIG: join(BIN, '../examples/booking/config.json') },
+      });
+      assert.ok(r.stdout, r.stderr);
+      assert.equal(JSON.parse(r.stdout).inputs.repo, repo, gate);
+    }
+  }
 });

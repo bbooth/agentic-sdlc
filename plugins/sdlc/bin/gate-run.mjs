@@ -75,12 +75,12 @@ export function unverified(comments, bot, repo, records = []) {
     const other = gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round)[0];
     return `the gate bot has posted no Verify result${other ? ` for ${repo} (its round ${other.round} ${otherRepo(other.record, repo)})` : ''}: run Verify in CI first`;
   }
+  const later = records.filter((f) => Number(f.match(/^verify-(\d+)\.json$/)?.[1]) > v.round);
+  if (later.length) return `the branch holds ${later.join(', ')}, later than the gate bot's Verify (round ${v.round}): move the Stage back to Verify and run Verify in CI again`;
   if (v.result !== 'pass') return `the gate bot's latest Verify (round ${v.round}) failed`;
   if (!/^[0-9a-f]{40}$/.test(String(v.commit)) || !v.record) return `the gate bot's Verify round ${v.round} doesn't name a full commit`;
   const wrong = otherRepo(v.record, repo);
   if (wrong) return `the gate bot's Verify round ${v.round} ${wrong}: run Verify in CI again`;
-  const later = records.filter((f) => Number(f.match(/^verify-(\d+)\.json$/)?.[1]) > v.round);
-  if (later.length) return `the branch holds ${later.join(', ')}, later than the gate bot's Verify (round ${v.round}): move the Stage back to Verify and run Verify in CI again`;
   return null;
 }
 
