@@ -1,5 +1,5 @@
 name: cache-probe
 description: Calls the cache service with the job's own token and prints only the status
 runs:
-  using: node20
-  main: main.js
+  using: node24
+  main: main.cjs
