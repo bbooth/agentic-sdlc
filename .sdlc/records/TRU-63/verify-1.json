@@ -1,0 +1,122 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-63",
+  "round": 1,
+  "result": "pass",
+  "recorded_at": "2026-12-04T04:36:50.262Z",
+  "inputs": {
+    "branch": "docs/tru-63-readme-lint",
+    "commit": "4e6f848",
+    "build_record": ".sdlc/records/TRU-63/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-63/build-1.json says pass at c0fabe2"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since c0fabe2"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 4e6f848"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 4e6f848"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-7, AC-8"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "9 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "8 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern='^a low-risk ticket PR with every check green squash merges its head and posts the record$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged passed: node --test --test-name-pattern='^a pending check holds the decision: nothing is judged, posted or merged$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes passed: node --test --test-name-pattern='^a failing check asks the owner on the ticket, and can be decided again once it passes$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge passed: node --test --test-name-pattern='^a pending or failing check at the head holds the merge$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-7",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing passed: node --test --test-name-pattern=\"^a decision about any commit but the PR's head merges nothing$\" plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record passed: node --test --test-name-pattern='^a low-risk ticket PR with every check green squash merges its head and posts the record$' plugins/sdlc/bin/auto-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit passed: node --test --test-name-pattern='^the script passes a small reviewed change and names the full head commit$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-8",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate record with no matching comment on the ticket needs the owner passed: node --test --test-name-pattern='^a gate record with no matching comment on the ticket needs the owner$' plugins/sdlc/bin/check-merge.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "0 findings, none blocking and open"
+    }
+  ],
+  "findings": [],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: 1 test, 1 pass; fails (pass 0, fail 1) with merge_method changed to 'merge' in auto-merge.mjs",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a pending check holds the decision: nothing is judged, posted or merged: 1 test, 1 pass; fails with the pending-check skip in prepare disabled",
+    "AC-7 test plugins/sdlc/bin/auto-merge.test.mjs:a failing check asks the owner on the ticket, and can be decided again once it passes: 1 test, 1 pass",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a pending or failing check at the head holds the merge: 1 test, 1 pass; fails with the pending condition removed from checks_green in check-merge.mjs",
+    "AC-7 test plugins/sdlc/bin/check-merge.test.mjs:a decision about any commit but the PR's head merges nothing: 1 test, 1 pass",
+    "AC-7 inspection npm test (full suite) and git diff --stat origin/main...HEAD: npm test: 146 tests, 146 pass, 0 fail. The diff touches only README.md (+1 line) and .sdlc/records/TRU-63/build-1.json.",
+    "AC-8 test plugins/sdlc/bin/auto-merge.test.mjs:a low-risk ticket PR with every check green squash merges its head and posts the record: 1 test, 1 pass: the record names the head and is posted on the PR and on the ticket",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:the script passes a small reviewed change and names the full head commit: 1 test, 1 pass",
+    "AC-8 test plugins/sdlc/bin/check-merge.test.mjs:a gate record with no matching comment on the ticket needs the owner: 1 test, 1 pass"
+  ]
+}
