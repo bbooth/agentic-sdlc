@@ -59,7 +59,7 @@ function project({ recordsDir = 'TRU-9', otherRoot = false, headMessage = '' } =
   const reviewed = git(work, 'rev-parse', 'HEAD');
   const posted = [];
   for (const stage of ['build', 'verify', 'adversarial_review']) {
-    const r = { stage, ticket: recordsDir, round: 1, result: 'pass', inputs: { commit: reviewed }, findings: [] };
+    const r = { stage, ticket: recordsDir, round: 1, result: 'pass', inputs: { commit: reviewed, repo: 'o/r' }, findings: [] };
     write(`.sdlc/records/${recordsDir}/${stage}-1.json`, JSON.stringify(r));
     // As the gate bot posts it: the heading, the full commit and the record itself.
     posted.push(`### Gate: ${STAGE_TITLES[stage]} (pass) · round 1\n- Inputs: branch fix/tru-9, commit ${reviewed}\n\n+++ Gate record\n\n\`\`\`json\n${JSON.stringify(r, null, 2)}\n\`\`\`\n\n+++`);

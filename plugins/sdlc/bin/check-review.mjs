@@ -83,14 +83,14 @@ const git = (...args) => {
 
 function main(argv) {
   requireConfig();
-  const { flags } = parseArgs(argv, ['--ticket', '--reviews', '--base', '--branch', '--round', '--verify-record', '--verify-json']);
+  const { flags } = parseArgs(argv, ['--ticket', '--reviews', '--base', '--branch', '--round', '--repo', '--verify-record', '--verify-json']);
   const files = () => git('diff', '--name-only', '--no-renames', git('merge-base', flags.base ?? 'origin/main', 'HEAD'), 'HEAD').split('\n').filter(Boolean);
   if (flags.scopes) {
     console.log(JSON.stringify(requiredScopes(files()).map(({ name, agent }) => ({ scope: name, agent })), null, 2));
     return 0;
   }
   if (!flags.ticket || !flags.reviews) {
-    console.error('usage: check-review.mjs --scopes | --ticket ID --reviews file.json [--base origin/main] [--branch name] [--round N] [--verify-record path --verify-json file] [--write] [--comment]');
+    console.error('usage: check-review.mjs --scopes | --ticket ID --reviews file.json [--base origin/main] [--branch name] [--round N] [--repo owner/name] [--verify-record path --verify-json file] [--write] [--comment]');
     return 2;
   }
   const root = git('rev-parse', '--show-toplevel');
@@ -106,7 +106,7 @@ function main(argv) {
 
   const r = record({
     stage: 'adversarial_review', ticket: flags.ticket, round: Number(flags.round ?? 1),
-    inputs: { branch: branchName(flags.branch), commit: head, ...(verify.file ? { verify_record: verify.file } : {}) },
+    inputs: { branch: branchName(flags.branch), commit: head, ...(flags.repo ? { repo: flags.repo } : {}), ...(verify.file ? { verify_record: verify.file } : {}) },
     agent: { name: 'check-review', kind: 'deterministic' },
     checks, findings: flatten(review.reviews ?? []),
     pass: 'Open the PR and advance to PR review', fail: 'Back to Build: fix what stands, then Build, Verify and review again',

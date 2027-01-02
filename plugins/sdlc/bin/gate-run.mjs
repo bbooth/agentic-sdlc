@@ -9,7 +9,7 @@ import { appendFileSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { appToken, gh, linear, ticketFromLinear } from './auto-merge.mjs';
-import { gateComments } from './check-merge.mjs';
+import { gateComments, otherRepo } from './check-merge.mjs';
 import { STAGE_TITLES, comment, record } from './lib.mjs';
 
 const env = process.env;
@@ -60,17 +60,27 @@ export function nextRound({ comments, bot, records, stage }) {
   return Math.max(0, ...posted, ...kept) + 1;
 }
 
-const botVerify = (comments, bot) => gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round)[0];
+// The gate bot's latest Verify for `repo`: one that names another repo says nothing of this one.
+const botVerify = (comments, bot, repo) => gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify' && !(g.record?.inputs?.repo && otherRepo(g.record, repo))).sort((a, b) => b.round - a.round)[0];
 // The Verify record review must read: the one the gate bot posted, named as the branch would hold it.
-export const verifyRecordOf = (ticket, comments, bot) => `.sdlc/records/${ticket}/verify-${botVerify(comments, bot).round}.json`;
+export const verifyRecordOf = (ticket, comments, bot, repo) => `.sdlc/records/${ticket}/verify-${botVerify(comments, bot, repo).round}.json`;
 
 // Review needs the gate bot's latest Verify to be a pass at a full commit; else why not.
 // Review reads that record from the bot's comment, never the branch's copy.
-export function unverified(comments, bot) {
-  const v = botVerify(comments, bot);
-  if (!v) return 'the gate bot has posted no Verify result: run Verify in CI first';
+// `records` are the branch's record file names: a Verify run in a session after the bot's
+// would leave the branch with one CI never judged.
+export function unverified(comments, bot, repo, records = []) {
+  const v = botVerify(comments, bot, repo);
+  if (!v) {
+    const other = gateComments(comments).filter((g) => g.author === bot && g.stage === 'verify').sort((a, b) => b.round - a.round)[0];
+    return `the gate bot has posted no Verify result${other ? ` for ${repo} (its round ${other.round} ${otherRepo(other.record, repo)})` : ''}: run Verify in CI first`;
+  }
   if (v.result !== 'pass') return `the gate bot's latest Verify (round ${v.round}) failed`;
   if (!/^[0-9a-f]{40}$/.test(String(v.commit)) || !v.record) return `the gate bot's Verify round ${v.round} doesn't name a full commit`;
+  const wrong = otherRepo(v.record, repo);
+  if (wrong) return `the gate bot's Verify round ${v.round} ${wrong}: run Verify in CI again`;
+  const later = records.filter((f) => Number(f.match(/^verify-(\d+)\.json$/)?.[1]) > v.round);
+  if (later.length) return `the branch holds ${later.join(', ')}, later than the gate bot's Verify (round ${v.round}): move the Stage back to Verify and run Verify in CI again`;
   return null;
 }
 
@@ -105,12 +115,12 @@ async function prepare() {
   const records = listed.ok ? listed.json.map((f) => f.name) : [];
   // GitHub lists at most 1,000 files in a directory: past that, a record could hide.
   if (records.length >= 1000) throw new Error(`${ticket}'s records directory has ${records.length} files, more than the gate can list`);
-  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id);
+  const why = stage === 'adversarial_review' && unverified(issue.comments, viewer.id, env.GITHUB_REPOSITORY, records);
   if (why) throw new Error(`${ticket}: ${why}`);
   const round = nextRound({ comments: issue.comments, bot: viewer.id, records, stage });
   if (stage === 'adversarial_review') {
-    output('verify_record', verifyRecordOf(ticket, issue.comments, viewer.id));
-    output('verify_json', b64(JSON.stringify(botVerify(issue.comments, viewer.id).record)));
+    output('verify_record', verifyRecordOf(ticket, issue.comments, viewer.id, env.GITHUB_REPOSITORY));
+    output('verify_json', b64(JSON.stringify(botVerify(issue.comments, viewer.id, env.GITHUB_REPOSITORY).record)));
   }
   for (const [k, v] of Object.entries({ head, round, criteria: criteria.join(','), default_branch: repo.default_branch, description: b64(issue.description ?? '') })) output(k, v);
   console.log(`${STAGE_TITLES[stage]} round ${round} of ${ticket} at ${head}${criteria.length ? ` (${criteria.join(', ')})` : ''}`);
@@ -118,11 +128,11 @@ async function prepare() {
 }
 
 // The judge's record, if it is the one this run asked for; else why not.
-export function judged(text, { ticket, stage, round, head, verifyRecord }) {
+export function judged(text, { ticket, stage, round, head, repo, verifyRecord }) {
   let r;
   try { r = JSON.parse(Buffer.from(text ?? '', 'base64').toString('utf8')); } catch { return { why: 'its record isn\'t JSON' }; }
-  const want = { stage, ticket, round, commit: head };
-  const got = { stage: r?.stage, ticket: r?.ticket, round: r?.round, commit: r?.inputs?.commit };
+  const want = { stage, ticket, round, commit: head, repo };
+  const got = { stage: r?.stage, ticket: r?.ticket, round: r?.round, commit: r?.inputs?.commit, repo: r?.inputs?.repo };
   const off = Object.keys(want).filter((k) => got[k] !== want[k]);
   if (!['pass', 'fail'].includes(r?.result) || !Array.isArray(r?.checks)) return { why: 'its record has no result' };
   if (stage === 'adversarial_review' && r.inputs?.verify_record !== verifyRecord) return { why: `its record read ${r.inputs?.verify_record ?? 'no Verify record'}, not ${verifyRecord}, the one prepare checked` };
@@ -130,10 +140,10 @@ export function judged(text, { ticket, stage, round, head, verifyRecord }) {
 }
 
 // A failing record for a run whose judgment can't stand.
-export function failed(base, { ticket, stage, round, branch, head }, check, extra = {}) {
+export function failed(base, { ticket, stage, round, branch, head, repo }, check, extra = {}) {
   return record({
     stage, ticket, round,
-    inputs: { ...(base?.inputs ?? { branch, commit: head }), ...extra },
+    inputs: { ...(base?.inputs ?? { branch, commit: head, repo }), ...extra },
     agent: base?.agent ?? { name: 'gate-run', kind: 'deterministic' },
     checks: [...(base?.checks ?? []), check], findings: base?.findings ?? [], evidence: base?.evidence ?? [],
     pass: '', fail: 'Run the gate again at the branch\'s head',
@@ -162,7 +172,7 @@ async function setStage(issue, from, to) {
 }
 
 async function post() {
-  const run = { ...inputs(), round: Number(env.ROUND), head: env.HEAD, verifyRecord: env.VERIFY_RECORD };
+  const run = { ...inputs(), round: Number(env.ROUND), head: env.HEAD, repo: env.GITHUB_REPOSITORY, verifyRecord: env.VERIFY_RECORD };
   output('round', run.round);
   output('commit', run.head);
   await botToken();

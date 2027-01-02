@@ -20,6 +20,9 @@ too, where the bot's comment already proves the same with less code.
 The judge job runs branch code, which can bend anything in that job (the
 verifier, the gate script, its record); it can't post, commit or read the
 keys, and Adversarial review reads the diff for such tampering. It runs
-in the default branch's Actions cache scope, so only repos whose
-default-branch builds restore no Actions cache may use it until the
-judge moves to a branch-scoped run.
+in the default branch's Actions cache scope, so it has no cache access at
+all (`cache-mode: none`, which GitHub enforces in the job's token; TRU-128).
+Moving the judge to a run on the ticket's branch was the other way: that run
+can't use an Environment limited to the default branch. One gate bot
+serves every repo, so its records name the repo they judged and count
+only there.

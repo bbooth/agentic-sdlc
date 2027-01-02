@@ -4,7 +4,7 @@
   "branchPrefixes": ["feat/", "fix/", "docs/", "infra/", "ci/"],
   "generated": { "paths": [], "regenerate": "" },
   "unreviewed": ["package-lock\\.json$", "^\\.sdlc/records/"],
-  "ships": ["^plugins/", "^\\.claude-plugin/", "^\\.github/workflows/(pr-review|rollout-watch|auto-merge)\\.yaml$"],
+  "ships": ["^plugins/", "^\\.claude-plugin/", "^\\.github/workflows/(pr-review|rollout-watch|auto-merge|gate-run)\\.yaml$"],
   "code": ["\\.mjs$"],
   "tests": ["\\.test\\.mjs$"],
   "areas": [

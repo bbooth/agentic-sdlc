@@ -19,7 +19,8 @@
       "properties": {
         "spec_version": { "type": "string" },
         "commit": { "type": "string" },
-        "branch": { "type": "string" }
+        "branch": { "type": "string" },
+        "repo": { "type": "string", "description": "owner/name of the repo judged. The CI gate names it; Auto-merge and the CI review count a gate bot record only in that repo." }
       }
     },
     "agent": {

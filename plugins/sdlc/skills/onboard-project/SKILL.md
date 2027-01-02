@@ -91,7 +91,9 @@ owner merges the result. Everything goes in one PR.
 8. **Add the CI callers** from `<plugin>/templates/workflows/`:
    `pr-review.yaml` always, `rollout-watch.yaml` only with a
    `rollout.json`, and `auto-merge.yaml` only if the owner asked for
-   auto-merge (README "Auto-merge"), into `.github/workflows/`. Replace `SDLC_SHA` in both
+   auto-merge (README "Auto-merge"), and `gate-run.yaml` only if they
+   asked for gates in CI and the repo is public or on a paid plan (README
+   "Gates in CI"), into `.github/workflows/`. Replace `SDLC_SHA` in both
    `uses:` and `sdlc-ref` with the same commit: `git ls-remote https://github.com/bbooth/agentic-sdlc main`.
    The PR review gate runs on `vars.CI_RUNNER`, else `ubuntu-latest`;
    change that line if the repo's CI picks its runner another way. In

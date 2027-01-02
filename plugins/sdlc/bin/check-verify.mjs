@@ -219,9 +219,9 @@ function rerun(e, root) {
 
 function main(argv) {
   requireConfig();
-  const { flags } = parseArgs(argv, ['--ticket', '--criteria', '--verification', '--base', '--branch', '--round']);
+  const { flags } = parseArgs(argv, ['--ticket', '--criteria', '--verification', '--base', '--branch', '--round', '--repo']);
   if (!flags.ticket || !flags.verification) {
-    console.error('usage: check-verify.mjs --ticket ID --criteria AC-1,AC-2 --verification file.json [--base origin/main] [--round N] [--no-run] [--write] [--comment]');
+    console.error('usage: check-verify.mjs --ticket ID --criteria AC-1,AC-2 --verification file.json [--base origin/main] [--round N] [--repo owner/name] [--no-run] [--write] [--comment]');
     return 2;
   }
   const root = git('rev-parse', '--show-toplevel');
@@ -251,7 +251,7 @@ function main(argv) {
 
   const r = record({
     stage: 'verify', ticket: flags.ticket, round: Number(flags.round ?? 1),
-    inputs: { branch: branchName(flags.branch), commit: head, ...(build.file ? { build_record: build.file } : {}) },
+    inputs: { branch: branchName(flags.branch), commit: head, ...(flags.repo ? { repo: flags.repo } : {}), ...(build.file ? { build_record: build.file } : {}) },
     agent: { name: 'check-verify', kind: 'deterministic' },
     checks, findings,
     evidence: (verification.criteria ?? []).flatMap((c) => (c.evidence ?? []).map((e) => `${c.id} ${e.kind} ${e.ref}: ${e.observed}`)),

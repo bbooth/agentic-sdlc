@@ -25,7 +25,9 @@ runs the reviewers and the judge read-only, commits the record, posts the
 comment as the bot and moves the Stage label. On a pass, pull the branch
 and do step 8. If it refuses the ticket because the gate bot has no
 passing Verify (the ticket was verified locally), run the local steps
-below instead; only the owner merges such a ticket.
+below instead; only the owner merges such a ticket. If it refuses
+because the branch holds a later Verify than the gate bot's, set the Stage
+label back to **Verify** and run Verify in CI again.
 
 ## Before you start (local)
 

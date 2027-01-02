@@ -262,22 +262,27 @@ PRs get decided and asked about again, and a change held only by such a
 comment (its hold failed to post) can be assessed again.
 Rollout watch callers pinned before suspension (booking, lab-notebook): add `issues: write`
 and `statuses: write` in the PR that moves the pin, or every watch fails at startup.
+Moving past repo-named records: a Verify or Adversarial review the gate bot posted before
+then names no repo and no longer counts; run both gates again on PRs still open.
 
 ## Gates in CI
 
 Verify and Adversarial review run in CI so that their records on the
 ticket are the gate bot's, which no session can post as (ADR [0001](docs/adr/0001-gates-post-from-ci.md)).
-Start the caller (agentic-sdlc's is `self-gate-run.yaml`; other repos get
-a template with TRU-128) from the default branch with the ticket and its
+Start the caller (`gate-run.yaml`; agentic-sdlc's own is
+`self-gate-run.yaml`) from the default branch with the ticket and its
 branch, in the Actions tab or with
-`gh api repos/OWNER/REPO/actions/workflows/self-gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`
+`gh api repos/OWNER/REPO/actions/workflows/gate-run.yaml/dispatches -f ref=main -f inputs[ticket]=TRU-75 -f inputs[branch]=feat/x`
 (add `-f inputs[stage]=adversarial_review` for the review). It judges only
 tickets in the default branch config's `tracker.project`.
 `prepare` reads the branch's head, checks the Stage is Verify and takes
 the next round past the branch's records and the bot's results; review
 also needs the bot's latest Verify to be a pass at a full commit, and
 `check-review.mjs` reads that record from the bot's comment
-(`--verify-json`), never the branch's copy. `judge`,
+(`--verify-json`), never the branch's copy. It refuses a record that names
+another repo or none, and a branch holding a later Verify than the bot's
+(one run in a session): move the Stage back to Verify and run Verify in CI
+again. `judge`,
 the only job that runs branch code, holding only the Claude token, runs
 the verifier and `check-verify.mjs` with the default branch's config. For
 review it runs each scope's reviewer and the finding judge with Read, Grep
@@ -303,8 +308,10 @@ Setup, once per repo (the variables `SDLC_GATE_BOT` and
    `CLAUDE_CODE_OAUTH_TOKEN` alone: the judge runs branch code, which can
    read every secret its job has. Never make any of these repository
    secrets, which any branch's workflow can read.
-3. The caller passes all four by name, as `self-gate-run.yaml` does; one
-   left out fails the run at the start.
+3. Copy `plugins/sdlc/templates/workflows/gate-run.yaml` to
+   `.github/workflows/`, pinned like the others. It passes all four secrets
+   by name; one left out fails the run at the start. No other workflow
+   changes.
 
 `prepare` and `post` run on GitHub's runners, never one the judge used;
 the judge runs on the caller's runner with what it has installed, and what
@@ -313,10 +320,14 @@ job (ADR 0001). A run refused in `prepare` posts nothing; see its log.
 The branch must name the ticket (`feat/tru-75-...`). A run can take 80
 minutes and 300 turns of the Claude subscription.
 
-**Who can adopt it.** The judge runs branch code in a run on the default
-branch, in its Actions cache scope: only a repo whose default-branch
-workflows restore no Actions cache may add the caller (agentic-sdlc alone
-until TRU-128). A ticket needing browser evidence can't pass in CI: it's
+**Who can adopt it.** A public repo, or a private one on a paid GitHub
+plan. A private repo on GitHub's free plan can't: it has no Environments,
+so the gate's secrets can't be limited to the default branch, and any
+branch's workflow could read them. Repos whose builds restore Actions
+caches can: the judge runs branch code in a run on the default branch, but
+with `cache-mode: none`, so GitHub refuses it every cache read and write.
+That covers GitHub's cache only: use an ephemeral runner, with no files
+kept between jobs. A ticket needing browser evidence can't pass in CI: it's
 verified locally and the owner merges it. To switch the gate off, delete
 the caller: agents verify locally, Auto-merge merges nothing, and tickets
 in Verify carry on at the next round.

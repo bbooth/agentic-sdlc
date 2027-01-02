@@ -547,6 +547,7 @@ async function decide(ctxIn, answer) {
     switchValue: switchSetting(undefined, env.SDLC_AUTO_MERGE),
     posted: ticket?.comments ? gateComments(ticket.comments) : undefined,
     gateBot: env.SDLC_GATE_BOT,
+    repo: env.GITHUB_REPOSITORY,
   });
   record = mergeRecord({ ticket: record.ticket, round: record.round, inputs: { ...record.inputs, ...(assessment ? { assessment: assessment.decision } : {}) }, findings: record.findings, checks: [...record.checks, ticketNamed(ctx.ticket, ticket), await releasesWatched(ctxIn, sus), asked.check, leftToOwner(ctxIn.prior ?? [], ctx.inputs.change, ticket ?? (ctx.ticket ? { identifier: ctx.ticket } : null), ctxIn.holds)] });
   return { ctx, ticket, record, change, fresh: !recorded && asked.mine && assessment?.decision === 'low risk', unanswered: !recorded && asked.mine && !assessment };

@@ -20,7 +20,7 @@ const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const KEY = privateKey.export({ type: 'pkcs1', format: 'pem' });
 
 const verifyRecord = (result = 'pass', over = {}) => record({
-  stage: 'verify', ticket: 'TRU-9', round: 2, inputs: { branch: 'feat/x', commit: HEAD }, agent: { name: 'check-verify', kind: 'deterministic' },
+  stage: 'verify', ticket: 'TRU-9', round: 2, inputs: { branch: 'feat/x', commit: HEAD, repo: 'o/r' }, agent: { name: 'check-verify', kind: 'deterministic' },
   checks: [{ name: 'criteria_met', pass: result === 'pass', detail: 'd' }], pass: 'Advance to Adversarial review', fail: 'Back to Build', ...over,
 });
 const b64 = (r) => Buffer.from(JSON.stringify(r)).toString('base64');
@@ -160,7 +160,7 @@ test('a branch that moved before the post gets a failing record naming both comm
     assert.equal(c.auth, 'Bearer bot-token');
     const body = c.json.variables.body;
     assert.match(body, /^### Gate: Verify \(fail\) · round 2/);
-    assert.match(body, new RegExp(`commit ${HEAD}, moved to ${OTHER}`));
+    assert.match(body, new RegExp(`commit ${HEAD}, repo o/r, moved to ${OTHER}`));
     assert.match(body, new RegExp(`FAIL head_unmoved: The branch moved from ${HEAD} to ${OTHER}`));
     // Moved before: no commit tried. Moved during: the one ref update, refused.
     assert.equal(refUpdates(api.seen).length, opts.refStatus === 422 ? 1 : 0);
@@ -193,7 +193,9 @@ test('no record, or one for another run, posts a failing record and commits noth
     [{ JUDGE: 'failure', RECORD: '' }, /the judge job ended failure/],
     [{ JUDGE: 'cancelled', RECORD: '' }, /the judge job ended cancelled/],
     [{ RECORD: b64(verifyRecord('pass', { round: 1 })) }, /its record names round 1, not 2/],
-    [{ RECORD: b64(verifyRecord('pass', { inputs: { commit: OTHER } })) }, new RegExp(`commit ${OTHER}, not ${HEAD}`)],
+    [{ RECORD: b64(verifyRecord('pass', { inputs: { commit: OTHER, repo: 'o/r' } })) }, new RegExp(`commit ${OTHER}, not ${HEAD}`)],
+    [{ RECORD: b64(verifyRecord('pass', { inputs: { commit: HEAD, repo: 'o/other' } })) }, /its record names repo o\/other, not o\/r/],
+    [{ RECORD: b64(verifyRecord('pass', { inputs: { commit: HEAD } })) }, /its record names repo undefined, not o\/r/],
     [{ RECORD: 'not json' }, /isn't JSON/],
   ]) {
     const api = await fakeApis();
@@ -203,6 +205,8 @@ test('no record, or one for another run, posts a failing record and commits noth
     const [c] = posted(api.seen);
     assert.match(c.json.variables.body, /^### Gate: Verify \(fail\) · round 2/);
     assert.match(c.json.variables.body, why);
+    // The gate's own failing record names the repo too.
+    assert.match(c.json.variables.body, /"repo": "o\/r"/);
     assert.equal(refUpdates(api.seen).length, 0);
     assert.equal(r.outputs.result, env.JUDGE === 'cancelled' ? 'cancelled' : 'fail');
   }
@@ -228,7 +232,7 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
     assert.equal(r.code, 2);
     assert.match(r.stderr, why);
   }
-  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2, BOT, passed)], description: 'no covers', records: ['verify-1.json', 'verify-02.json', 'verify-9.json'], files: { 'verify-2.json': { ...passed, result: 'fail' } } });
+  const api = await fakeApis({ labels: review, comments: [by('fail', 1), by('pass', 2, BOT, passed)], description: 'no covers', records: ['verify-1.json', 'verify-02.json'], files: { 'verify-2.json': { ...passed, result: 'fail' } } });
   const r = await run('prepare', api, { STAGE: 'adversarial_review' });
   api.server.close();
   assert.equal(r.code, 0, r.stderr);
@@ -237,6 +241,45 @@ test('review needs the gate bot\'s latest Verify to be a pass, and no Covers lin
   assert.equal(r.outputs.verify_record, '.sdlc/records/TRU-9/verify-2.json');
   // The record review reads is the bot's, whatever the branch holds.
   assert.deepEqual(JSON.parse(Buffer.from(r.outputs.verify_json, 'base64').toString()), passed);
+});
+
+test('review counts only a Verify the gate bot posted for this repo', async () => {
+  const at = (round, over) => ({ body: comment(verifyRecord('pass', { round, inputs: { branch: 'feat/x', commit: HEAD, ...over } })), user: { id: BOT } });
+  const prepare = async (comments) => {
+    const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }], comments });
+    const r = await run('prepare', api, { STAGE: 'adversarial_review' });
+    api.server.close();
+    return r;
+  };
+  for (const [comments, why] of [
+    [[at(2, { repo: 'o/other' })], /no Verify result for o\/r \(its round 2 names the repo o\/other, not o\/r\): run Verify in CI first/],
+    [[at(2, {})], /Verify round 2 names no repo, not o\/r/],
+    // A later one that names no repo isn't passed over for an older one that does.
+    [[at(2, { repo: 'o/r' }), at(3, {})], /Verify round 3 names no repo, not o\/r/],
+  ]) {
+    const r = await prepare(comments);
+    assert.equal(r.code, 2);
+    assert.match(r.stderr, why);
+    assert.equal(r.outputs.head, undefined);
+  }
+  const r = await prepare([at(2, { repo: 'o/r' }), at(3, { repo: 'o/other' })]);
+  assert.equal(r.code, 0, r.stderr);
+  assert.equal(r.outputs.verify_record, '.sdlc/records/TRU-9/verify-2.json');
+});
+
+test('review refuses a branch with a later Verify than the gate bot\'s, and changes nothing', async () => {
+  const bot = { body: comment(verifyRecord('pass', { round: 2 })), user: { id: BOT } };
+  for (const later of ['verify-3.json', 'verify-03.json', 'verify-10.json']) {
+    const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }], comments: [bot], records: ['build-7.json', 'verify-2.json', later] });
+    const r = await run('prepare', api, { STAGE: 'adversarial_review' });
+    api.server.close();
+    assert.equal(r.code, 2, later);
+    assert.match(r.stderr, new RegExp(`the branch holds ${later}, later than the gate bot's Verify \\(round 2\\): .*run Verify in CI again`));
+    // No head, so the judge has nothing to start on; no write to GitHub or Linear.
+    assert.equal(r.outputs.head, undefined);
+    assert.ok(!api.seen.some((s) => s.json?.query?.includes('mutation')));
+    assert.ok(!api.seen.some((s) => s.method !== 'GET' && !['/graphql', '/oauth/token', '/app/installations/7/access_tokens'].includes(s.url)));
+  }
 });
 
 test('every scope\'s reviews reach the checker, with the judge\'s word on each blocking finding', () => {
@@ -278,7 +321,7 @@ const VR = '.sdlc/records/TRU-9/verify-2.json';
 test('a review record that read another Verify record than prepare checked is not committed', async () => {
   for (const verify_record of [undefined, '.sdlc/records/TRU-9/verify-99.json']) {
     const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }] });
-    const rec = verifyRecord('pass', { stage: 'adversarial_review', inputs: { branch: 'feat/x', commit: HEAD, verify_record } });
+    const rec = verifyRecord('pass', { stage: 'adversarial_review', inputs: { branch: 'feat/x', commit: HEAD, repo: 'o/r', verify_record } });
     const r = await run('post', api, { STAGE: 'adversarial_review', VERIFY_RECORD: VR, RECORD: b64(rec) });
     api.server.close();
     assert.equal(r.code, 1);
@@ -290,7 +333,7 @@ test('a review record that read another Verify record than prepare checked is no
 for (const [result, label, code] of [['pass', 'PR review', 0], ['fail', 'Build', 1]]) {
   test(`a review ${result} is committed and posted as the bot, and moves the Stage to ${label}`, async () => {
     const api = await fakeApis({ labels: [{ id: 'l-ar', name: 'Adversarial review' }] });
-    const rec = verifyRecord(result, { stage: 'adversarial_review', inputs: { branch: 'feat/x', commit: HEAD, verify_record: VR }, pass: 'Open the PR', fail: 'Back to Build' });
+    const rec = verifyRecord(result, { stage: 'adversarial_review', inputs: { branch: 'feat/x', commit: HEAD, repo: 'o/r', verify_record: VR }, pass: 'Open the PR', fail: 'Back to Build' });
     const r = await run('post', api, { STAGE: 'adversarial_review', VERIFY_RECORD: VR, RECORD: b64(rec) });
     api.server.close();
     assert.equal(r.code, code, r.stderr);
@@ -375,4 +418,45 @@ test('every secret a reusable workflow reads is declared, the keys required, and
   }
   const template = readFileSync(join(ROOT, 'plugins/sdlc/templates/workflows/auto-merge.yaml'), 'utf8');
   for (const name of ['SDLC_MERGE_APP_KEY', 'CLAUDE_CODE_OAUTH_TOKEN']) assert.match(template, new RegExp(`${name}: \\$\\{\\{ secrets\\.${name} \\}\\}`));
+});
+
+test('the judge job has no Actions cache access, and nothing in the workflow grants it any', () => {
+  const text = readFileSync(join(ROOT, '.github/workflows/gate-run.yaml'), 'utf8');
+  const judge = text.slice(text.indexOf('\n  judge:\n'), text.indexOf('\n  post:\n'));
+  assert.match(judge, /\n    cache-mode: none\n/);
+  assert.deepEqual([...text.matchAll(/cache-mode: *(\S+)/g)].map((m) => m[1]), ['none']);
+  // Its gates say which repo they judged.
+  for (const gate of ['check-verify', 'check-review']) assert.match(judge, new RegExp(`${gate}\\.mjs" --ticket [^>]*--repo "\\$GITHUB_REPOSITORY"`), gate);
+});
+
+test('the caller template passes all that gate-run.yaml needs, and differs from this repo\'s caller only in its pin', () => {
+  const read = (f) => readFileSync(join(ROOT, f), 'utf8');
+  const called = read('.github/workflows/gate-run.yaml');
+  const template = read('plugins/sdlc/templates/workflows/gate-run.yaml');
+  const block = (from, to) => called.slice(called.indexOf(from), called.indexOf(to));
+  const required = (text) => [...text.matchAll(/^ {6}([\w-]+):(.*(?:\n {8}.*)*)/gm)].filter((m) => /required: true/.test(m[2])).map((m) => m[1]);
+  const inputs = required(block('\n    inputs:\n', '\n    # The caller passes'));
+  const secrets = required(block('\n    secrets:\n', '\npermissions:'));
+  assert.deepEqual(inputs, ['sdlc-ref', 'ticket', 'branch']);
+  assert.equal(secrets.length, 4);
+  for (const name of [...inputs, 'stage', 'gate-bot', 'merge-app-id']) assert.match(template, new RegExp(`\\n {6}${name}: \\S`), name);
+  for (const name of secrets) assert.match(template, new RegExp(`\\n {6}${name}: \\$\\{\\{ secrets\\.${name} \\}\\}\\n`), name);
+  assert.match(called, /\npermissions:\n  contents: read\n\njobs:/);
+  assert.match(template, /\n    permissions:\n      contents: read\n    with:/);
+  assert.match(template, /uses: bbooth\/agentic-sdlc\/\.github\/workflows\/gate-run\.yaml@SDLC_SHA\n/);
+  assert.match(template, /\n      sdlc-ref: SDLC_SHA\n/);
+  // Started by hand alone, for a ticket, a branch and a stage.
+  const on = template.slice(template.indexOf('\non:\n'), template.indexOf('\nconcurrency:'));
+  assert.deepEqual([...on.matchAll(/^ {2}(\w+):/gm)].map((m) => m[1]), ['workflow_dispatch']);
+  assert.deepEqual([...on.matchAll(/^ {6}(\w+):/gm)].map((m) => m[1]), ['ticket', 'branch', 'stage']);
+  const shape = (text) => text.slice(text.indexOf('\nname: ')).split('\n').filter((l) => !/^\s*(#|uses:|sdlc-ref:|ticket: \{)/.test(l)).join('\n');
+  assert.equal(shape(template), shape(read('.github/workflows/self-gate-run.yaml')));
+});
+
+test('the README says a free private repo can\'t adopt the CI gate, and a repo with Actions caches can', () => {
+  const text = readFileSync(join(ROOT, 'README.md'), 'utf8');
+  const section = text.slice(text.indexOf('\n## Gates in CI\n'), text.indexOf('\n## Agent identity\n')).replace(/\s+/g, ' ');
+  assert.match(section, /A private repo on GitHub's free plan can't: it has no Environments, so the gate's secrets can't be limited to the default branch/);
+  assert.match(section, /Repos whose builds restore Actions caches can/);
+  assert.doesNotMatch(section, /restore no Actions cache/);
 });

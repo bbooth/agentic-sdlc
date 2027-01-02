@@ -106,6 +106,9 @@ jobs:
   judge:
     needs: prepare
     runs-on: ${{ inputs.runner }}
+    # Branch code could otherwise write the default branch's caches, which its builds
+    # restore. GitHub enforces this in the job's own cache token.
+    cache-mode: none
     environment: ${{ inputs.judge-environment }}
     timeout-minutes: 90
     outputs:
@@ -170,7 +173,7 @@ jobs:
           # code can bend this job), and only its own 0 or 1 is a judgment.
           set +e
           SDLC_CONFIG="$WORK/config.json" env -u GITHUB_OUTPUT -u GITHUB_ENV -u GITHUB_PATH node "$GATE/bin/check-verify.mjs" --ticket "$TICKET" --criteria "$CRITERIA" \
-            --verification "$WORK/verification.json" --base "refs/remotes/origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" > "$WORK/record.json"
+            --verification "$WORK/verification.json" --base "refs/remotes/origin/$DEFAULT" --branch "$BRANCH" --round "$ROUND" --repo "$GITHUB_REPOSITORY" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Verify gate exited $code."
@@ -227,7 +230,7 @@ jobs:
           node "$GATE/bin/gate-run.mjs" reviews "$WORK" "$(git rev-parse HEAD)" > "$WORK/reviews.json"
           set +e
           SDLC_CONFIG="$WORK/config.json" node "$GATE/bin/check-review.mjs" --ticket "$TICKET" --reviews "$WORK/reviews.json" \
-            --base "$BASE" --branch "$BRANCH" --round "$ROUND" --verify-record "$VERIFY_RECORD" --verify-json "$WORK/verify.json" > "$WORK/record.json"
+            --base "$BASE" --branch "$BRANCH" --round "$ROUND" --repo "$GITHUB_REPOSITORY" --verify-record "$VERIFY_RECORD" --verify-json "$WORK/verify.json" > "$WORK/record.json"
           code=$?
           set -e
           echo "The Adversarial review gate exited $code."

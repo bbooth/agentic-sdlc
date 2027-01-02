@@ -19,8 +19,8 @@ context.
 
 ## In CI, where the repo has it
 
-If the default branch has a `Gate run` workflow dispatched by hand (in
-agentic-sdlc, `self-gate-run.yaml`; call its file `<file>`), use it instead of everything below (it needs no
+If the default branch has a `Gate run` workflow dispatched by hand
+(`gate-run.yaml`; in agentic-sdlc, `self-gate-run.yaml`; call its file `<file>`), use it instead of everything below (it needs no
 Docker or browser in your session): only its record counts for
 auto-merge. A ticket whose diff needs browser evidence can't pass there
 (no browser); verify it locally and the owner merges it. Check that the
@@ -33,7 +33,9 @@ the comment as the gate bot and moves the Stage label: post, commit and
 relabel nothing yourself. A run refused at the start posts nothing: read
 its log's `sdlc-gate-run` line, fix the cause and start it again. Every
 other run posts a round, failures of setup or a moved branch included;
-the local flow's rules on rounds below don't apply to it.
+the local flow's rules on rounds below don't apply to it. Once it has
+posted a Verify for the ticket, don't verify locally too: the CI review
+refuses a branch whose latest Verify isn't the gate bot's.
 
 ## Before you start (local)
 

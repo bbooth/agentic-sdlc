@@ -1,0 +1,35 @@
+# Copy to .github/workflows/gate-run.yaml. Replace SDLC_SHA (both places)
+# with an agentic-sdlc commit. Runs Verify or Adversarial review for a
+# ticket's branch and posts the result as the gate bot. Start it by hand
+# from the default branch: a run from any other gets neither Environment.
+# Setup, and who can't use it: agentic-sdlc README "Gates in CI".
+name: Gate run
+on:
+  workflow_dispatch:
+    inputs:
+      ticket: { description: "The ticket, e.g. ABC-12", required: true }
+      branch: { description: The ticket's branch, required: true }
+      stage: { description: The gate, type: choice, options: [verify, adversarial_review], default: verify }
+concurrency:
+  group: gate-run-${{ inputs.branch }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    uses: bbooth/agentic-sdlc/.github/workflows/gate-run.yaml@SDLC_SHA
+    permissions:
+      contents: read
+    with:
+      sdlc-ref: SDLC_SHA
+      ticket: ${{ inputs.ticket }}
+      branch: ${{ inputs.branch }}
+      stage: ${{ inputs.stage }}
+      gate-bot: ${{ vars.SDLC_GATE_BOT }}
+      merge-app-id: ${{ vars.SDLC_MERGE_APP_ID }}
+      # The repo variable CI_RUNNER picks self-hosted runners where it's set.
+      runner: ${{ vars.CI_RUNNER || 'ubuntu-latest' }}
+    # By name, not inherit: each comes from its job's Environment, on the default branch alone.
+    secrets:
+      SDLC_GATE_LINEAR_CLIENT_ID: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_ID }}
+      SDLC_GATE_LINEAR_CLIENT_SECRET: ${{ secrets.SDLC_GATE_LINEAR_CLIENT_SECRET }}
+      SDLC_MERGE_APP_KEY: ${{ secrets.SDLC_MERGE_APP_KEY }}
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

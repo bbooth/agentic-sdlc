@@ -1,0 +1,5 @@
+# actionlint (1.7.12 and before) doesn't know GitHub's cache-mode key.
+paths:
+  .github/workflows/gate-run.yaml:
+    ignore:
+      - 'unexpected key "cache-mode" for "job" section'
