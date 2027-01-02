@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-147",
+  "round": 1,
+  "result": "fail",
+  "recorded_at": "2027-01-02T06:34:25.361Z",
+  "inputs": {
+    "branch": "fix/tru-147-gate-cache-scope",
+    "commit": "66ab6ca434794a1c5cbc3ce780b571a39df0ec7f",
+    "build_record": ".sdlc/records/TRU-147/build-1.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-147/build-1.json says pass at 42425de"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 42425de"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 66ab6ca434794a1c5cbc3ce780b571a39df0ec7f"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 66ab6ca434794a1c5cbc3ce780b571a39df0ec7f"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-1, AC-2, AC-3, AC-4, AC-5"
+    },
+    {
+      "name": "criteria_met",
+      "pass": false,
+      "detail": "AC-1 is unverified (GitHub's refusal of cache calls only shows in a live Actions run, which I can't start here. The ticket's live evidence isn't an owner report linked as evidence. The repo test confirms the judge job carries cache-mode: none and nothing grants more.)"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "6 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": false,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs has no \"review refuses a branch with a later Verify than the gate bot's, and changes nothing\"; plugins/sdlc/bin/gate-run.test.mjs has no \"the caller template passes all that gate-run.yaml needs, and differs from this repo's caller only in its pin\"; plugins/sdlc/bin/gate-run.test.mjs has no \"the README says a free private repo can't adopt the CI gate, and a repo with Actions caches can\""
+    },
+    {
+      "name": "rerun:AC-1",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:the judge job has no Actions cache access, and nothing in the workflow grants it any passed: node --test --test-name-pattern='no Actions cache access' gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review counts only a Verify the gate bot posted for this repo passed: node --test --test-name-pattern='for this repo' gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-2",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/check-merge.test.mjs:a gate bot record counts only in the repo it names passed: node --test --test-name-pattern='counts only in the repo it names' check-merge.test.mjs"
+    },
+    {
+      "name": "rerun:AC-3",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:review refuses a branch with a later Verify than the gate bot's, and changes nothing passed: node --test --test-name-pattern='later Verify than' gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-4",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:the caller template passes all that gate-run.yaml needs, and differs from this repo's caller only in its pin passed: node --test --test-name-pattern='caller template passes' gate-run.test.mjs"
+    },
+    {
+      "name": "rerun:AC-5",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/gate-run.test.mjs:the README says a free private repo can't adopt the CI gate, and a repo with Actions caches can passed: node --test --test-name-pattern='free private repo' gate-run.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "1 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "AC-1's refusal by GitHub isn't checked by anything in the repo. The test checks only the config line, and the live run evidence isn't an owner report linked as evidence."
+    }
+  ],
+  "decision": "Back to Build: fix, pass the Build gate again, then re-verify",
+  "evidence": [
+    "AC-1 test plugins/sdlc/bin/gate-run.test.mjs:the judge job has no Actions cache access, and nothing in the workflow grants it any: PASS; fails (1 fail) with the cache-mode line removed in a scratch worktree",
+    "AC-2 test plugins/sdlc/bin/gate-run.test.mjs:review counts only a Verify the gate bot posted for this repo: PASS; fails when the repo filter in botVerify is removed",
+    "AC-2 test plugins/sdlc/bin/check-merge.test.mjs:a gate bot record counts only in the repo it names: PASS (whole file passed in the full run, 137 tests, 0 failures)",
+    "AC-3 test plugins/sdlc/bin/gate-run.test.mjs:review refuses a branch with a later Verify than the gate bot's, and changes nothing: PASS; exit 2, stderr names the later record and says run Verify in CI again, no head output, no GitHub or Linear writes. Fails when the later-record check is disabled.",
+    "AC-4 test plugins/sdlc/bin/gate-run.test.mjs:the caller template passes all that gate-run.yaml needs, and differs from this repo's caller only in its pin: PASS",
+    "AC-5 test plugins/sdlc/bin/gate-run.test.mjs:the README says a free private repo can't adopt the CI gate, and a repo with Actions caches can: PASS"
+  ]
+}
