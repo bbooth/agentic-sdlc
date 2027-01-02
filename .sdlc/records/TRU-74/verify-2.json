@@ -1,0 +1,124 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-74",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-31T04:22:41.167Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "61d4a5a43de35551cdb6c23fe6275586f2a75589",
+    "build_record": ".sdlc/records/TRU-74/build-4.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/build-4.json says pass at 0d1b4ce"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 0d1b4ce"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 61d4a5a43de35551cdb6c23fe6275586f2a75589"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 61d4a5a43de35551cdb6c23fe6275586f2a75589"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "10 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "1 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=anyone.s.release.but.the.repo.owner.s.leaves.the.hold.listed plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "7 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:222: Auto-merge step 3 still says to make the merge App and the Repository admin role 'that ruleset's only bypass actors'. The new step 3 at README.md:351-354 adds Deploy keys for repos whose Image Updater writes back to main. An owner following Auto-merge step 3 on lab-notebook, booking or sdlc-board (all write back to main) would leave Deploy keys out, and write-back would be refused. Make the two places agree."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:373: the undo path doesn't say to switch auto-merge off first. README.md:157-162 makes Agent identity the precondition for auto-merge, because once agents are back on the owner's account, holds.mjs release and the other owner checks pass for them. Undo should start with the SDLC_AUTO_MERGE kill switch, or say auto-merge must be off. For local sessions, 'connect your own account again' means signing the agent OS user out, which isn't stated."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:211: LINEAR_API_KEY is still set up as a repository secret, which README.md:380-384 now says the agent can read. The README doesn't say whose key it is (gate-run.test.mjs:76 calls it 'owner-key'). auto-merge.yaml:74/111 runs in the sdlc-auto-merge Environment and takes the key by name, so it could live in that Environment like the other two. Either move it, or say the agent may hold this key outside any session."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:359-361: step 4 checks the agent identity from an agent session by posting a commit status. Round 1's gate runner reported that the cloud session proxy refuses status writes with 403 (I didn't observe it; read-only). If so, the check works only from a local session, and the README should say so."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/skills/onboard-project/SKILL.md:138: the Agent identity checklist item still doesn't say GitHub enforces the ruleset only on a public repo or a paid plan. README.md:345-349 says it, but the item can be ticked on a free private repo while agents can still merge. booking and lab-notebook rulesets API: 403 'Upgrade to GitHub Pro or make this repository public'."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:80: the comment 'agents' calls can run as the owner's account (TRU-68)' no longer points the reader to the README's Agent identity setup, which is what makes it untrue. (Adversarial review round 1, minor; still applies.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:324: scope of AC-6/AC-7, observed live: the guarantees hold on agentic-sdlc only. agents-trulinc has push on sdlc-board (public, rulesets []) and on booking and lab-notebook (private, rulesets API 403, so not enforced). The local clones' lab-notebook/CLAUDE.md and booking/CLAUDE.md still let agents merge their own PRs, which the new step 5 (README.md:367-371) says to replace. That is owner setup for TRU-68, not a defect in this diff."
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: ok 1, pass 1 fail 0 at 61d4a5a. In a scratch worktree at 61d4a5a with ' && s.creator?.login === owner' removed from isRelease (auto-merge.mjs:228): not ok 1, pass 0 fail 1",
+    "AC-6 e2e gh api user: {\"login\":\"agents-trulinc\",\"type\":\"User\"}",
+    "AC-6 e2e gh api repos/bbooth/agentic-sdlc/issues/comments/8243566461: user.login agents-trulinc, created_at 2026-12-31T03:56:32Z",
+    "AC-6 e2e gh api repos/bbooth/agentic-sdlc/pulls/40 and issues/40/events: user agents-trulinc, state closed, merged false, merged_at null, closed_at 03:56:44Z; events: closed by agents-trulinc 03:56:45Z, head_ref_deleted by bbooth 04:00:37Z",
+    "AC-6 e2e gh api repos/bbooth/agentic-sdlc/activity?per_page=6; git ls-remote origin refs/heads/docs/tru-74-agent-account: pushes to docs/tru-74-agent-account by agents-trulinc at 03:59:10Z, 04:03:27Z, 04:04:26Z, 04:19:19Z; branch_creation scratch/tru-74-merge by agents-trulinc 03:56:30Z; branch_deletion of it by bbooth 04:00:36Z; remote branch head 61d4a5a43de35551cdb6c23fe6275586f2a75589",
+    "AC-6 inspection README.md:157-162, README.md:324-384, plugins/sdlc/skills/onboard-project/SKILL.md:138-142, plugins/sdlc/skills/review-ticket/SKILL.md:68-74, /home/user/{lab-notebook,booking,sdlc-board}/argocd/application.yaml: The new text matches GitHub's behaviour, the cited hand-off wording, and the repos' Image Updater write-back to main",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/rulesets/30934826 and rules/branches/main: enforcement active, updated_at 2026-12-30T22:54:10.124Z, current_user_can_bypass never, rules deletion/non_fast_forward/update/pull_request; main gets all four from 30934826",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc: visibility public, allow_auto_merge false, permissions admin false, maintain false, push true, triage true",
+    "AC-7 e2e git ls-remote origin main; gh api repos/bbooth/agentic-sdlc/commits?sha=main&per_page=3: main 4f59e3cd8bda1d26143e09bc9ef11d343d5219f8, newest commit 2026-12-30T22:17:33Z (#39)",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/pulls/40: state closed, merged false, merged_at null, user agents-trulinc"
+  ]
+}

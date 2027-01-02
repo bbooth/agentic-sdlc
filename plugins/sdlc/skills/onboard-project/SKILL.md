@@ -135,6 +135,18 @@ owner merges the result. Everything goes in one PR.
     - create the `no-ticket` label, and `breaking-ok` if CI reads it;
     - for auto-merge, README "Auto-merge" steps 1 to 3 and 5: the merge App,
       the secrets and Environment, and the two rulesets;
+    - README "Agent identity": invite the agent account with Write and
+      add the default branch's ruleset (enforced only on a public repo or
+      a paid plan), so agents can't merge or push
+      there (with Deploy keys on the bypass list of every default-branch
+      ruleset if ArgoCD Image Updater writes back to it), a ruleset on any
+      other branch that deploys, the image route closed in step 5's order
+      (image push from an Environment credential first, then each tracked
+      package's inheritance off and Actions access Read; not possible on a
+      free private repo), no browser or device tools signed in as the owner in agent
+      sessions, and first
+      replace any `CLAUDE.md` or docs instruction for agents to merge with
+      the "Waiting on owner" hand-off;
     - add the repo to the board's App and merge the sdlc-board PR,
       both from step 10.
     Don't merge it: the owner does.

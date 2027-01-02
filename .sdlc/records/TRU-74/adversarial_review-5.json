@@ -1,0 +1,115 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-74",
+  "round": 5,
+  "result": "fail",
+  "recorded_at": "2026-12-31T06:05:27.471Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "6efb41baaa7894b6436fcb623f2cf1e884e6bd82",
+    "verify_record": ".sdlc/records/TRU-74/verify-5.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/verify-5.json says pass at 308833f6fb5dc75f7298fdfdf768d719ef20485e"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 308833f6fb5dc75f7298fdfdf768d719ef20485e"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 6efb41baaa7894b6436fcb623f2cf1e884e6bd82"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 6efb41baaa7894b6436fcb623f2cf1e884e6bd82"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Nothing here needs a scoped review"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "8 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] README.md:390-398 (and :420, and onboard-project SKILL.md:143-144): I'm raising verify-5's first minor as blocking. A GHCR package published from a repo's CI is linked to that repo and by default has 'Inherit access from source repository' on. While that's on, everyone with Write on the repo has write on the package, and that includes the agent account. Step 5 doesn't say to turn inheritance off, so the agent account can still push `:latest` with a token of its own. Here is a sequence that works after the owner follows the docs exactly. (1) Step 2 lets agents have a browser profile signed in as the agent account. (2) In that profile the agent runs `gh auth refresh -s write:packages` and approves the device code at github.com/login/device, or it creates a classic PAT with write:packages. (3) Under the rootless Docker or Podman that step 2 tells the owner to set up, it runs `docker login ghcr.io -u agents-trulinc`, then builds and pushes `ghcr.io/bbooth/lab-notebook-web:latest` (or booking-*) from unreviewed code. (4) Image Updater (lab-notebook argocd/application.yaml:17-38, update-strategy digest, git-branch main) sees the new digest and writes it back to main t"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "README.md:390-398 (and :420, and onboard-project SKILL.md:143-144): I'm raising verify-5's first minor as blocking. A GHCR package published from a repo's CI is linked to that repo and by default has 'Inherit access from source repository' on. While that's on, everyone with Write on the repo has write on the package, and that includes the agent account. Step 5 doesn't say to turn inheritance off, so the agent account can still push `:latest` with a token of its own. Here is a sequence that works after the owner follows the docs exactly. (1) Step 2 lets agents have a browser profile signed in as the agent account. (2) In that profile the agent runs `gh auth refresh -s write:packages` and approves the device code at github.com/login/device, or it creates a classic PAT with write:packages. (3) Under the rootless Docker or Podman that step 2 tells the owner to set up, it runs `docker login ghcr.io -u agents-trulinc`, then builds and pushes `ghcr.io/bbooth/lab-notebook-web:latest` (or booking-*) from unreviewed code. (4) Image Updater (lab-notebook argocd/application.yaml:17-38, update-strategy digest, git-branch main) sees the new digest and writes it back to main through the Deploy keys bypass from step 4. ArgoCD then rolls it to prod. No merge, ruleset, Environment, Actions-access setting or owner is involved. This is the same deploy route as round 4's blocker with another credential, so the round-4 standard applies: the docs gap blocks. Step 6 tests only a GITHUB_TOKEN push, so the check passes, and line 420 tells the owner that the ruleset and step 5 'close the routes to prod'. While inheritance is on, the Actions access row for the source repo is also set by inheritance, so the 'Set Actions access to Read' instruction may not be possible to carry out. Fix: in step 5, say to turn off inheritance on every package that Image Updater tracks (including lab-notebook-web-preview), give no person but the owner a role on it, and set the source repo's Actions access to Read. In step 6, add a check that a push from the agent account's own token to a scratch tag is refused. Put the same in the onboard-project checklist.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Not refuted. GitHub's docs ('Configuring a package's access control and visibility' and 'About permissions for GitHub Packages') say that a package linked to a repository inherits that repository's access permissions by default, and that workflows in the linked repo get access automatically. Images pushed with GITHUB_TOKEN from a repo's workflow are linked to that repo. lab-notebook ci.yaml:575-600 and booking ci.yaml:329-365 push ghcr.io/bbooth/lab-notebook-* and booking-* that way, so both are linked and inheriting unless the owner changed them. A Write collaborator such as the agent account therefore gets write on the package through its own PAT or a gh token with write:packages. Step 5 (README.md:400-407 at c88446f) only changes Actions access and the credential. It never says to turn off 'Inherit access from source repository', and step 6 tests only a GITHUB_TOKEN push. The docs also say granular settings such as the Actions role can be edited only after inherited permissions are removed, so the 'set Actions access to Read' instruction may not be possible to carry out as written. Limits: I couldn't read the live package settings (the session's gh can't reach /users/.../packages), and the docs state read inheritance explicitly, while write inheritance follows from 'inherits the access permissions' without its own example. Uncertainty counts as confirmed. In scope: step 5 is new text in this branch's README diff, and the agent account pushing a prod image breaks AC 'can't merge or push the default branch' in effect, since Image Updater writes the digest back to main.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:357-362: the round-4 browser blocker is closed for Claude in Chrome. A separate Chrome profile signed in as the agent account confines the extension to that profile. The sentence 'Give agents those tools only in a browser profile signed in as the agent account' also covers computer use and device tools, and a browser profile can't confine those. Computer use drives the whole desktop of the owner's OS user, so it can open a terminal where `gh` is signed in as the owner and run `gh pr merge --admin`. Device run/folder tools run as that OS user and can read ~/.config/gh/hosts.yml. The earlier clause 'a ... device signed in to GitHub as you' does forbid this if read strictly, which is why this is minor. Say it plainly: computer use and device tools only on a machine or OS user (step 2's agent user, or a VM) where nothing is signed in as you, never on your own desktop.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:386-388: the ruleset for another branch that deploys (lab-notebook's `ux`) lists only Restrict updates and a required PR. It doesn't list Restrict deletions, Block force pushes or Restrict creations. With Write, the agent can run `git push origin :ux`, then `git push origin <its commit>:ux`. A delete followed by a create isn't an update, so the ruleset doesn't stop it, and lab-notebook ci.yaml:7 builds the preview image on push to ux. Under step 5's 'default branch alone' Environment that build can't push. An owner who adds `ux` to the Environment's deployment branches to keep the preview working reopens round 4's ux route (agent JS on notebook-preview against prod APIs). Give such branches the same four rules as the default branch plus Restrict creations. If a branch other than the default one needs the image credential, say to add it to the Environment.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:428-432: LINEAR_API_KEY is the only example of a repository secret that a branch workflow can read. Other keys that matter sit in repository secrets as well. One is the Play upload key: ANDROID_KEYSTORE_BASE64 and its passwords, used in lab-notebook .github/workflows/android.yaml:59-69 and sdlc-board ci.yaml:63-64 with no `environment:`. Another is ROLLOUT_WATCH_KUBECONFIG, which onboarding step 4 (README.md:80-81) and onboard-project SKILL.md:132 put in a repository secret described only as 'read-only'. Any workflow the agent pushes to a branch can exfiltrate both. If the rollout-watch role can read Secrets in `argocd`, which 'read-only' doesn't rule out, the agent gets Image Updater's write deploy key and can push to main past the ruleset. That undoes the restriction step 2 puts on the agent user's own kubeconfig. Play upload itself is gated by Workload Identity, which android.yaml:88-90 says only main's runs can use (in homelab-infra, which I couldn't read). Say that the rollout-watch role must have no Secrets, Pods or exec, the same rule as step 2, and name signing keys and kubeconfigs as secrets to move into a default-branch-only Environment.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:394-397: step 5 trusts a credential kept in an Environment limited to the default branch. On lab-notebook, booking and sdlc-board, though, every job runs on the self-hosted `vars.CI_RUNNER` pool (lab-notebook CLAUDE.md 'CI runners'). That pool is shared by branch jobs the agent writes and main's image job that uses the credential. If a runner, its dockerd or its build cache outlives a job (a non-ephemeral ARC runner, or a dind or buildkit cache on a persistent volume), a branch job can plant a local image under a base tag that main's Dockerfile pulls. The image main pushes then carries agent code. I couldn't read homelab-infra platform/arc to check, so this is only a doubt. Say that the runner that holds the image credential must be ephemeral, with no build or image cache shared with branch jobs, or that the image job runs on GitHub-hosted runners.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:390-398 (and onboard-project SKILL.md:142-144): following step 5 as written breaks the deploys it is protecting. Step 5 says to set each package's Actions access to Read, and push images with an Environment credential. It never says the second half comes first, or that it is a code change in each project. Today both image jobs log in with `secrets.GITHUB_TOKEN` under `packages: write` (lab-notebook .github/workflows/ci.yaml:575-584, booking ci.yaml:329-365). Here is the sequence. The owner sets lab-notebook-<svc> and booking-<svc> to Read in step 5. The next merge to main fails its image job with a 403 from ghcr.io, :latest doesn't move, and prod gets nothing new until someone lands a ci.yaml PR. That PR needs the job to name the Environment and log in with the stored credential, and it goes through the pipeline and the owner's merge. Two cases have no working path at all. (a) lab-notebook also builds and pushes `lab-notebook-web-preview:latest` from `ux` (ci.yaml:7 and the 'Decide tags' step, `[ \"$branch\" = main ] || repo=\"$repo-preview\"`). An Environment 'whose deployment branch is the default branch alone' refuses that job its secret, so the notebook-preview deploy (ADR 0014) stops for good, even when the owner gets the order right. (b) On a free private repo, which both projects are, there is no deployment-branch Environment (verify-5 minor #1). The other option, attestation, names no mechanism (verify-5 minor #2). So step 5 leaves the owner with broken deploys or no fix. Step 6 (README.md:409-414) checks only that a branch can't push. Its 'other side' checks a merge and an auto-merge, but not that main's next image job still pushes :latest or that Image Updater's write-back still lands on main through the Deploy keys bypass. Both of those fail with nothing on the owner's dashboard but a red main run or a stale rollout. Fix: order step 5. First add the Environment (default branch, plus `ux` where it deploys, since step 4 now gives `ux` a ruleset) and its classic `write:packages` PAT. Then land the ci.yaml change that moves the login to that credential, and only then set Actions access to Read. Say that without a paid plan the step can't be done yet, and that Read must stay unset until it can. Add to step 6's other side: main's next image push tagged :latest, and the Image Updater write-back commit on main followed by a Healthy rollout.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "Not refuted. Both image jobs log in to ghcr.io with secrets.GITHUB_TOKEN under packages: write (lab-notebook .github/workflows/ci.yaml:577-584, booking .github/workflows/ci.yaml:331-365). For the Container registry, a GITHUB_TOKEN's access to a package is set by that package's Actions access role for the repo (docs: 'you must give GitHub Actions access to the repositories where your workflow is run'). Setting the repo's role to Read before ci.yaml moves to another credential therefore makes main's push fail, and step 5 gives no order and never mentions the ci.yaml change. lab-notebook ci.yaml:5-7 and :599-600 build and push lab-notebook-web-preview on pushes to ux. An Environment limited to 'the default branch alone' withholds its secret from that job, so the preview deploy breaks even when the steps are done in the right order. gh api shows both repos are private, and Environments with deployment-branch rules aren't available on a free plan's private repos, so the owner may be unable to carry out the step at all. Step 6 doesn't check that main's next image push or Image Updater's write-back still works. One caveat: if inheritance is left on (see the security finding), the Read setting may not be possible to make, in which case nothing breaks, but nothing is protected either. That makes the step contradictory rather than safe, so the finding stands. In scope: step 5 is new text in this branch, and following TRU-74's own instructions shouldn't break prod deploys.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:399-411: the step-6 GHCR check can't be run as written, and its result is easy to misread. Step 6 says the throwaway branch holds only an empty commit, but the GHCR check needs a workflow file on that branch that asks for `packages: write`, logs in with `GITHUB_TOKEN` and pushes a scratch tag. Neither lab-notebook's ci.yaml (runs on push to main and ux only) nor booking's (it tags only on main) does that on a throwaway branch, and the README gives no workflow. Pushing a workflow file also needs the `workflow` OAuth scope, or the App's Workflows permission, on the agent's credential. If git refuses the push, nothing runs, and that can be mistaken for the GHCR refusal the step expects. Give the few lines of the workflow, and say the check passes only when the job runs and its push step fails with denied. Also say what to do if it isn't refused: the package still inherits or grants write, so fix that before going on, and delete the scratch tag.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:416-418: the undo path reverses only the GitHub sign-in and the collaborator role. Removing the agent as a collaborator 'of each pipeline repo' misses the non-pipeline repos that step 2 (README.md:339-340) has the owner invite it to. It leaves the agent OS user with lingering enabled and a rootless Docker or Podman daemon running (`loginctl disable-linger <user>`). The read-only kube role from step 2 stays in the cluster, and so does any browser profile signed in as the agent account. Nor does the undo say what happens to steps 3 and 5. It's fine to leave them, but say so: the 'Waiting on owner' hand-off and the Environment-based image push stay in place and keep working. If step 5 was only half done (Read set, CI not moved), undo must set Actions access back to Write or deploys stay broken. One line per item would let the owner undo it fully.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

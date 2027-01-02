@@ -1,0 +1,103 @@
+{
+  "schema": 1,
+  "stage": "adversarial_review",
+  "ticket": "TRU-74",
+  "round": 2,
+  "result": "fail",
+  "recorded_at": "2026-12-31T04:26:56.115Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "8a7dd3f2522d8327a792297459baaad3ec738a7e",
+    "verify_record": ".sdlc/records/TRU-74/verify-2.json"
+  },
+  "agent": {
+    "name": "check-review",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "verify_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/verify-2.json says pass at 61d4a5a43de35551cdb6c23fe6275586f2a75589"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since 61d4a5a43de35551cdb6c23fe6275586f2a75589"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 8a7dd3f2522d8327a792297459baaad3ec738a7e"
+    },
+    {
+      "name": "reviewed_commit",
+      "pass": true,
+      "detail": "The reviewers read 8a7dd3f2522d8327a792297459baaad3ec738a7e"
+    },
+    {
+      "name": "scopes_covered",
+      "pass": true,
+      "detail": "Nothing here needs a scoped review"
+    },
+    {
+      "name": "findings_located",
+      "pass": true,
+      "detail": "6 findings, each at a file and line"
+    },
+    {
+      "name": "blocking_judged",
+      "pass": true,
+      "detail": "2 blocking findings, each judged"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": false,
+      "detail": "2 stand: [security] README.md:352-356: putting **Deploy keys** on the bypass list lets a local agent session push to the default branch, and README.md:339-343 never takes away the cluster credential that makes this possible. The agent account itself can't add a deploy key: on a personal repo, adding or listing deploy keys needs admin, and live it has admin=false. But in lab-notebook, Image Updater's write-enabled deploy key sits in the cluster as Secret argocd/lab-notebook-image-updater-git (lab-notebook argocd/README.md:59-66, application.yaml:17). The same CLAUDE.md that tells agents to run `kubectl get` and `argo rollouts get` points them at KUBECONFIG=~/.kube/k3s-homelab.yaml. That is the owner's own kubeconfig: runbook.md:7-11 uses it to create these secrets, and nothing makes it read-only. So once the owner copies it to the agent OS user so the post-merge rollout checks keep working, the session goes like this. The agent runs `kubectl -n argocd get secret lab-notebook-image-updater-git -o jsonpath={.data.sshPrivateKey}`, which is a plain 'get' its CLAUDE.md allows. It then runs `GIT_SSH_COMMAND='ssh -i key' git push git@github.com:bbooth/lab-notebook HEAD:main`. Because Deplo"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "summary": "README.md:352-356: putting **Deploy keys** on the bypass list lets a local agent session push to the default branch, and README.md:339-343 never takes away the cluster credential that makes this possible. The agent account itself can't add a deploy key: on a personal repo, adding or listing deploy keys needs admin, and live it has admin=false. But in lab-notebook, Image Updater's write-enabled deploy key sits in the cluster as Secret argocd/lab-notebook-image-updater-git (lab-notebook argocd/README.md:59-66, application.yaml:17). The same CLAUDE.md that tells agents to run `kubectl get` and `argo rollouts get` points them at KUBECONFIG=~/.kube/k3s-homelab.yaml. That is the owner's own kubeconfig: runbook.md:7-11 uses it to create these secrets, and nothing makes it read-only. So once the owner copies it to the agent OS user so the post-merge rollout checks keep working, the session goes like this. The agent runs `kubectl -n argocd get secret lab-notebook-image-updater-git -o jsonpath={.data.sshPrivateKey}`, which is a plain 'get' its CLAUDE.md allows. It then runs `GIT_SSH_COMMAND='ssh -i key' git push git@github.com:bbooth/lab-notebook HEAD:main`. Because Deploy keys bypass the ruleset, the push lands on main with no PR, no gate and no auto-merge decision, and ArgoCD deploys it. The same holds for booking and sdlc-board, whose Image Updater also writes back. Step 2 should say the agent user gets no kubeconfig that can read Secrets in argocd (only a namespaced, secrets-free one like rollout-watch-rbac.yaml's). Otherwise step 3 must not offer Deploy keys as a bypass, and write-back should go to a branch other than the default.",
+      "status": "open",
+      "scope": "security",
+      "reason": "Real but conditional, so smaller than claimed. Checked against live main: lab-notebook CLAUDE.md:115-118 gives agents KUBECONFIG=~/.kube/k3s-homelab.yaml and calls the cluster read-only only as a rule ('get' allowed), not as a credential limit. runbook.md:7-11 uses that same kubeconfig for the owner's hand-applied secret creation, so it is the owner's admin config. argocd/README.md:59-66 puts the write-enabled deploy key in argocd/lab-notebook-image-updater-git. The only read-only credential, rollout-watch-rbac.yaml (argocd/README.md:99-127), is for the CI ROLLOUT_WATCH_KUBECONFIG secret (agentic-sdlc README.md:81) and has no namespace access to argocd. Agent-identity step 2 (README.md:339-343) covers only the agent OS user's GitHub/SSH sign-in and says nothing about kubeconfig. Under a fresh OS user, the CLAUDE.md path ~/.kube/k3s-homelab.yaml won't exist unless the owner copies it, and the most likely copy is the admin one. Nothing makes the path impossible. Caveats: (1) The README never tells the owner to copy the kubeconfig. The path needs that step, which is natural but not certain, plus an agent that knowingly breaks CLAUDE.md. (2) Before this diff, the deploy key could already write to main because no ruleset was enforced, and agents running as the owner could push main directly. What the round-2 'Deploy keys' bypass (commit 0d1b4ce) adds is a hole in the new AC-7 barrier, needed because without it write-back breaks. (3) Today's cloud sessions reach the cluster through Remote Control on the owner's machine (project memory: 'Cluster reads: Remote Control on Omarchy with ~/.kube/k3s-homelab.yaml'). That runs as the owner, with the owner's GitHub sign-in as well, which is a wider bypass of AC-6/AC-7 that step 2 also doesn't address. AC-7 ('agent can't push to the default branch') is not met on this path.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:376-379: the new warning's fix for a faked spec approval, 'read a ticket's approval before you merge its PRs', doesn't cover PRs the merge App merges. leftToOwner (plugins/sdlc/bin/auto-merge.mjs:267-282) asks only that the ticket has a parent. Nothing checks who approved the spec, and approve.mjs writes `The owner said: \"<said>\"` for whatever the caller passes. So an agent that posts the approval as the owner in Linear (agents still post to Linear as the owner) gets its low-risk task PRs merged with no owner merge, and the owner never reads the approval. The sentence should say this, or say the check applies only while auto-merge is off.",
+      "status": "open",
+      "scope": "security"
+    },
+    {
+      "severity": "blocking",
+      "summary": "README.md:352: The Deploy keys bypass only fixes round 1's write-back blocker for this one ruleset. The same failure still comes through the required-check rules the README asks for elsewhere. README.md:74 says to make `pr-review` a required check on `main` in every onboarded repo, and Auto-merge step 3 (README.md:224) says to put required checks in a second ruleset 'the App can't bypass', with no bypass actors named. Once that rule is enforced, GitHub refuses a direct push of a commit that has no passing required checks. I checked that lab-notebook, booking and sdlc-board all have Image Updater push a brand-new commit straight to `main` with a write deploy key (argocd/application.yaml write-back-method git:secret:argocd/<repo>-image-updater-git, git-branch main; lab-notebook argocd/README.md:60-66, booking argocd/README.md:24-32, sdlc-board argocd/README.md:15-17). Today nothing on those repos' `main` enforces this: the branch API shows required_status_checks off, and the rules API gives 403 on the private repos and [] on sdlc-board. That changes once the owner does what this section says: lab-notebook or booking goes public or paid so the ruleset is enforced (README.md:345-349), and pr-review becomes required as README.md:74 already says, or the Auto-merge checks ruleset is added. From then on every write-back to deploy/.argocd-source-<repo>.yaml is refused. Images get built but no Rollout starts, the only sign is in Image Updater's logs, and rollout-watch or check-rollout just waits and fails. Step 3 says Deploy keys and 'nothing else' are enough. It should say to add Deploy keys to the bypass list of every ruleset on the default branch that has required checks, the checks ruleset included.",
+      "status": "open",
+      "scope": "operability",
+      "reason": "README.md:74 (onboarding step 3) does say 'make `pr-review` a required check on `main`'. Auto-merge step 3 (README.md:222-224) does say 'Put required checks in a second ruleset the App can't bypass' and names no bypass actors. GitHub's required-status-checks rule (in a ruleset or in branch protection) refuses a push of a commit that lacks passing required checks unless the pusher is a bypass actor. Image Updater's freshly made commit can never carry a pr-review result, so it would be refused. lab-notebook argocd/README.md:50-66 confirms git write-back to main with its own write deploy key. Agent-identity step 3 (README.md:352-357) bypasses Deploy keys only in the first ruleset, says 'nothing else', and claims 'the write-back can' push. That claim, added by this diff (0d1b4ce), is false once the required-check rules the README asks for are on. Today the effect is latent, since enforcement isn't on yet on those repos (per the reviewer's live check). The required-check advice itself predates this diff. Still, round 2's write-back fix is incomplete as written, and following the README as a whole breaks deploys.",
+      "judged": "confirmed"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:367: Step 5 comes after the ruleset (step 3) and the check (step 4). On lab-notebook or booking that leaves a gap between steps 3 and 5. In that gap agents still follow CLAUDE.md's 'Merge your own PRs … gh pr merge <n> --squash' (lab-notebook CLAUDE.md:93-98, booking CLAUDE.md:68-70) and run into the ruleset's refusals. That is round 1's blocker, now only for that gap. The same order is in onboard-project SKILL.md:138-142. Moving the CLAUDE.md hand-off before step 2, or before step 3, closes the gap.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:368: Step 5 says the repo 'loses that rule', as if there were one. lab-notebook has others. CLAUDE.md:148 says 'Merge anyway, and say in the PR that the iPhone app wasn't compiled' when the iOS runner is down. docs/runbook.md:298 has agents ship `ux` by merging a PR to `main`. CLAUDE.md:111-118 'After a merge: watch main's CI … watch the rollout' now has nobody to do it in the agent's session, which ends at 'Waiting on owner'. Unless these are rewritten too, an agent following CLAUDE.md:148 or the runbook still tries a merge the ruleset refuses. Step 5 should say to replace every agent-merge instruction, and say who watches main's CI after the owner merges. The Rollout gate is covered by rollout-watch.yaml or watch-rollout.",
+      "status": "open",
+      "scope": "operability"
+    },
+    {
+      "severity": "minor",
+      "summary": "README.md:337: Step 2 swaps the claude.ai/connect-github account, and that applies to every repo the owner's cloud sessions use. Step 1 invites the agent account only to 'each pipeline repo'. So cloud sessions on any other private repo of the owner's, such as homelab-infra, which lab-notebook CLAUDE.md points sessions to for runner setup, lose clone and push access once step 2 is done. I didn't observe this: this session can't reach homelab-infra. Step 1 should say to invite the account, with Write, to every private repo that cloud sessions work in, or warn that sessions on other repos will fail.",
+      "status": "open",
+      "scope": "operability"
+    }
+  ],
+  "decision": "Back to Build: fix what stands, then Build, Verify and review again",
+  "evidence": []
+}

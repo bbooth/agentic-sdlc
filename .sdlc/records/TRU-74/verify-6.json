@@ -1,0 +1,152 @@
+{
+  "schema": 1,
+  "stage": "verify",
+  "ticket": "TRU-74",
+  "round": 6,
+  "result": "pass",
+  "recorded_at": "2027-01-01T21:07:18.977Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "0d34496d5eb1cc2a7ca79d9c6c8eff923d74211a",
+    "build_record": ".sdlc/records/TRU-74/build-8.json"
+  },
+  "agent": {
+    "name": "check-verify",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "build_passed",
+      "pass": true,
+      "detail": ".sdlc/records/TRU-74/build-8.json says pass at e3f6226"
+    },
+    {
+      "name": "same_code",
+      "pass": true,
+      "detail": "Only records changed since e3f6226"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at 0d34496d5eb1cc2a7ca79d9c6c8eff923d74211a"
+    },
+    {
+      "name": "verified_commit",
+      "pass": true,
+      "detail": "The verifier judged 0d34496d5eb1cc2a7ca79d9c6c8eff923d74211a"
+    },
+    {
+      "name": "criteria_covered",
+      "pass": true,
+      "detail": "A verdict for each of AC-6, AC-7"
+    },
+    {
+      "name": "criteria_met",
+      "pass": true,
+      "detail": "Every criterion is met"
+    },
+    {
+      "name": "evidence",
+      "pass": true,
+      "detail": "8 pieces of evidence, each criterion observed running"
+    },
+    {
+      "name": "end_to_end",
+      "pass": true,
+      "detail": "Nothing here needs more than tests"
+    },
+    {
+      "name": "tests_exist",
+      "pass": true,
+      "detail": "1 named tests are in the repo"
+    },
+    {
+      "name": "rerun:AC-6",
+      "pass": true,
+      "detail": "plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed passed: node --test --test-name-pattern=anyone.s.release.but.the.repo.owner.s.leaves.the.hold.listed plugins/sdlc/bin/holds.test.mjs"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "13 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:400-406: step 5.2 says 'Land a CI change' but not on which branches. lab-notebook's `ux` has its own ci.yaml, which differs from main's (git diff origin/main origin/ux -- .github/workflows/ci.yaml: 110+/141-), and that file pushes lab-notebook-web-preview with GITHUB_TOKEN. If the change lands only on main, 5.3 (Actions access Read on lab-notebook-web-preview, which 5.3 itself names) breaks the notebook-preview deploy until ux gets the change too. Say to land 5.2 on every branch that deploys (ux included) before 5.3. Step 6's other side (README.md:444-446) checks only main's :latest push, so it wouldn't catch this."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:404-405: the setting is named 'Inherit access from source repository', which is the organization-wide default under Default Package Settings. bbooth's packages are scoped to a personal account. Their package settings show the checkbox **Inherit access from repository (recommended)** under 'Manage access' or 'Inherited access' (docs.github.com, 'Configuring a package's access control and visibility'). Use the name the owner will see. Also say that removing inheritance overwrites the package's current permissions, which is why the source repo's Actions access row must be re-added at Read."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:403-406: 'give no one but you a role' is safe only if every credential that reads the packages is the owner's. Image Updater's ghcr-creds and the cluster's ghcr-pull secret (lab-notebook argocd/README.md:76-88, runbook.md:23) use a read:packages PAT from an unnamed `<github-username>`. If that PAT belongs to any account other than the owner, and it reads only through inheritance, then 5.3 stops Image Updater's digest reads and pods go to ImagePullBackOff. Say to check the owner holds those PATs, or to give that account Read, before 5.3."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:408-410: on a free private repo the README says to 'leave the packages as they are', so the agent's own-token route stays open too. That half doesn't need an Environment. Turning inheritance off, giving no person but the owner a role, and leaving the source repo's Actions access at Write closes the agent account's PAT push while main's GITHUB_TOKEN push keeps working. Only the branch-workflow route would then stay open. lab-notebook and booking are in exactly this case."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:420-430: the step-6 workflow's `on: push`, `permissions: { packages: write }` and scratch-tag push are right, and a scratch tag doesn't move :latest, which Image Updater tracks by digest. But it logs in with `-u x`, while GitHub's GHCR docs use `-u ${{ github.actor }}`. With bash -e, a failed login ends the job before the push, and that reads the same as a refused push. Use github.actor, and say the check passes only when the `docker push` line fails with denied."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:439-441: the own-token check needs the agent account to mint a classic PAT with write:packages and to run Docker in the agent session. Cloud sessions may have no Docker daemon. Nothing says to revoke the PAT afterwards, so it stays a standing write:packages credential of the agent account, and it regains write if inheritance is ever turned back on. Say to run this check from the local agent OS user and to delete the token when done."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:454-455: 'if step 5 stopped after 3 without 2' means sub-steps 5.3 and 5.2, but outer step 3 is the hand-off, so it's ambiguous. Write 'if you turned off inheritance and set Read (5.3) before the CI change (5.2) landed, set Actions access back to Write'. Otherwise the undo path now covers the repos the agent was invited to, linger, the kube role, the browser profile and what may stay."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:74: onboarding step 3 still says 'make `pr-review` a required check on `main`' without saying to use a ruleset, and onboard-project SKILL.md:131 says the same. Classic branch protection has no Deploy keys bypass for required status checks, so Image Updater's write-back is refused despite step 4 (README.md:379-383). (Carried from verify-5.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:355-356: 'Remote Control runs as you, with your sign-ins, so it isn't an agent session.' Claude still does the work there, as the owner, and passes every owner check. README.md:360-363 now forbids the same exposure through computer use and device tools on the owner's desktop. Say not to run pipeline work through Remote Control. (Carried from verify-5.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:211: Auto-merge step 2 still makes LINEAR_API_KEY a repository secret. README.md:465-471 now lists it among the secrets a branch workflow reads and says the keys that matter go in Environments, but doesn't say whose key it is (gate-run.test.mjs:76 calls it 'owner-key'). Move it into the sdlc-auto-merge Environment, or say plainly that the agent account can read it. (Carried from verify-5.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:433-434: step 6 checks identity by posting a commit status from an agent session. Round 1's gate runner reported that the cloud session proxy refuses status writes with 403. I didn't observe this, since I'm read-only. If it's true, that check works only from a local session. (Carried from verify-5.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "plugins/sdlc/bin/holds.mjs:80: the comment 'agents' calls can run as the owner's account (TRU-68)' doesn't point to README 'Agent identity', which is what makes it untrue. (Carried from verify-5, where it was :79.)"
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:457-458: I observed the scope of AC-6 and AC-7 live on agentic-sdlc only. booking and lab-notebook are private, so their rulesets aren't enforced, and step 5 can't be done there (README.md:408-410). sdlc-board has no ruleset. lab-notebook's CLAUDE.md still says 'Merge your own PRs without asking'. That is the owner's setup for TRU-68, not a defect in this diff. (Carried from verify-5.)"
+    }
+  ],
+  "decision": "Advance to Adversarial review",
+  "evidence": [
+    "AC-6 test plugins/sdlc/bin/holds.test.mjs:anyone's release but the repo owner's leaves the hold listed: ok 1, pass 1 fail 0 at 0d34496. In a scratch worktree at 0d34496 with ' && s.creator?.login === owner' removed from isRelease (auto-merge.mjs:228): not ok 1, pass 0 fail 1",
+    "AC-6 e2e gh api user: {\"login\":\"agents-trulinc\",\"type\":\"User\"}",
+    "AC-6 e2e git ls-remote origin refs/heads/docs/tru-74-agent-account: remote head 0d34496d5eb1cc2a7ca79d9c6c8eff923d74211a, the commit verified",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/rulesets/30934826; gh api repos/bbooth/agentic-sdlc/rules/branches/main: enforcement active, updated_at 2026-12-30T22:54:10.124Z, current_user_can_bypass never, rules deletion/non_fast_forward/update/pull_request; main gets all four from ruleset 30934826",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc: visibility public, allow_auto_merge false, permissions admin false, maintain false, push true",
+    "AC-7 e2e git ls-remote origin main; gh api repos/bbooth/agentic-sdlc/commits?sha=main&per_page=3: main 4f59e3cd8bda1d26143e09bc9ef11d343d5219f8, newest commit 2026-12-30T22:17:33Z by bbooth (TRU-136 #39)",
+    "AC-7 e2e gh api repos/bbooth/agentic-sdlc/pulls/40: state closed, merged false, merged_at null, user agents-trulinc",
+    "AC-7 inspection README.md:391-455 at 0d34496 against docs.github.com 'Configuring a package's access control and visibility' and 'About permissions for GitHub Packages': A linked package inherits repo access by default. Granular changes need inheritance removed first, and removing it overwrites the existing permissions. Personal-account packages support it through a checkbox under Manage access or Inherited access. A workflow needs its repo listed under Manage Actions access, and GHCR takes only classic PATs. Order: 5.1 changes nothing. After 5.2 main's job pushes with the owner's PAT, and the owner is the package's admin. So 5.3 (inheritance off, owner-only roles, Actions access Read) doesn't break main. It does take write away from GITHUB_TOKEN and from the agent account's own PAT, which has no role once inheritance is off."
+  ]
+}

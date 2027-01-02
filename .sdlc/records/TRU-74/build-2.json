@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "stage": "build",
+  "ticket": "TRU-74",
+  "round": 2,
+  "result": "pass",
+  "recorded_at": "2026-12-08T03:15:23.871Z",
+  "inputs": {
+    "branch": "docs/tru-74-agent-account",
+    "commit": "cbdf504"
+  },
+  "agent": {
+    "name": "check-build",
+    "kind": "deterministic"
+  },
+  "checks": [
+    {
+      "name": "branch",
+      "pass": true,
+      "detail": "docs/tru-74-agent-account"
+    },
+    {
+      "name": "has_changes",
+      "pass": true,
+      "detail": "3 files changed"
+    },
+    {
+      "name": "tests_changed",
+      "pass": true,
+      "detail": "No code changed"
+    },
+    {
+      "name": "sql_has_store_test",
+      "pass": true,
+      "detail": "No SQL changed"
+    },
+    {
+      "name": "migrations_paired",
+      "pass": true,
+      "detail": "0 new migrations, each with its down"
+    },
+    {
+      "name": "size",
+      "pass": true,
+      "detail": "53 lines changed, counting 0 test lines at half; size S allows 300"
+    },
+    {
+      "name": "committed",
+      "pass": true,
+      "detail": "Clean at cbdf504"
+    },
+    {
+      "name": "commands:plugin",
+      "pass": true,
+      "detail": "npm test && npm run check:examples"
+    },
+    {
+      "name": "no_blocking_findings",
+      "pass": true,
+      "detail": "5 findings, none blocking and open"
+    }
+  ],
+  "findings": [
+    {
+      "severity": "blocking",
+      "status": "dismissed",
+      "reason": "The live checks are this ticket's Verify evidence, not a Build step: they need the owner's setup, which can't be done from here. The ask is posted on TRU-74 with the Waiting on owner label, and Verify runs them once it's done. No test in the repo can exercise GitHub's identity or rulesets; the README's step 4 now lists every live check the ticket names.",
+      "summary": "README.md:239-271 (no test): nothing in the diff shows AC-6 or AC-7 checked, and there is no automated test of either. The ticket's own tests are the live checks: `gh api user` returns the agent login; a comment and a commit status show that login; the agent's merge call and its direct push to main on agentic-sdlc are refused; the merge App's merge of a fixture PR succeeds. None of them has run. The holds.test.mjs:61 test the author cites (\"anyone's release but the repo owner's leaves the hold listed\") already exists and passes without this change, so it covers neither criterion. Until the owner's setup is done and the live checks are run and recorded, both criteria are unverified. Under the constitution's Gates rule, the owner's setup is an ask: the ticket needs the `Waiting on owner` label and a \"Waiting on owner:\" comment."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:203-206 (Auto-merge step 3) still says to make the merge App \"that ruleset's one bypass actor\". The new README.md:264-266 adds the Repository admin role to the same ruleset's bypass list. An owner who follows step 3 as written leaves out the admin entry, and then Restrict updates refuses the owner's own merges and pushes, which breaks AC-7's \"the owner can still merge\". Step 3 should match the new section."
+    },
+    {
+      "severity": "minor",
+      "status": "open",
+      "summary": "README.md:142-145 still says agents' GitHub calls \"may run as your account, so until they have their own identity (TRU-68) leave auto-merge off\". plugins/sdlc/bin/holds.mjs:80 has the same TRU-68 note. Neither points to the new \"Agent identity\" section, so a reader isn't told that completing that setup is what makes auto-merge safe to turn on."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:254-257: for sessions on the owner's machine, only `gh` is moved to the agent account (`GH_CONFIG_DIR=~/.config/gh-agent`). Git itself is not. With an SSH remote, or any credential helper other than `gh auth git-credential`, pushes still authenticate as the owner. Commits also carry the owner's git `user.name` and `user.email`. So AC-6's \"pushes are recorded as the agent account\" fails for local sessions, and nothing in the steps would show it."
+    },
+    {
+      "severity": "minor",
+      "status": "fixed",
+      "summary": "README.md:267-270: the step 4 self-check covers `gh api user`, a comment and a refused merge. It leaves out three things the ticket's tests and AC-6/AC-7 name: a commit status showing the agent login, a refused direct push to the default branch, and the merge App still merging. An owner who completes step 4 has not confirmed the push half of AC-7 or the App half of the criterion."
+    }
+  ],
+  "decision": "Advance to Verify",
+  "evidence": []
+}
